@@ -1,0 +1,22 @@
+---
+description: Repositórios e Prisma no backend. Contrato abstrato e implementação Prisma.
+globs: backend/src/modules/**/repositories/**/*.ts
+alwaysApply: false
+---
+
+# Repositórios
+
+Detalhe em `backend/docs/arquitetura/persistencia.md`.
+
+- `exame.repository.ts` é classe abstrata, sem Prisma Client solto nas queries.
+- `prisma-exame.repository.ts` implementa o contrato, é `@Injectable()` e recebe `PrismaService`.
+- `select` de lista é constante com `satisfies Prisma.ExameSelect`.
+- Consulta sem registro devolve `null`.
+- Envolva a chamada ao Prisma em `try/catch`. `PrismaClientKnownRequestError` vira `throw new ApplicationError(status, 'mensagem', error)`. `P2002` usa 409, `P2025` usa 404, os demais usam `ApplicationError.prismaErrorToHttpStatus`. Outro erro é relançado.
+- Método que participa de transação aceita `tx?: Prisma.TransactionClient` e usa `dbOf(this.prisma, tx)`.
+
+```ts
+export abstract class ExameRepository {
+  abstract findById(id: string): Promise<Exame | null>;
+}
+```

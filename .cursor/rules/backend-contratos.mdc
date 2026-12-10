@@ -1,0 +1,24 @@
+---
+description: DTOs e schemas Zod do backend. createZodDto, query e paginação.
+globs: backend/**/*.dto.ts
+alwaysApply: false
+---
+
+# Contratos Zod
+
+Detalhe em `backend/docs/arquitetura/contratos.md`.
+
+- No mesmo arquivo: `export const createExameSchema` e `export class CreateExameDto extends createZodDto(createExameSchema)`.
+- Mensagens de validação em português.
+- Query numérica usa `z.coerce.number()`.
+- Lista estende `paginationSchema` em vez de redefinir `page` e `limit`.
+- Não coloque regra que consulta o banco dentro do schema.
+
+```ts
+export const getExamesQuerySchema = paginationSchema.extend({
+  search: z.string().trim().optional(),
+  order: z.enum(['asc', 'desc']).default('desc'),
+});
+
+export class GetExamesQueryDto extends createZodDto(getExamesQuerySchema) {}
+```

@@ -1,0 +1,24 @@
+---
+description: Formato de módulo Nest no backend. Controller, service e registro do repositório.
+globs: backend/src/modules/**/*.ts
+alwaysApply: false
+---
+
+# Módulos
+
+Detalhe em `backend/docs/arquitetura/modulos.md`.
+
+- Pasta e rota em `kebab-case`: `modules/exame/`, `@Controller('exame')`.
+- Arquivos: `<contexto>.module.ts`, `<contexto>.controller.ts`, `<contexto>.service.ts`.
+- O controller só traduz HTTP: DTO, status, `@CurrentUser()`, `paginate` e Swagger.
+- O service recebe o DTO validado, aplica a regra e lança `ApplicationError` com status e mensagem em português.
+- O módulo registra `{ provide: ExameRepository, useClass: PrismaExameRepository }`.
+- Exporte o repositório só se outro módulo precisar dele.
+
+```ts
+@Get(':id')
+@ApiOperation({ summary: 'Busca um exame' })
+findOne(@Param('id', ParseUUIDPipe) id: string) {
+  return this.exameService.findOne(id);
+}
+```

@@ -1,0 +1,23 @@
+---
+description: Camadas do backend Nest. Onde colocar módulo, service, repositório e infra.
+globs: backend/**/*.ts
+alwaysApply: false
+---
+
+# Arquitetura do backend
+
+Siga `backend/docs/arquitetura/README.md`.
+
+- Código de negócio fica em `src/modules/<contexto>/`.
+- Prisma, Redis e outros SDKs ficam em `src/infra/`.
+- O controller chama o service. O service chama o repositório abstrato.
+- Não crie pasta `use-cases`. Um método público do service é um caso de uso.
+- Não importe `PrismaService` no controller nem no service.
+
+```ts
+// ❌ service usando o client
+constructor(private readonly prisma: PrismaService) {}
+
+// ✅ service usando o contrato
+constructor(private readonly exameRepository: ExameRepository) {}
+```
