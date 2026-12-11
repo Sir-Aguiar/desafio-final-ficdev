@@ -5,7 +5,7 @@ import Button from "@mui/material/Button";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { RHFTextField } from "@/components/rhf";
+import { RHFCheckBox, RHFTextField } from "@/components/rhf";
 import {
   mensagemDaFalha,
   solicitarEntrada,
@@ -29,7 +29,7 @@ export function FormularioLogin() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", senha: "" },
+    defaultValues: { email: "", senha: "", lembrar: false },
     reValidateMode: "onChange",
   });
 
@@ -98,7 +98,15 @@ export function FormularioLogin() {
           autoComplete="current-password"
           disabled={ocupado}
         />
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <RHFCheckBox
+            control={control}
+            name="lembrar"
+            label="Lembrar de mim"
+            errors={errors}
+            disabled={ocupado}
+            formControlProps={{ fullWidth: false }}
+          />
           <Button
             type="button"
             disabled={ocupado}

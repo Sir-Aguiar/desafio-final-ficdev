@@ -1,0 +1,21 @@
+---
+description: Formulários do frontend com Zod, React Hook Form e estados de erro, carga e sucesso.
+globs: frontend/app/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Formulários
+
+Siga `frontend/docs/arquitetura/formularios.md`.
+
+- O schema Zod fica em `schemas/` da rota. O tipo é `z.infer`.
+- Use `zodResolver` e os campos de `@/components/rhf`. Passe `control`, `name` e `errors`.
+- E-mail vazio e e-mail inválido têm mensagens diferentes, em português, dizendo como corrigir.
+- Erro de schema deixa o campo vermelho e a mensagem nele. Erro de API usa alerta vermelho e `setError` no campo.
+- Mostre carregamento no botão, sucesso em alerta e mantenha os campos desabilitados enquanto a ação corre.
+- Só `acesso.ts` fala com a API. Falha é `FalhaAcesso`.
+
+```tsx
+resolver: zodResolver(loginSchema),
+reValidateMode: "onChange",
+```

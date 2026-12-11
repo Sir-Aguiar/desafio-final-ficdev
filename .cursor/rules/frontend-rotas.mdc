@@ -1,0 +1,23 @@
+---
+description: Onde colocar página, schema, modal e chamada de API no frontend.
+globs: frontend/app/**/*
+alwaysApply: false
+---
+
+# Rotas do frontend
+
+Siga `frontend/docs/arquitetura/README.md`.
+
+- Tela do gestor fica em `app/(acesso_gestor)/<rota>/`. O grupo não aparece na URL.
+- Schema em `schemas/`. Modal da página em `modal/`. Chamada da rota em `acesso.ts`.
+- Não crie pasta global de schema ou de modal.
+- No acervo, o campo chama serviço, não área.
+
+```
+app/(acesso_gestor)/login/
+  page.tsx
+  formulario.tsx
+  acesso.ts
+  schemas/login.ts
+  modal/recuperar-senha.tsx
+```

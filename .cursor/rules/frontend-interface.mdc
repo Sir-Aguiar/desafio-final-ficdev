@@ -1,0 +1,16 @@
+---
+description: Interface do frontend no padrão MTI, responsiva, com carga, sucesso e erro visíveis.
+globs: frontend/**/*.tsx
+alwaysApply: false
+---
+
+# Interface
+
+Siga `frontend/docs/arquitetura/interface.md` e `frontend/.claude/skills/mti-ui/SKILL.md`.
+
+- Roboto, `#0048B6`, raio de 4 px, ritmo de 8 px, texto em português.
+- Uma ação preenchida por faixa. Cancelar não é outro botão preenchido.
+- A tela encolhe no celular. Não fixe a página em 1280 px.
+- Carregamento, sucesso e erro aparecem. Erro pinta a mensagem e o campo.
+- No chat, a fala é texto. Azul e cartão só em link, ação ou conteúdo renderizado.
+- Use a imagem oficial do governo. Não redesenhe o logotipo.
