@@ -21,6 +21,7 @@ type InputProps<
     errors: FieldErrors<TFieldValues>;
     label: string;
     formControlProps?: Omit<React.ComponentProps<typeof FormControl>, "error">;
+    helperText?: React.ReactNode;
   };
 
 /**
@@ -42,6 +43,7 @@ const RHFSelect = <
   formControlProps,
   children,
   onChange,
+  helperText,
   ...props
 }: InputProps<TFieldValues, TName>) => {
   const message = getFieldErrorMessage(errors, name);
@@ -79,7 +81,9 @@ const RHFSelect = <
           >
             {children}
           </Select>
-          {message ? <FormHelperText>{message}</FormHelperText> : null}
+          {message || helperText ? (
+            <FormHelperText>{message ?? helperText}</FormHelperText>
+          ) : null}
         </FormControl>
       )}
     />
