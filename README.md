@@ -4,15 +4,15 @@
 
 Use Docker Engine com o plugin Docker Compose v2. A stack local tem sete serviços.
 
-| Serviço | Endereço interno | Função |
-| --- | --- | --- |
-| `postgres` | `postgres:5432` | Hospeda `ficdev_app` para os dois backends e `ficdev_n8n` para o n8n. |
-| `redis-1` | `redis-1:6379` | Redis Streams de ingestão e do worker de teste Python, na rede `python-redis`. |
-| `redis-2` | `redis-2:6379` | Armazena a memória do agente do n8n quando o workflow usa Redis Chat Memory. |
-| `backend-node` | `http://backend-node:3000` | NestJS 12.0.1 com `GET /` e conexão autenticada ao Redis 1 na inicialização. |
-| `backend-python` | `http://backend-python:8000` | FastAPI com `GET /health`, conexão a `ficdev_app` e ao Redis 1, e worker de teste. |
-| `frontend` | `http://frontend:3000` | Next.js 16.5.1 com App Router, página inicial pré-renderizada e servidor Next.js para o proxy de API. |
-| `n8n` | `http://n8n:5678` | Editor e execução de workflows em modo regular, com fuso `America/Cuiaba`. |
+| Serviço          | Endereço interno             | Função                                                                                                |
+| ---------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `postgres`       | `postgres:5432`              | Hospeda `ficdev_app` para os dois backends e `ficdev_n8n` para o n8n.                                 |
+| `redis-1`        | `redis-1:6379`               | Redis Streams de ingestão e do worker de teste Python, na rede `python-redis`.                        |
+| `redis-2`        | `redis-2:6379`               | Armazena a memória do agente do n8n quando o workflow usa Redis Chat Memory.                          |
+| `backend-node`   | `http://backend-node:3000`   | NestJS 12.0.1 com `GET /` e conexão autenticada ao Redis 1 na inicialização.                          |
+| `backend-python` | `http://backend-python:8000` | FastAPI com `GET /health`, conexão a `ficdev_app` e ao Redis 1, e worker de teste.                    |
+| `frontend`       | `http://frontend:3000`       | Next.js 16.5.1 com App Router, página inicial pré-renderizada e servidor Next.js para o proxy de API. |
+| `n8n`            | `http://n8n:5678`            | Editor e execução de workflows em modo regular, com fuso `America/Cuiaba`.                            |
 
 Os dois projetos JavaScript usam `npm ci` com seus respectivos `package-lock.json`, compilam com `npm run build` e executam em Node 24. O build do frontend usa acesso à rede para baixar as fontes Geist via `next/font/google`.
 
@@ -27,16 +27,16 @@ Os dois projetos JavaScript usam `npm ci` com seus respectivos `package-lock.jso
 
 2. Execute `openssl rand -hex 32` uma vez para cada campo vazio e preencha o `.env` com valores distintos.
 
-   | Variável | Uso |
-   | --- | --- |
-   | `POSTGRES_PASSWORD` | Administração da instância PostgreSQL. |
-   | `APP_NODE_DB_PASSWORD` | Senha do usuário reservado `ficdev_node`. |
-   | `APP_PYTHON_DB_PASSWORD` | Senha de `ficdev_python`, usada pelo backend Python em `ficdev_app`. |
-   | `N8N_DB_PASSWORD` | Senha de `ficdev_n8n`, usada pelo n8n. |
-   | `REDIS_1_PASSWORD` | Senha do Redis 1, repassada ao NestJS como `REDIS_PASSWORD`. |
-   | `REDIS_2_PASSWORD` | Senha do Redis 2, usada na credencial Redis do n8n. |
-   | `N8N_ENCRYPTION_KEY` | Chave estável para as credenciais do n8n. Guarde uma cópia segura com os backups. |
-   | `FRONTEND_PORT` e `N8N_PORT` | Portas locais do host. Os padrões são 3000 e 5678. |
+   | Variável                     | Uso                                                                               |
+   | ---------------------------- | --------------------------------------------------------------------------------- |
+   | `POSTGRES_PASSWORD`          | Administração da instância PostgreSQL.                                            |
+   | `APP_NODE_DB_PASSWORD`       | Senha do usuário reservado `ficdev_node`.                                         |
+   | `APP_PYTHON_DB_PASSWORD`     | Senha de `ficdev_python`, usada pelo backend Python em `ficdev_app`.              |
+   | `N8N_DB_PASSWORD`            | Senha de `ficdev_n8n`, usada pelo n8n.                                            |
+   | `REDIS_1_PASSWORD`           | Senha do Redis 1, repassada ao NestJS como `REDIS_PASSWORD`.                      |
+   | `REDIS_2_PASSWORD`           | Senha do Redis 2, usada na credencial Redis do n8n.                               |
+   | `N8N_ENCRYPTION_KEY`         | Chave estável para as credenciais do n8n. Guarde uma cópia segura com os backups. |
+   | `FRONTEND_PORT` e `N8N_PORT` | Portas locais do host. Os padrões são 3000 e 5678.                                |
 
 3. Valide e suba a stack.
 
