@@ -12,7 +12,7 @@ Para publicar a branch `develop` em uma VPS por SSH, siga o [guia de deploy](doc
 | `redis-1`        | `redis-1:6379`               | Redis Streams de ingestão e do worker de teste Python, na rede `python-redis`.                        |
 | `redis-2`        | `redis-2:6379`               | Armazena a memória do agente do n8n quando o workflow usa Redis Chat Memory.                          |
 | `backend-node`   | `http://backend-node:3000`   | NestJS 12.0.1 com `GET /` e conexão autenticada ao Redis 1 na inicialização.                          |
-| `backend-python` | `http://backend-python:8000` | FastAPI com `GET /health`, conexão a `ficdev_app` e ao Redis 1, e worker de teste.                    |
+| `backend-python` | `http://backend-python:8000` | FastAPI com `GET /health`, conexão a `ficdev_app` e ao Redis 1, worker de teste e worker de ingestão. |
 | `frontend`       | `http://frontend:3000`       | Next.js 16.5.1 com App Router, página inicial pré-renderizada e servidor Next.js para o proxy de API. |
 | `n8n`            | `http://n8n:5678`            | Editor e execução de workflows em modo regular, com fuso `America/Cuiaba`.                            |
 
@@ -59,7 +59,7 @@ Apenas frontend e n8n publicam portas no host, vinculadas a `127.0.0.1`. O Compo
 - Para o agente, cadastre uma credencial Redis no editor do n8n com host `redis-2`, porta `6379`, banco `0`, senha de `REDIS_2_PASSWORD` e SSL desligado na rede interna local. Selecione-a no nó **Redis Chat Memory** do agente. Defina a chave por sessão e o TTL conforme o workflow. [Credencial Redis](https://docs.n8n.io/integrations/builtin/credentials/redis), [Redis Chat Memory](https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.memoryredischat/).
 - No n8n, use `http://backend-python:8000/health` para consultar a saúde do serviço Python pela rede interna. O endpoint retorna 200 quando PostgreSQL, Redis e o processo de consumo estão disponíveis.
 
-Cada Redis tem volume próprio, AOF com sincronização a cada segundo e política `noeviction`. O contrato do NestJS define `ingestao:documentos` e `ingestao:falhas`. O Python consome o stream separado `ingestao:teste` no grupo `workers` para validar o transporte sem consumir a fila de documentos. O Redis 2 preserva a memória do agente entre reinicializações quando o workflow usa Redis Chat Memory.
+Cada Redis tem volume próprio, AOF com sincronização a cada segundo e política `noeviction`. O contrato do NestJS define `ingestao:documentos` e `ingestao:falhas`. O Python consome `ingestao:documentos` no grupo `workers`: registra o recebimento, confirma a mensagem e encaminha payload inválido ou a quinta entrega para `ingestao:falhas`. O stream `ingestao:teste` continua como verificação de transporte, no mesmo nome de grupo e em outro stream. O Redis 2 preserva a memória do agente entre reinicializações quando o workflow usa Redis Chat Memory.
 
 Para conferir o proxy e a comunicação do n8n com a API atual, use as portas do ambiente:
 
@@ -81,7 +81,15 @@ docker compose exec -T redis-1 sh -ec '
 docker compose logs --tail=20 backend-python
 ```
 
-Para liberar o fluxo real de documentos, ainda falta implementar o processamento de `ingestao:documentos`, a persistência do resultado e o encaminhamento de falhas. As rotas de negócio da API Python podem ser adicionadas quando esses contratos forem definidos.
+O handler de ingestão ainda só registra o documento recebido. O processamento do arquivo, o embedding e a gravação no Postgres entram no lugar dessa função. As rotas de negócio da API Python podem ser adicionadas quando esses contratos forem definidos.
+
+```sh
+docker compose exec -T redis-1 sh -ec '
+  export REDISCLI_AUTH="$REDIS_PASSWORD"
+  exec redis-cli XADD ingestao:documentos "*" dados "$1"
+' sh '{"documentoId":"doc-1"}'
+docker compose logs --tail=20 backend-python
+```
 
 O [guia de homologação do chatbot](n8n/README.md) contém os cinco workflows importáveis e o schema de teste.
 

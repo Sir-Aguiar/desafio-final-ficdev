@@ -11,10 +11,26 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
 
+from fila.cliente import ClienteFila
+from fila.contrato import CONSUMIDOR_INGESTAO, FILA_INGESTAO
+from fila.worker import consumir
+from workers.ingestao import registrar_recebimento
+
 TEST_STREAM = "ingestao:teste"
 GROUP = "workers"
 CONSUMER = "python-local"
 logger = logging.getLogger("uvicorn.error")
+
+
+def abrir_redis(socket_timeout: float | None) -> Redis:
+    return Redis.from_url(
+        os.environ["REDIS_URL"],
+        password=os.environ.get("REDIS_PASSWORD"),
+        decode_responses=True,
+        protocol=2,
+        socket_connect_timeout=2,
+        socket_timeout=socket_timeout,
+    )
 
 
 async def consume_test_events(redis: Redis) -> None:
@@ -57,23 +73,32 @@ async def consume_test_events(redis: Redis) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    async with Redis.from_url(
-        os.environ["REDIS_URL"],
-        password=os.environ.get("REDIS_PASSWORD"),
-        decode_responses=True,
-        protocol=2,
-        socket_connect_timeout=2,
-        socket_timeout=2,
-    ) as redis:
-        app.state.redis = redis
-        worker = asyncio.create_task(consume_test_events(redis))
-        app.state.worker = worker
+    async with (
+        abrir_redis(2) as health_redis,
+        abrir_redis(None) as teste_redis,
+        abrir_redis(None) as ingestao_redis,
+    ):
+        app.state.redis = health_redis
+        workers = [
+            asyncio.create_task(consume_test_events(teste_redis)),
+            asyncio.create_task(
+                consumir(
+                    ClienteFila(ingestao_redis),
+                    FILA_INGESTAO,
+                    CONSUMIDOR_INGESTAO,
+                    registrar_recebimento,
+                )
+            ),
+        ]
+        app.state.workers = workers
         try:
             yield
         finally:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
+            for worker in workers:
+                worker.cancel()
+            for worker in workers:
+                with suppress(asyncio.CancelledError):
+                    await worker
 
 
 app = FastAPI(title="Saúde Integrada MT · Python", lifespan=lifespan)
@@ -88,6 +113,6 @@ async def health(request: Request) -> JSONResponse:
     except (RedisError, psycopg.Error):
         return JSONResponse({"status": "unavailable"}, status_code=503)
 
-    if request.app.state.worker.done():
+    if any(worker.done() for worker in request.app.state.workers):
         return JSONResponse({"status": "unavailable"}, status_code=503)
     return JSONResponse({"status": "ok"})
