@@ -1,0 +1,91 @@
+# Deploy da branch develop em uma VPS
+
+O GitHub Actions valida o Compose, roda os testes do NestJS e constrói as três imagens da aplicação a cada push em `develop`. Com a VPS configurada, o runner envia o código do commit por SSH e a VPS constrói e sobe a stack de sete serviços. Quando um commit mais recente já está na branch, a execução antiga encerra antes de publicar.
+
+O destino da pipeline é um ambiente Linux com Bash e Docker Engine. Na VPS Windows, identifique primeiro o sistema e a situação do WSL pelo PowerShell.
+
+```powershell
+Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture
+wsl --list --verbose
+```
+
+As imagens deste projeto são Linux. Para Windows Server, use uma VM ou VPS Linux. O WSL 2 é uma opção se o provedor disponibilizar virtualização aninhada e você puder manter a distribuição e o SSH acessíveis após reinicializações. O Docker Desktop tem suporte para versões cliente do Windows. [WSL no Windows Server](https://learn.microsoft.com/en-us/windows/wsl/install-on-server), [requisitos do Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/).
+
+## Preparar o destino Linux
+
+1. Instale o OpenSSH Server, o Docker Engine, o plugin Compose v2 e o Buildx. Em Ubuntu ou Debian, comece pelos pacotes do sistema e siga o guia correspondente para instalar os pacotes do Docker pelo repositório oficial. O script também usa Bash, GNU tar, os utilitários padrão do Linux e `flock` do pacote `util-linux`.
+
+   ```sh
+   sudo apt update
+   sudo apt install -y openssh-server ca-certificates curl openssl util-linux
+   sudo systemctl enable --now ssh
+   ```
+
+   [Docker Engine no Ubuntu](https://docs.docker.com/engine/install/ubuntu/), [Docker Engine no Debian](https://docs.docker.com/engine/install/debian/).
+
+2. Use uma conta SSH dedicada ao deploy. A conta precisa executar Docker e Compose, pois o job faz a atualização sem interação. Em uma VPS de desenvolvimento dedicada com Docker tradicional, o grupo `docker` concede esse acesso e equivale a privilégios de root no host. Execute os testes abaixo conectado como o usuário do deploy. [Permissões do grupo docker](https://docs.docker.com/engine/install/linux-postinstall/).
+
+   ```sh
+   docker info --format '{{.ServerVersion}}'
+   docker compose version
+   docker buildx version
+   ```
+
+3. Crie `~/ficdev-develop` na VPS como o usuário de deploy. Transfira uma cópia do [.env.example](../.env.example) para esse diretório, copie para `.env` e preencha as chaves e senhas diretamente no servidor. Em uma instalação existente, preserve os valores e a chave de criptografia do n8n.
+
+   ```sh
+   install -d -m 700 "$HOME/ficdev-develop"
+   cd "$HOME/ficdev-develop"
+   cp -n .env.example .env
+   chmod 600 .env
+   ```
+
+   O projeto Compose fixo é `ficdev-develop`. Se a VPS já hospedar a aplicação manualmente sob outro nome de projeto, confira seus volumes e portas antes do primeiro deploy automático. Projetos diferentes usam volumes nomeados diferentes.
+
+4. Autorize uma chave SSH dedicada. Adicione a chave pública ao `~/.ssh/authorized_keys` do usuário de deploy e armazene a chave privada no GitHub Actions. Confira a impressão digital da chave de host pelo console da VPS com `sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Compare-a com a chave coletada antes de salvar a linha de `known_hosts`.
+
+   ```sh
+   ssh-keyscan -p 22 -t ed25519 HOST_DA_VPS > ficdev-vps.known_hosts
+   ssh-keygen -lf ficdev-vps.known_hosts
+   ```
+
+   Use a porta SSH real se for diferente de 22. O destino precisa ser alcançável pelo runner hospedado no GitHub. Dentro de WSL 2, o destino SSH precisa alcançar o Linux onde o Docker está ativo.
+
+A VPS recebe um arquivo do commit enviado pelo runner. O Git e as credenciais do repositório privado ficam no runner do GitHub. Node.js, Python, PostgreSQL e Redis são fornecidos pelas imagens.
+
+## Configurar o GitHub Actions
+
+Na seção **Settings → Secrets and variables → Actions**, cadastre os valores no repositório. O [GitHub CLI](https://cli.github.com/manual/gh_secret_set) também aceita os arquivos das chaves via entrada padrão.
+
+| Tipo | Nome | Valor |
+| --- | --- | --- |
+| Secret | `DEV_VPS_SSH_KEY` | Chave privada dedicada e pronta para autenticação sem interação. |
+| Secret | `DEV_VPS_KNOWN_HOSTS` | Linha da chave pública de host verificada, com o endereço e a porta usados no SSH. |
+| Variable | `DEV_VPS_USER` | Usuário Linux da VPS. |
+| Variable | `DEV_VPS_PORT` | Porta SSH, opcional. O padrão é 22. |
+| Variable | `DEV_VPS_HOST` | IPv4 ou nome DNS do destino. Configure por último para habilitar o job de deploy. |
+
+Preencha o host depois que o usuário, o `.env` e as chaves estiverem configurados. Até lá a pipeline executa somente a validação. Depois disso, o próximo push em `develop` aciona o deploy. O repositório recebe a chave de acesso à VPS. As senhas do banco, Redis e a chave do n8n ficam no `.env` da VPS. [Secrets do GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+
+## Acesso pelo túnel SSH
+
+O Compose publica frontend e n8n apenas no loopback da VPS. Na máquina de trabalho, abra um túnel para cada porta.
+
+```sh
+ssh -N -L 3000:127.0.0.1:3000 -L 5678:127.0.0.1:5678 usuario@host-da-vps
+```
+
+Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <http://localhost:3000> e <http://localhost:5678>. Em caso de conflito local, ajuste a porta do túnel. Para o n8n, mantenha a porta local do túnel igual a `N8N_PORT` da VPS para que o editor e os links configurados usem a mesma origem. Webhooks acessados pela internet exigem um endereço público e configuração adicional de HTTPS. Importe os fluxos de homologação pelo [guia do n8n](../n8n/README.md) se precisar habilitá-los na VPS.
+
+## Operação
+
+O deploy constrói a versão nova antes de atualizar os contêineres. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
+
+Para conferir o estado na VPS, rode como o usuário de deploy:
+
+```sh
+cd "$HOME/ficdev-develop/current"
+docker compose -p ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml ps
+```
+
+O script guarda as versões e as imagens locais para permitir recuperação. Acompanhe espaço em disco e inclua os volumes e o `.env` no backup. [Operação e restauração da stack](../README.md#operação-backup-e-restauração).

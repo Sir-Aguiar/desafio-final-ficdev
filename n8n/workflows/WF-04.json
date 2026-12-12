@@ -1,0 +1,88 @@
+{
+  "id": "FicdevSesMtWF004",
+  "name": "WF-04 | Manifestações e revisão de ouvidoria",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "917b0e13-2cb9-5451-8008-3d0bdc4cb3a8",
+      "name": "Entrada WF-04",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $input.first().json;\nconst event = ctx.event;\nconst service = 'SES09';\nconst slots = {...(ctx.state.slots ?? {})};\nconst state = {anonymous:ctx.anonymous,mode:'MANIFESTACAO',service,atendimento_id:ctx.atendimento_id,\n  started_at:ctx.started_at,stage:'COLETA',slots};\nconst emit = (desfecho,mensagem,extras={},changes={}) => [{json:{\n  ...ctx,action:'LOG_ATENDIMENTO',purge:false,next_state:state,\n  response:{http_status:200,desfecho,mensagem,...extras},...changes\n}}];\nconst {tipo, ...fields} = event;\nif (tipo === 'MODALIDADE') {\n  const allowed = {DENUNCIA:['IDENTIFICADA','SIGILOSA','ANONIMA'],\n    RECLAMACAO:['IDENTIFICADA','SIGILOSA','ANONIMA'], SOLICITACAO:['IDENTIFICADA'],\n    ELOGIO:['IDENTIFICADA'], SUGESTAO:['IDENTIFICADA'], INFORMACAO:['IDENTIFICADA'], SIMPLIFICACAO:['IDENTIFICADA']};\n  const {tipologia,modalidade} = fields;\n  if (!allowed[tipologia]?.includes(modalidade) || ctx.anonymous !== (modalidade === 'ANONIMA')) {\n    return emit('MODALIDADE_INCOMPATIVEL','Escolha uma modalidade compatível com a tipologia e com a sessão de teste. Para anonimato, use uma sessão nova e isolada.');\n  }\n  if (slots.modalidade && (slots.modalidade !== modalidade || slots.tipologia !== tipologia)) {\n    return emit('MODALIDADE_BLOQUEADA','Para escolher outra modalidade ou tipologia, encerre esta coleta e inicie uma sessão nova.');\n  }\n  Object.assign(slots,{tipologia,modalidade});\n}\nif (!slots.modalidade) {\n  return emit('ESCOLHER_MODALIDADE','Envie a tipologia e a modalidade de identificação antes de referenciar o relato.');\n}\nif (tipo === 'DADOS_MANIFESTACAO') Object.assign(slots,fields);\nconst absent = ['relato_ref'];\nif (!ctx.anonymous) absent.push('identidade_cofre_ref');\nconst missing = absent.filter(k => !slots[k]);\nif (slots.tipologia === 'DENUNCIA') {\n  missing.push(...['materialidade','autoria','temporalidade','localizacao'].filter(k => slots[k] !== true));\n}\nif (missing.length) {\n  return emit('COMPLEMENTAR_MANIFESTACAO','Informe os próximos elementos de teste necessários para a triagem.',\n    {campos_pendentes:missing.slice(0,2)});\n}\nstate.stage = 'CONFIRMACAO';\nif (tipo === 'CONFIRMAR' && event.aceite === false) {\n  return emit('MANIFESTACAO_RECUSADA','Pré-registro de teste descartado.',{},{next_state:{},purge:ctx.anonymous});\n}\nif (tipo === 'CONFIRMAR' && event.aceite === true && ctx.state.stage === 'CONFIRMACAO') {\n  const {identidade_cofre_ref, ...dossie} = slots;\n  if (!ctx.anonymous) dossie.identidade_cofre_ref = identidade_cofre_ref;\n  const message = ctx.anonymous\n    ? 'Comunicação anônima registrada na fila local de teste, sem número de acompanhamento.'\n    : 'Manifestação registrada na fila local da Ouvidoria de homologação. Aguarde a revisão da equipe responsável.';\n  return emit('MANIFESTACAO_PENDENTE_REVISAO',message,{},\n    {action:'CREATE_MANIFESTACAO',next_state:{},purge:ctx.anonymous,\n      dossie:{...dossie,requer_pseudonimizacao:slots.modalidade !== 'IDENTIFICADA',\n        aceite_registrado_em:new Date().toISOString()}});\n}\nreturn emit('CONFIRMAR_MANIFESTACAO','Confira tipologia, modalidade e quantidade de evidências. Envie CONFIRMAR para registrar na fila local.',\n  {resumo:{tipologia:slots.tipologia,modalidade:slots.modalidade,quantidade_evidencias:slots.evidencias?.length ?? 0}});"
+      },
+      "id": "21a3f613-e72c-599f-93be-d90edd6bedd4",
+      "name": "Preparar decisão WF-04",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FicdevSesMtWF005"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6a5f96e8-a514-5177-951a-9f771e96af1e",
+      "name": "Enviar ao integrador WF-04",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        650,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Preparar decisão WF-04": {
+      "main": [
+        [
+          {
+            "node": "Enviar ao integrador WF-04",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada WF-04": {
+      "main": [
+        [
+          {
+            "node": "Preparar decisão WF-04",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "tags": []
+}

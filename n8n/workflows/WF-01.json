@@ -1,0 +1,313 @@
+{
+  "id": "FicdevSesMtWF001",
+  "name": "WF-01 | Entrada, estado e roteamento",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "saude-mt-homologacao",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "87a17e4b-f748-5806-9115-e011e1598e2f",
+      "name": "Webhook privado de homologação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f4e770e0-6353-5052-98c9-163896f3f010"
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $input.first().json.body;\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst invalid = (mensagem) => [{json:{resposta:{http_status:400,desfecho:'ENTRADA_INVALIDA',mensagem}}}];\nif (!request || typeof request !== 'object' || Array.isArray(request)\n    || typeof request.session_id !== 'string' || !uuid.test(request.session_id)\n    || typeof request.message_id !== 'string' || !uuid.test(request.message_id)\n    || request.session_id.toLowerCase() === request.message_id.toLowerCase()) {\n  return invalid('Envie session_id e message_id distintos, ambos UUID v4 de teste.');\n}\nconst allowed = ['session_id','message_id','anonymous','texto','servico_codigo','municipio','evento'];\nif (Object.keys(request).some(key => !allowed.includes(key))\n    || (request.anonymous !== undefined && typeof request.anonymous !== 'boolean')\n    || (request.texto !== undefined && (typeof request.texto !== 'string' || request.texto.length > 500))\n    || (request.municipio !== undefined && (typeof request.municipio !== 'string' || !/^[\\p{L} .-]{1,70}$/u.test(request.municipio)))\n    || (request.servico_codigo !== undefined && (typeof request.servico_codigo !== 'string' || !/^SES(0[1-9]|10)$/.test(request.servico_codigo)))) {\n  return invalid('Envie somente os campos previstos para eventos sintéticos de homologação.');\n}\nconst anonymous = request.anonymous === true;\nif (anonymous && (request.municipio !== undefined || request.texto !== undefined)) {\n  return invalid('Na trilha anônima use somente eventos estruturados e referências de teste.');\n}\n\nconst inputEvent = request.evento ?? {tipo:'ORIENTAR'};\nconst schemas = {\n  ORIENTAR: {}, INICIAR_SOLICITACAO: {}, INICIAR_MANIFESTACAO: {}, CANCELAR: {}, HUMANO: {},\n  URGENCIA_MEDICA: {}, URGENCIA_POLICIAL: {}, CONSULTAR_STATUS: {},\n  MODALIDADE: {modalidade:'string',tipologia:'string'},\n  DADOS_CEAF: {tipo_solicitacao:'string',cadastro_ref:'uuid',lme_ref:'uuid',receita_ref:'uuid',\n    exames_ref:'uuid',lme_data_emissao:'date',medicamentos_qtd:'integer',mesmo_cid:'boolean',\n    assinatura_carimbo:'boolean',legibilidade:'string'},\n  DADOS_MANIFESTACAO: {relato_ref:'uuid',identidade_cofre_ref:'uuid',evidencias:'refs',\n    materialidade:'boolean',autoria:'boolean',temporalidade:'boolean',localizacao:'boolean'},\n  CONFIRMAR: {aceite:'boolean'},\n};\nif (!inputEvent || typeof inputEvent !== 'object' || Array.isArray(inputEvent)\n    || typeof inputEvent.tipo !== 'string' || !Object.hasOwn(schemas, inputEvent.tipo)) {\n  return invalid('Selecione um tipo de evento de homologação.');\n}\nconst schema = schemas[inputEvent.tipo];\nconst validValue = (type, v) => {\n  if (type === 'uuid') return typeof v === 'string' && uuid.test(v);\n  if (type === 'integer') return Number.isInteger(v) && v >= 0 && v <= 100;\n  if (type === 'date') return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v);\n  if (type === 'string') return typeof v === 'string' && /^[A-Z_]{1,48}$/.test(v);\n  if (type === 'boolean') return typeof v === 'boolean';\n  const mimeTypes = ['application/pdf','image/jpeg','image/png','audio/ogg','audio/mpeg','video/mp4'];\n  return Array.isArray(v) && v.length <= 10 && v.every(file =>\n    file && typeof file === 'object' && !Array.isArray(file) && Object.keys(file).length === 4\n    && typeof file.ref === 'string' && uuid.test(file.ref)\n    && mimeTypes.includes(file.mime_type)\n    && Number.isInteger(file.tamanho_bytes) && file.tamanho_bytes > 0 && file.tamanho_bytes <= 30_000_000\n    && typeof file.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(file.sha256));\n};\nfor (const [key, value] of Object.entries(inputEvent)) {\n  if (key === 'tipo') continue;\n  if (!Object.hasOwn(schema, key) || !validValue(schema[key], value)) {\n    return invalid('O evento contém um campo fora do contrato ou com formato inválido.');\n  }\n}\nif (anonymous && Object.hasOwn(inputEvent,'identidade_cofre_ref')) {\n  return invalid('A trilha anônima aceita somente referências factuais.');\n}\nif (anonymous && !['INICIAR_MANIFESTACAO','MODALIDADE','DADOS_MANIFESTACAO','CONFIRMAR','CANCELAR',\n  'HUMANO','URGENCIA_POLICIAL','URGENCIA_MEDICA'].includes(inputEvent.tipo)) {\n  return invalid('Use a trilha anônima somente para manifestações.');\n}\n\nconst text = (request.texto ?? '')\n  .replace(/[\\w.%+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g,' ')\n  .replace(/(?:\\+?\\d[\\d ().-]{6,}\\d)/g,' ')\n  .trim();\nreturn [{json:{\n  session_id:request.session_id, message_id:request.message_id, anonymous,\n  explicit_service:request.servico_codigo ?? null, municipio:request.municipio ?? '',\n  text, event:inputEvent, started_at:new Date().toISOString()\n}}];"
+      },
+      "id": "91eedd38-abb3-5cd5-9701-1932ad8d0b7f",
+      "name": "Normalizar entrada de teste",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c283caba-d46b-503e-92a6-ba601bd7143a",
+              "leftValue": "={{ $json.resposta ? \"no\" : \"yes\" }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "2e14fced-8de7-50cc-aff4-8fd099cee196",
+      "name": "Entrada válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT *, gen_random_uuid() AS fresh_id FROM chatbot_hml.read_turn($1::uuid, $2::uuid)",
+        "options": {
+          "queryReplacement": "={{ [$json.session_id, $json.message_id] }}"
+        }
+      },
+      "id": "3ec25b73-9125-5862-a8d4-179000e02fc3",
+      "name": "Ler estado e mensagem",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const turn = $('Normalizar entrada de teste').first().json;\nconst db = $input.first().json;\n\nconst state = db.state ?? {};\nif (db.state && Boolean(state.anonymous) !== turn.anonymous) {\n  return [{json:{resposta:{http_status:409,desfecho:'SESSAO_INCOMPATIVEL',\n    mensagem:'Inicie uma sessão de teste nova para a modalidade escolhida.'}}}];\n}\nif (db.cached) return [{json:{resposta:{...db.cached,reentrega:true}}}];\n\nconst labels = {SES01:'Medicamentos de alto custo', SES02:'Renovação de medicamentos',\n  SES03:'Conferência documental CEAF', SES04:'Regulação de consultas',\n  SES05:'Regulação de exames', SES06:'TFD intermunicipal', SES07:'TFD interestadual',\n  SES08:'Transplantes', SES09:'Manifestações', SES10:'Acompanhamento de ouvidoria',\n  OUTROS:'Assunto a confirmar'};\nconst text = turn.text.normalize('NFD').replace(/\\p{Diacritic}/gu,'').toLowerCase();\nconst rules = [\n  ['SES10',/acompanhar.*(?:manifestacao|protocolo)|protocolo.*ouvidoria/],\n  ['SES09',/denuncia|reclamacao|ouvidoria/],\n  ['SES08',/transplant/],\n  ['SES07',/tfd interestadual|tratamento.*outro estado/],\n  ['SES06',/\\btfd\\b|tratamento fora do domicilio/],\n  ['SES04',/consulta especializada|regular consulta|encaminhamento.*consulta/],\n  ['SES05',/regular exame|agendar exame|encaminhamento.*exame/],\n  ['SES03',/conferir.*documento|\\blme\\b/],\n  ['SES02',/renova.*(?:medicamento|ceaf|remedio)/],\n  ['SES01',/alto custo|\\bceaf\\b/],\n];\nconst matched = rules.find(([,pattern]) => pattern.test(text))?.[0];\nlet service = turn.explicit_service ?? matched ?? state.service ?? 'OUTROS';\nconst event = turn.event.tipo;\nconst priority = event === 'URGENCIA_MEDICA' || /sem respirar|perdeu a consciencia|agora.*convulsao/.test(text)\n  ? 'MEDICA' : event === 'URGENCIA_POLICIAL' || /crime em andamento|agressao acontecendo/.test(text)\n    ? 'POLICIAL' : null;\nlet macro = 'ORIENTACAO';\nlet notice = null;\nlet workflowId = 'FicdevSesMtWF002';\nlet reset = false;\nif (priority) {\n  notice = priority;\n} else if (event === 'CANCELAR' || /^(cancelar|voltar)$/.test(text)) {\n  notice = 'CANCELAR';\n  reset = true;\n} else if (event === 'HUMANO' || /quero falar com (uma pessoa|um atendente)/.test(text)) {\n  notice = 'HUMANO';\n} else if (!turn.anonymous && /\\b(posologia|qual dose|quantos comprimidos|trocar (de )?medicamento|diagnostique)\\b/.test(text)) {\n  notice = 'CLINICO';\n} else if (event === 'CONSULTAR_STATUS') {\n  service = 'SES10';\n  notice = 'STATUS';\n} else if (event === 'INICIAR_MANIFESTACAO' || /^quero (fazer|registrar) (uma )?denuncia$/.test(text)) {\n  service = 'SES09';\n  macro = 'MANIFESTACAO';\n  workflowId = 'FicdevSesMtWF004';\n  reset = state.mode !== macro;\n} else if (event === 'INICIAR_SOLICITACAO' && ['SES01','SES02','SES03'].includes(service)) {\n  macro = 'SOLICITACAO';\n  workflowId = 'FicdevSesMtWF003';\n  reset = state.mode !== macro || state.service !== service;\n} else if (event === 'INICIAR_SOLICITACAO') {\n  notice = 'SOMENTE_ORIENTACAO';\n  reset = Boolean(state.mode);\n} else if (state.mode) {\n  service = state.service;\n  macro = state.mode;\n  workflowId = macro === 'SOLICITACAO' ? 'FicdevSesMtWF003' : 'FicdevSesMtWF004';\n} else if (turn.anonymous) {\n  service = 'SES09';\n  macro = 'MANIFESTACAO';\n  workflowId = 'FicdevSesMtWF004';\n}\nconst atendimento = !reset && state.atendimento_id ? state.atendimento_id : db.fresh_id;\nreturn [{json:{...turn,state:reset ? {} : state,revision:Number(db.revision),\n  started_at:!reset && state.started_at ? state.started_at : turn.started_at,\n  atendimento_id:atendimento, notice, workflowId,\n  classificacao:{macrofluxo:macro,servico_codigo:service,servico_nome:labels[service],\n    confianca_ia:null,reclassificado_na_sessao:Boolean(reset && state.mode)},\n  motivo:labels[service]\n}}];"
+      },
+      "id": "2246ebd4-803a-5e97-b61f-c4bf3e03659e",
+      "name": "Escolher especialista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "38c11bdd-fcfc-5771-92cf-8c9430096086",
+              "leftValue": "={{ $json.resposta ? \"no\" : \"yes\" }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "1d994d0b-4772-57ab-9334-df907e831019",
+      "name": "Precisa de especialista?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.workflowId }}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "697f375b-f29e-50b4-a40c-ce1c98fb10e2",
+      "name": "Executar especialista",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1320,
+        -60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{resposta:{http_status:503,\n    desfecho:'SERVICO_INDISPONIVEL',\n    mensagem:'O ambiente de homologação está indisponível. Em atendimento real, use o canal oficial responsável.'}}}];"
+      },
+      "id": "49b42e41-c3d5-529b-a0b2-ee37adde1ea3",
+      "name": "Responder indisponibilidade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ Object.fromEntries(Object.entries($json.resposta ?? $json.result).filter(([key]) => key !== \"http_status\")) }}",
+        "options": {
+          "responseCode": "={{ ($json.resposta ?? $json.result).http_status }}"
+        }
+      },
+      "id": "adbca73f-3d5c-5162-9a63-41c6097c2959",
+      "name": "Responder ao ambiente de teste",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1540,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook privado de homologação": {
+      "main": [
+        [
+          {
+            "node": "Normalizar entrada de teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada de teste": {
+      "main": [
+        [
+          {
+            "node": "Entrada válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada válida?": {
+      "main": [
+        [
+          {
+            "node": "Ler estado e mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder ao ambiente de teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler estado e mensagem": {
+      "main": [
+        [
+          {
+            "node": "Escolher especialista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder indisponibilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escolher especialista": {
+      "main": [
+        [
+          {
+            "node": "Precisa de especialista?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precisa de especialista?": {
+      "main": [
+        [
+          {
+            "node": "Executar especialista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder ao ambiente de teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar especialista": {
+      "main": [
+        [
+          {
+            "node": "Responder ao ambiente de teste",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder indisponibilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder indisponibilidade": {
+      "main": [
+        [
+          {
+            "node": "Responder ao ambiente de teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "tags": []
+}

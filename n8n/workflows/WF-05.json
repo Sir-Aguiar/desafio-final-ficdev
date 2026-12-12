@@ -1,0 +1,83 @@
+{
+  "id": "FicdevSesMtWF005",
+  "name": "WF-05 | Integração, auditoria e revisão local",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "a4d6a863-effc-581f-a150-2fa99a2d5df4",
+      "name": "Entrada WF-05",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst actions = ['LOG_ATENDIMENTO','CREATE_MINUTA_SOLICITACAO','CREATE_MANIFESTACAO','GET_PROTOCOLO_STATUS'];\nif (!actions.includes(input.action)) throw Error('Operação fora do contrato WF-05.');\nconst payload = {\n  session_id:input.session_id, message_id:input.message_id,\n  atendimento_id:input.atendimento_id, started_at:input.started_at, anonymous:input.anonymous,\n  revision:input.revision, classificacao:input.classificacao, motivo:input.motivo,\n  action:input.action, next_state:{...input.next_state,anonymous:input.anonymous},\n  purge:input.purge, response:input.response,\n};\nif (input.action === 'CREATE_MINUTA_SOLICITACAO' || input.action === 'CREATE_MANIFESTACAO') {\n  payload.dossie = input.dossie;\n}\nreturn [{json:payload}];"
+      },
+      "id": "85fa9699-ae4e-5625-b01e-698beb5c2951",
+      "name": "Selecionar dados para persistência",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM chatbot_hml.commit_turn($1::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "id": "e1a638a6-8b35-526f-b4fe-f490d3bec2c1",
+      "name": "Registrar turno em transação",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada WF-05": {
+      "main": [
+        [
+          {
+            "node": "Selecionar dados para persistência",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Selecionar dados para persistência": {
+      "main": [
+        [
+          {
+            "node": "Registrar turno em transação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "tags": []
+}
