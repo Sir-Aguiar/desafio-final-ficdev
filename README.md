@@ -4,6 +4,8 @@
 
 Use Docker Engine com o plugin Docker Compose v2. A stack local tem sete serviços.
 
+Para publicar a branch `develop` em uma VPS por SSH, siga o [guia de deploy](docs/deploy-vps.md).
+
 | Serviço | Endereço interno | Função |
 | --- | --- | --- |
 | `postgres` | `postgres:5432` | Hospeda `ficdev_app` para os dois backends e `ficdev_n8n` para o n8n. |
