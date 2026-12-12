@@ -24,6 +24,7 @@ services:
       APP_NODE_DB_PASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
       APP_PYTHON_DB_PASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
       N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:?Preencha SUPERSET_DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
@@ -154,6 +155,59 @@ services:
       start_period: 60s
       retries: 12
 
+  superset-init:
+    build: ./docker/superset
+    restart: "no"
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Preencha SUPERSET_SECRET_KEY}
+      DATABASE_URI: postgresql+psycopg2://ficdev_superset:${SUPERSET_DB_PASSWORD}@postgres:5432/ficdev_superset
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?Preencha SUPERSET_ADMIN_PASSWORD}
+      SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@localhost}
+    volumes:
+      - superset_home:/app/superset_home
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -ec
+      - |
+        superset db upgrade
+        superset fab create-admin \
+          --username "$$SUPERSET_ADMIN_USER" \
+          --firstname Admin \
+          --lastname Superset \
+          --email "$$SUPERSET_ADMIN_EMAIL" \
+          --password "$$SUPERSET_ADMIN_PASSWORD" || true
+        superset init
+
+  superset:
+    build: ./docker/superset
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SUPERSET_PORT:-8088}:8088"
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Preencha SUPERSET_SECRET_KEY}
+      DATABASE_URI: postgresql+psycopg2://ficdev_superset:${SUPERSET_DB_PASSWORD}@postgres:5432/ficdev_superset
+    volumes:
+      - superset_home:/app/superset_home
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+    networks: [api, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8088/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+
 networks:
   api:
   database:
@@ -168,3 +222,4 @@ volumes:
   redis_1_data:
   redis_2_data:
   n8n_data:
+  superset_home:
