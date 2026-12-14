@@ -159,26 +159,45 @@ services:
       start_period: 60s
       retries: 12
 
+  superset-db-init:
+    image: postgres:17.12-bookworm
+    profiles: [superset]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Preencha POSTGRES_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
+    entrypoint: [bash, /init-superset-db.sh]
+    volumes:
+      - ./docker/superset/init-db.sh:/init-superset-db.sh:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   superset-init:
+    profiles: [superset]
     build: ./docker/superset
     restart: "no"
     environment:
-      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Preencha SUPERSET_SECRET_KEY}
-      DATABASE_URI: postgresql+psycopg2://ficdev_superset:${SUPERSET_DB_PASSWORD}@postgres:5432/ficdev_superset
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
       SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
-      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?Preencha SUPERSET_ADMIN_PASSWORD}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
       SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@localhost}
     volumes:
       - superset_home:/app/superset_home
       - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
     networks: [database]
     depends_on:
-      postgres:
-        condition: service_healthy
+      superset-db-init:
+        condition: service_completed_successfully
     command:
       - sh
       - -ec
       - |
+        : "$${SUPERSET_ADMIN_PASSWORD:?Preencha SUPERSET_ADMIN_PASSWORD}"
         superset db upgrade
         superset fab create-admin \
           --username "$$SUPERSET_ADMIN_USER" \
@@ -189,13 +208,14 @@ services:
         superset init
 
   superset:
+    profiles: [superset]
     build: ./docker/superset
     restart: unless-stopped
     ports:
       - "127.0.0.1:${SUPERSET_PORT:-8088}:8088"
     environment:
-      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Preencha SUPERSET_SECRET_KEY}
-      DATABASE_URI: postgresql+psycopg2://ficdev_superset:${SUPERSET_DB_PASSWORD}@postgres:5432/ficdev_superset
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
     volumes:
       - superset_home:/app/superset_home
       - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro

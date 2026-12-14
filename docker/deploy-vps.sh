@@ -24,17 +24,20 @@ release=$(mktemp -d "$root/releases/$sha.XXXXXX")
 (umask 022; tar --extract --gzip --no-same-owner --no-same-permissions --file "$archive" --directory "$release")
 unlink "$archive"
 
-cat > "$release/compose.deploy.yaml" <<YAML
-services:
-  postgres:
-    image: ficdev-develop/postgres:$sha
-  backend-node:
-    image: ficdev-develop/backend-node:$sha
-  backend-python:
-    image: ficdev-develop/backend-python:$sha
-  frontend:
-    image: ficdev-develop/frontend:$sha
-YAML
+# Use a configuração resolvida para incluir todas as imagens locais dos perfis ativos.
+docker compose --project-name ficdev-develop --env-file "$root/.env" \
+  --file "$release/compose.yaml" config --format json |
+  python3 -c '
+import json
+import sys
+
+services = json.load(sys.stdin)["services"]
+print("services:")
+for name, service in services.items():
+    if service.get("build"):
+        print(f"  {name}:")
+        print(f"    image: ficdev-develop/{name}:{sys.argv[1]}")
+' "$sha" > "$release/compose.deploy.yaml"
 
 compose() {
   local directory=$1
@@ -44,7 +47,7 @@ compose() {
 }
 
 compose "$release" config --quiet
-compose "$release" build postgres backend-node backend-python frontend
+compose "$release" build
 if compose "$release" up --detach --no-build --wait --wait-timeout 240 --remove-orphans; then
   ln -s "$release" "$release/current-link"
   mv -Tf "$release/current-link" "$root/current"
