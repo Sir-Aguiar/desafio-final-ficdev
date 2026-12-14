@@ -18,7 +18,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst actions = ['LOG_ATENDIMENTO','CREATE_MINUTA_SOLICITACAO','CREATE_MANIFESTACAO','GET_PROTOCOLO_STATUS'];\nif (!actions.includes(input.action)) throw Error('Operação fora do contrato WF-05.');\nconst payload = {\n  session_id:input.session_id, message_id:input.message_id,\n  atendimento_id:input.atendimento_id, started_at:input.started_at, anonymous:input.anonymous,\n  revision:input.revision, classificacao:input.classificacao, motivo:input.motivo,\n  action:input.action, next_state:{...input.next_state,anonymous:input.anonymous},\n  purge:input.purge, response:input.response,\n};\nif (input.action === 'CREATE_MINUTA_SOLICITACAO' || input.action === 'CREATE_MANIFESTACAO') {\n  payload.dossie = input.dossie;\n}\nreturn [{json:payload}];"
+        "jsCode": "const input = $input.first().json;\nconst actions = ['LOG_ATENDIMENTO','CREATE_MINUTA_SOLICITACAO','CREATE_MANIFESTACAO','GET_PROTOCOLO_STATUS'];\nif (!actions.includes(input.action)) throw Error('Operação fora do contrato WF-05.');\nconst payload = {\n  session_id:input.session_id, message_id:input.message_id,\n  atendimento_id:input.atendimento_id, started_at:input.started_at, anonymous:input.anonymous,\n  revision:input.revision, classificacao:input.classificacao, motivo:input.motivo,\n  action:input.action, canal:input.canal, next_state:{...input.next_state,anonymous:input.anonymous},\n  purge:input.purge, response:input.response,\n};\nif (input.action === 'CREATE_MINUTA_SOLICITACAO' || input.action === 'CREATE_MANIFESTACAO') {\n  payload.dossie = input.dossie;\n}\nconst dados = input.dossie;\nif (input.action === 'CREATE_MINUTA_SOLICITACAO' && dados.ciencia_lgpd_registrada) {\n  const slots = dados.dados_pretriagem;\n  payload.api_case = {\n    atendimento_id: input.atendimento_id, servico_codigo: 'SES01',\n    tipo_solicitacao: slots.tipo_solicitacao === 'CEAF_RENOVACAO' ? 'CEAF_RENOVACAO' : 'CEAF_SOLICITACAO_INICIAL',\n    cadastro_ref: slots.cadastro_ref, documentos_ref: [slots.lme_ref, slots.receita_ref, slots.exames_ref],\n    alertas: dados.alertas,\n    confirmacao_cidadao: { aceite_minuta: true, timestamp_aceite: dados.aceite_registrado_em, ciencia_lgpd_registrada: true },\n  };\n}\nif (input.action === 'CREATE_MANIFESTACAO') {\n  payload.api_case = {\n    atendimento_id: input.atendimento_id, servico_codigo: 'SES09',\n    tipologia: dados.tipologia, modalidade_identificacao: dados.modalidade,\n    relato_ref: dados.relato_ref, evidencias_ref: (dados.evidencias ?? []).map((x) => x.ref),\n    aceite_registrado_em: dados.aceite_registrado_em,\n  };\n  if (dados.identidade_cofre_ref) payload.api_case.identidade_cofre_ref = dados.identidade_cofre_ref;\n}\nreturn [{json:payload}];"
       },
       "id": "85fa9699-ae4e-5625-b01e-698beb5c2951",
       "name": "Selecionar dados para persistência",
@@ -45,6 +45,89 @@
         440,
         0
       ]
+    },
+    {
+      "name": "Enviar pendências a cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        320
+      ],
+      "id": "731245e6-2d8e-4170-8a0f-d59a1b53dfb2",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reservar entrega à API",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        220,
+        320
+      ],
+      "id": "a1b38bb9-838d-4b52-9656-6c795a09c277",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM chatbot_hml.claim_api()",
+        "options": {}
+      }
+    },
+    {
+      "name": "Entregar à fachada v1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        320
+      ],
+      "id": "6e21299b-2b7f-436a-bdc5-96333ac6a693",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"http://backend-node:3000/v1/\" + $json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Confirmar entrega à API",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        660,
+        320
+      ],
+      "id": "1507ed8d-3653-4deb-931c-25f5cdc3dcab",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT chatbot_hml.finish_api($1::uuid, $2::integer)",
+        "options": {
+          "queryReplacement": "={{ [$('Reservar entrega à API').item.json.id, $('Reservar entrega à API').item.json.attempt] }}"
+        }
+      }
     }
   ],
   "connections": {
@@ -64,6 +147,39 @@
         [
           {
             "node": "Registrar turno em transação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar pendências a cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Reservar entrega à API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar entrega à API": {
+      "main": [
+        [
+          {
+            "node": "Entregar à fachada v1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entregar à fachada v1": {
+      "main": [
+        [
+          {
+            "node": "Confirmar entrega à API",
             "type": "main",
             "index": 0
           }
