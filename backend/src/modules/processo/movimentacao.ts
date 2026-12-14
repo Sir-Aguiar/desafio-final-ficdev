@@ -7,27 +7,33 @@ import type {
 import type { MovimentarProcesso } from './repositories/processo.repository.js';
 
 const transicoes: Record<Situacao, readonly Situacao[]> = {
-  RECEBIDO: ['EM_TRIAGEM'],
-  EM_TRIAGEM: ['EM_ANALISE', 'AGUARDANDO_COMPLEMENTO'],
-  EM_ANALISE: ['AGUARDANDO_COMPLEMENTO', 'EM_REVISAO'],
+  RECEBIDO: ['EM_TRIAGEM', 'ERRO_PROCESSAMENTO'],
+  EM_TRIAGEM: ['EM_ANALISE', 'AGUARDANDO_COMPLEMENTO', 'ERRO_PROCESSAMENTO'],
+  EM_ANALISE: ['AGUARDANDO_COMPLEMENTO', 'EM_REVISAO', 'ERRO_PROCESSAMENTO'],
   AGUARDANDO_COMPLEMENTO: ['EM_ANALISE'],
-  EM_REVISAO: ['EM_ANALISE', 'ENCERRADO'],
+  ERRO_PROCESSAMENTO: ['RECEBIDO', 'EM_TRIAGEM', 'EM_ANALISE'],
+  EM_REVISAO: ['APROVADO', 'EM_CORRECAO', 'ENCERRADO'],
+  EM_CORRECAO: ['EM_ANALISE'],
+  APROVADO: ['RESPONDIDO'],
+  RESPONDIDO: ['EM_ANALISE'],
   ENCERRADO: ['EM_ANALISE'],
 };
+
+const codigosErro = new Set(['FALHA_EXTRACAO', 'LIMITE_TENTATIVAS']);
+
+function concluido(situacao: Situacao) {
+  return situacao === 'RESPONDIDO' || situacao === 'ENCERRADO';
+}
 
 export function proximaMovimentacao(
   atual: Processo,
   dados: MovimentarProcesso,
+  agora: Date,
+  anteriorAoErro?: Situacao | null,
 ) {
-  if (atual.revisao !== dados.revisaoEsperada)
-    throw new ApplicationError(409, 'Revisão desatualizada.');
   if (dados.evento === 'TRANSFERENCIA') {
     const setor = dados.setorNovo.trim();
-    if (
-      !setor ||
-      setor === atual.setorAtual ||
-      atual.situacao === 'ENCERRADO'
-    ) {
+    if (!setor || setor === atual.setorAtual || concluido(atual.situacao)) {
       throw new ApplicationError(422, 'Transferência de setor inválida.');
     }
     return {
@@ -42,7 +48,27 @@ export function proximaMovimentacao(
   if (!transicoes[atual.situacao].includes(situacao)) {
     throw new ApplicationError(422, 'Transição de situação inválida.');
   }
-  const reabrindo = atual.situacao === 'ENCERRADO';
+  if (
+    situacao === 'ERRO_PROCESSAMENTO' &&
+    (dados.origem !== 'SISTEMA' ||
+      !dados.motivo ||
+      !codigosErro.has(dados.motivo))
+  ) {
+    throw new ApplicationError(
+      422,
+      'Informe um código de erro válido para a movimentação do sistema.',
+    );
+  }
+  if (
+    atual.situacao === 'ERRO_PROCESSAMENTO' &&
+    (dados.origem !== 'SISTEMA' || situacao !== anteriorAoErro)
+  ) {
+    throw new ApplicationError(
+      422,
+      'A retomada pelo sistema deve voltar à situação anterior ao erro.',
+    );
+  }
+  const reabrindo = concluido(atual.situacao);
   if (
     (situacao === 'ENCERRADO' || reabrindo) &&
     (dados.origem !== 'SERVIDOR' ||
@@ -59,6 +85,6 @@ export function proximaMovimentacao(
     evento,
     situacao,
     setor: atual.setorAtual,
-    encerradoEm: situacao === 'ENCERRADO' ? new Date() : null,
+    encerradoEm: concluido(situacao) ? agora : null,
   };
 }

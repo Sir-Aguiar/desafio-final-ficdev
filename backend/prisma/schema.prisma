@@ -32,7 +32,11 @@ enum Situacao {
   EM_TRIAGEM
   EM_ANALISE
   AGUARDANDO_COMPLEMENTO
+  ERRO_PROCESSAMENTO
   EM_REVISAO
+  EM_CORRECAO
+  APROVADO
+  RESPONDIDO
   ENCERRADO
 
   @@schema("operacao")
@@ -42,6 +46,24 @@ enum Modalidade {
   IDENTIFICADA
   SIGILOSA
   ANONIMA
+
+  @@schema("operacao")
+}
+
+enum TipoPendencia {
+  DOCUMENTO_AUSENTE
+  DOCUMENTO_ILEGIVEL
+  DOCUMENTO_INVALIDO
+  DADO_AUSENTE
+  DADO_INCONSISTENTE
+
+  @@schema("operacao")
+}
+
+enum DecisaoResposta {
+  APROVADA
+  REPROVADA
+  CORRECAO_SOLICITADA
 
   @@schema("operacao")
 }
@@ -75,14 +97,16 @@ enum Desfecho {
 }
 
 model Servico {
-  id           String             @id @default(uuid()) @db.Uuid
-  codigo       String             @unique
+  id           String                @id @default(uuid()) @db.Uuid
+  codigo       String                @unique
   nome         String
   descricao    String
-  ativo        Boolean            @default(true)
-  criadoEm     DateTime           @default(now()) @db.Timestamptz(3)
-  atualizadoEm DateTime           @updatedAt @db.Timestamptz(3)
+  ativo        Boolean               @default(true)
+  criadoEm     DateTime              @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime              @updatedAt @db.Timestamptz(3)
   categorias   ServicoCategoria[]
+  documentos   Documento[]
+  requisitos   RequisitoDocumental[]
 
   @@schema("operacao")
 }
@@ -126,20 +150,22 @@ model Atendimento {
 }
 
 model Processo {
-  id                 String                 @id @default(uuid()) @db.Uuid
-  operacaoAberturaId String                 @unique @db.Uuid
-  servicoCategoriaId String                 @db.Uuid
-  situacao           Situacao               @default(RECEBIDO)
-  revisao            Int                    @default(1)
+  id                 String                   @id @default(uuid()) @db.Uuid
+  operacaoAberturaId String                   @unique @db.Uuid
+  servicoCategoriaId String                   @db.Uuid
+  situacao           Situacao                 @default(RECEBIDO)
+  revisao            Int                      @default(1)
   modalidade         Modalidade?
-  protocolo          String?                @unique
+  protocolo          String?                  @unique
   setorAtual         String?
-  municipioIbge      String?                @db.VarChar(7)
-  abertoEm           DateTime               @default(now()) @db.Timestamptz(3)
-  encerradoEm        DateTime?              @db.Timestamptz(3)
-  servicoCategoria   ServicoCategoria       @relation(fields: [servicoCategoriaId], references: [id], onDelete: Restrict)
+  municipioIbge      String?                  @db.VarChar(7)
+  abertoEm           DateTime                 @default(now()) @db.Timestamptz(3)
+  encerradoEm        DateTime?                @db.Timestamptz(3)
+  servicoCategoria   ServicoCategoria         @relation(fields: [servicoCategoriaId], references: [id], onDelete: Restrict)
   atendimentos       Atendimento[]
   movimentacoes      MovimentacaoProcesso[]
+  pendencias         PendenciaProcesso[]
+  versoesResposta    VersaoRespostaProcesso[]
 
   @@schema("operacao")
 }
@@ -160,5 +186,95 @@ model MovimentacaoProcesso {
   processo         Processo  @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@unique([processoId, revisao])
+  @@schema("operacao")
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  nome         String
+  email        String      @unique
+  senhaHash    String
+  ativo        Boolean     @default(true)
+  criadoEm     DateTime    @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime    @updatedAt @db.Timestamptz(3)
+  documentos   Documento[]
+
+  @@schema("operacao")
+}
+
+model Documento {
+  id              String    @id @default(uuid()) @db.Uuid
+  titulo          String
+  tipo            String
+  servicoId       String    @db.Uuid
+  cadastradoPorId String?   @db.Uuid
+  descricao       String?
+  autor           String?
+  inicioVigencia  DateTime? @db.Date
+  fimVigencia     DateTime? @db.Date
+  tags            String[]  @default([])
+  modeloEmbedding String
+  chaveArquivo    String
+  nomeArquivo     String
+  mimeType        String
+  tamanhoBytes    Int
+  ativo           Boolean   @default(true)
+  criadoEm        DateTime  @default(now()) @db.Timestamptz(3)
+  atualizadoEm    DateTime  @updatedAt @db.Timestamptz(3)
+  servico         Servico   @relation(fields: [servicoId], references: [id], onDelete: Restrict)
+  cadastradoPor   User?     @relation(fields: [cadastradoPorId], references: [id], onDelete: Restrict)
+
+  @@index([servicoId, ativo])
+  @@index([cadastradoPorId])
+  @@schema("operacao")
+}
+
+model RequisitoDocumental {
+  id          String              @id @default(uuid()) @db.Uuid
+  servicoId   String              @db.Uuid
+  codigo      String
+  nome        String
+  obrigatorio Boolean             @default(true)
+  ativo       Boolean             @default(true)
+  servico     Servico             @relation(fields: [servicoId], references: [id], onDelete: Restrict)
+  pendencias  PendenciaProcesso[]
+
+  @@unique([servicoId, codigo])
+  @@schema("operacao")
+}
+
+model PendenciaProcesso {
+  id               String               @id @default(uuid()) @db.Uuid
+  processoId       String               @db.Uuid
+  tipo             TipoPendencia
+  requisitoId      String?              @db.Uuid
+  campo            String?
+  revisaoAbertura  Int
+  revisaoResolucao Int?
+  abertaEm         DateTime             @default(now()) @db.Timestamptz(3)
+  resolvidaEm      DateTime?            @db.Timestamptz(3)
+  processo         Processo             @relation(fields: [processoId], references: [id], onDelete: Restrict)
+  requisito        RequisitoDocumental? @relation(fields: [requisitoId], references: [id], onDelete: Restrict)
+
+  @@index([processoId, resolvidaEm])
+  @@schema("operacao")
+}
+
+model VersaoRespostaProcesso {
+  id                String           @id @default(uuid()) @db.Uuid
+  processoId        String           @db.Uuid
+  numero            Int
+  conteudo          String
+  criadaEm          DateTime         @default(now()) @db.Timestamptz(3)
+  decisao           DecisaoResposta?
+  revisorRef        String?          @db.Uuid
+  justificativa     String?
+  revisaoDecisao    Int?
+  decididaEm        DateTime?        @db.Timestamptz(3)
+  revisaoPublicacao Int?
+  publicadaEm       DateTime?        @db.Timestamptz(3)
+  processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
+
+  @@unique([processoId, numero])
   @@schema("operacao")
 }

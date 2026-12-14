@@ -6,14 +6,20 @@ import { persistir } from '../../../infra/prisma/db.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 import { CatalogoRepository } from '../../catalogo/repositories/catalogo.repository.js';
 import { proximaMovimentacao } from '../movimentacao.js';
+import { atualizarPendencias } from '../pendencias.js';
 import {
   ProcessoRepository,
   type AbrirProcesso,
+  type CriarVersaoResposta,
+  type DecidirResposta,
   type MovimentarProcesso,
+  type ProcessoNaRevisao,
+  type PublicarResposta,
 } from './processo.repository.js';
 
 const historico = {
   movimentacoes: { orderBy: { revisao: 'asc' } },
+  pendencias: { orderBy: [{ abertaEm: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.ProcessoInclude;
 
 function gerarProtocolo() {
@@ -135,38 +141,223 @@ export class PrismaProcessoRepository implements ProcessoRepository {
   }
 
   movimentar(dados: MovimentarProcesso) {
+    return this.naRevisao(dados, async (tx, atual) => {
+      const agora = new Date();
+      let anteriorAoErro: Processo['situacao'] | null | undefined;
+      if (dados.evento === 'MUDANCA_SITUACAO') {
+        if (
+          ['APROVADO', 'EM_CORRECAO', 'RESPONDIDO'].includes(dados.situacaoNova)
+        ) {
+          throw new ApplicationError(
+            422,
+            'Use a operação de revisão ou publicação da resposta.',
+          );
+        }
+        if (atual.situacao === 'ERRO_PROCESSAMENTO') {
+          const erro = await tx.movimentacaoProcesso.findFirst({
+            where: {
+              processoId: atual.id,
+              evento: 'MUDANCA_SITUACAO',
+              situacaoNova: 'ERRO_PROCESSAMENTO',
+            },
+            orderBy: { revisao: 'desc' },
+            select: { situacaoAnterior: true },
+          });
+          anteriorAoErro = erro?.situacaoAnterior;
+        }
+      }
+      const nova = proximaMovimentacao(atual, dados, agora, anteriorAoErro);
+      if (dados.evento === 'MUDANCA_SITUACAO') {
+        await atualizarPendencias(tx, atual, dados, agora);
+      }
+      return this.registrarMovimentacao(tx, atual, dados, nova, agora);
+    });
+  }
+
+  criarVersaoResposta(dados: CriarVersaoResposta) {
+    return this.naRevisao(dados, async (tx, atual) => {
+      if (
+        atual.situacao !== 'EM_ANALISE' ||
+        !atual.protocolo ||
+        !dados.conteudo.trim()
+      ) {
+        throw new ApplicationError(
+          422,
+          'Crie uma resposta com conteúdo para um processo em análise com protocolo.',
+        );
+      }
+      const ultima = await tx.versaoRespostaProcesso.findFirst({
+        where: { processoId: atual.id },
+        orderBy: { numero: 'desc' },
+        select: { numero: true },
+      });
+      return tx.versaoRespostaProcesso.create({
+        data: {
+          processoId: atual.id,
+          numero: (ultima?.numero ?? 0) + 1,
+          conteudo: dados.conteudo,
+        },
+      });
+    });
+  }
+
+  decidirResposta(dados: DecidirResposta) {
+    return this.naRevisao(dados, async (tx, atual) => {
+      const aprovada = dados.decisao === 'APROVADA';
+      const motivo = dados.motivo?.trim();
+      if (
+        !atual.protocolo ||
+        !dados.responsavelRef.trim() ||
+        (!aprovada && !motivo)
+      ) {
+        throw new ApplicationError(
+          422,
+          'A revisão exige protocolo, servidor responsável e justificativa para correção ou reprovação.',
+        );
+      }
+      const agora = new Date();
+      const movimento = {
+        ...dados,
+        evento: 'MUDANCA_SITUACAO',
+        origem: 'SERVIDOR',
+        situacaoNova: aprovada ? 'APROVADO' : 'EM_CORRECAO',
+        motivo,
+      } as const;
+      const nova = proximaMovimentacao(atual, movimento, agora);
+      const versao = await tx.versaoRespostaProcesso.findFirst({
+        where: { processoId: atual.id },
+        orderBy: { numero: 'desc' },
+        select: { id: true, decisao: true },
+      });
+      if (versao?.id !== dados.versaoId || versao.decisao !== null) {
+        throw new ApplicationError(
+          422,
+          'Selecione a última versão do processo que ainda aguarda decisão.',
+        );
+      }
+      await tx.versaoRespostaProcesso.update({
+        where: { id: versao.id },
+        data: {
+          decisao: dados.decisao,
+          revisorRef: dados.responsavelRef,
+          justificativa: motivo,
+          revisaoDecisao: atual.revisao + 1,
+          decididaEm: agora,
+        },
+      });
+      return this.registrarMovimentacao(tx, atual, movimento, nova, agora);
+    });
+  }
+
+  publicarResposta(dados: PublicarResposta) {
+    return this.naRevisao(dados, async (tx, atual) => {
+      if (!atual.protocolo) {
+        throw new ApplicationError(
+          422,
+          'A publicação exige um processo com protocolo.',
+        );
+      }
+      const agora = new Date();
+      const movimento = {
+        ...dados,
+        evento: 'MUDANCA_SITUACAO',
+        origem: 'SISTEMA',
+        situacaoNova: 'RESPONDIDO',
+      } as const;
+      const nova = proximaMovimentacao(atual, movimento, agora);
+      const aprovacao = await tx.movimentacaoProcesso.findFirst({
+        where: {
+          processoId: atual.id,
+          situacaoAnterior: 'EM_REVISAO',
+          situacaoNova: 'APROVADO',
+        },
+        orderBy: { revisao: 'desc' },
+        select: { revisao: true },
+      });
+      if (!aprovacao)
+        throw new ApplicationError(
+          422,
+          'A publicação exige uma decisão de aprovação.',
+        );
+      const versao = await tx.versaoRespostaProcesso.updateMany({
+        where: {
+          id: dados.versaoId,
+          processoId: atual.id,
+          decisao: 'APROVADA',
+          revisaoDecisao: aprovacao.revisao,
+          publicadaEm: null,
+        },
+        data: { publicadaEm: agora, revisaoPublicacao: atual.revisao + 1 },
+      });
+      if (versao.count !== 1) {
+        throw new ApplicationError(
+          422,
+          'Selecione a versão aprovada no ciclo atual.',
+        );
+      }
+      return this.registrarMovimentacao(tx, atual, movimento, nova, agora);
+    });
+  }
+
+  buscarRespostaPublicada(processoId: string) {
     return persistir(() =>
-      this.prisma.$transaction(async (tx) => {
-        const id = dados.processoId;
-        const atual = await tx.processo.findUniqueOrThrow({ where: { id } });
-        const nova = proximaMovimentacao(atual, dados);
-        const resultado = await tx.processo.updateMany({
-          where: { id, revisao: dados.revisaoEsperada },
-          data: {
-            situacao: nova.situacao,
-            setorAtual: nova.setor,
-            encerradoEm: nova.encerradoEm,
-            revisao: { increment: 1 },
-          },
-        });
-        if (resultado.count !== 1)
-          throw new ApplicationError(409, 'Revisão desatualizada.');
-        await tx.movimentacaoProcesso.create({
-          data: {
-            processoId: id,
-            revisao: atual.revisao + 1,
-            evento: nova.evento,
-            situacaoAnterior: atual.situacao,
-            situacaoNova: nova.situacao,
-            setorAnterior: atual.setorAtual,
-            setorNovo: nova.setor,
-            origem: dados.origem,
-            responsavelRef: dados.responsavelRef,
-            motivo: dados.motivo?.trim(),
-          },
-        });
-        return tx.processo.findUniqueOrThrow({ where: { id } });
+      this.prisma.versaoRespostaProcesso.findFirst({
+        where: { processoId, publicadaEm: { not: null } },
+        orderBy: { numero: 'desc' },
       }),
     );
+  }
+
+  private naRevisao<T>(
+    dados: ProcessoNaRevisao,
+    executar: (tx: Prisma.TransactionClient, atual: Processo) => Promise<T>,
+  ) {
+    return persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        // Todos os comandos sobre o mesmo processo usam o mesmo bloqueio, inclusive a numeração de versões.
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${dados.processoId}::uuid FOR UPDATE`;
+        const atual = await tx.processo.findUniqueOrThrow({
+          where: { id: dados.processoId },
+        });
+        if (atual.revisao !== dados.revisaoEsperada) {
+          throw new ApplicationError(409, 'Revisão desatualizada.');
+        }
+        return executar(tx, atual);
+      }),
+    );
+  }
+
+  private async registrarMovimentacao(
+    tx: Prisma.TransactionClient,
+    atual: Processo,
+    dados: Pick<MovimentarProcesso, 'origem' | 'responsavelRef' | 'motivo'>,
+    nova: ReturnType<typeof proximaMovimentacao>,
+    agora: Date,
+  ) {
+    const processo = await tx.processo.update({
+      where: { id: atual.id },
+      data: {
+        situacao: nova.situacao,
+        setorAtual: nova.setor,
+        encerradoEm: nova.encerradoEm,
+        revisao: { increment: 1 },
+      },
+    });
+    await tx.movimentacaoProcesso.create({
+      data: {
+        processoId: atual.id,
+        revisao: processo.revisao,
+        evento: nova.evento,
+        situacaoAnterior: atual.situacao,
+        situacaoNova: nova.situacao,
+        setorAnterior: atual.setorAtual,
+        setorNovo: nova.setor,
+        origem: dados.origem,
+        responsavelRef: dados.responsavelRef,
+        motivo: dados.motivo?.trim(),
+        registradaEm: agora,
+      },
+    });
+    return processo;
   }
 }

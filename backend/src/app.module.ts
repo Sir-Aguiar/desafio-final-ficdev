@@ -7,6 +7,8 @@ import { PrismaModule } from './infra/prisma/prisma.module.js';
 import { CatalogoModule } from './modules/catalogo/catalogo.module.js';
 import { AtendimentoModule } from './modules/atendimento/atendimento.module.js';
 import { ProcessoModule } from './modules/processo/processo.module.js';
+import { UserModule } from './modules/user/user.module.js';
+import { DocumentoModule } from './modules/documento/documento.module.js';
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { ProcessoModule } from './modules/processo/processo.module.js';
     CatalogoModule,
     AtendimentoModule,
     ProcessoModule,
+    UserModule,
+    DocumentoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

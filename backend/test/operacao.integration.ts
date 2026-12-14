@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
   Acao,
@@ -16,17 +16,24 @@ import { CatalogoModule } from '../src/modules/catalogo/catalogo.module.js';
 import { CatalogoRepository } from '../src/modules/catalogo/repositories/catalogo.repository.js';
 import { ProcessoModule } from '../src/modules/processo/processo.module.js';
 import { ProcessoRepository } from '../src/modules/processo/repositories/processo.repository.js';
+import type { NovaPendencia } from '../src/modules/processo/repositories/processo.repository.js';
+import { UserModule } from '../src/modules/user/user.module.js';
+import { UserRepository } from '../src/modules/user/repositories/user.repository.js';
+import { DocumentoModule } from '../src/modules/documento/documento.module.js';
+import { DocumentoRepository } from '../src/modules/documento/repositories/documento.repository.js';
 
 const nomeBanco = 'kev01_' + randomBytes(8).toString('hex');
-const papel = nomeBanco + '_api';
-const senha = randomBytes(24).toString('hex');
 let admin: Client;
+let dadosAdmin: Client;
+let nodeUrl: URL;
+let pythonUrl: URL;
 let bancoCriado = false;
-let papelCriado = false;
 let modulo: TestingModule;
 let catalogo: CatalogoRepository;
 let atendimentos: AtendimentoRepository;
 let processos: ProcessoRepository;
+let users: UserRepository;
+let documentos: DocumentoRepository;
 let prisma: PrismaService;
 const vinculos = new Map<string, string>();
 const ids = new Map<string, string>();
@@ -35,6 +42,14 @@ function vinculo(codigo: string, categoria: CodigoCategoria) {
   const id = vinculos.get(codigo + categoria);
   if (!id) throw new Error('Vínculo ausente na fixture.');
   return id;
+}
+
+function abrirSolicitacao() {
+  return processos.abrir({
+    operacaoId: randomUUID(),
+    servicoCategoriaId: vinculo('SES01', 'SOLICITACOES'),
+    canal: 'PORTAL',
+  });
 }
 
 const matriz: [string, CodigoCategoria, Acao[]][] = [
@@ -55,41 +70,44 @@ const matriz: [string, CodigoCategoria, Acao[]][] = [
 describe('Operação no PostgreSQL', () => {
   beforeAll(async () => {
     const base = process.env.TEST_POSTGRES_ADMIN_URL;
-    if (!base)
+    const node = process.env.TEST_POSTGRES_NODE_URL;
+    const python = process.env.TEST_POSTGRES_PYTHON_URL;
+    if (!base || !node || !python)
       throw new Error(
-        'Informe TEST_POSTGRES_ADMIN_URL de uma instância PostgreSQL descartável.',
+        'Informe TEST_POSTGRES_ADMIN_URL, TEST_POSTGRES_NODE_URL e TEST_POSTGRES_PYTHON_URL do PostgreSQL descartável com o init do Compose.',
       );
+    nodeUrl = new URL(node);
+    nodeUrl.pathname = '/' + nomeBanco;
+    pythonUrl = new URL(python);
+    pythonUrl.pathname = '/' + nomeBanco;
     admin = new Client({ connectionString: base });
     await admin.connect();
-    await admin.query('CREATE DATABASE ' + nomeBanco);
+    await admin.query(
+      'CREATE DATABASE ' + nomeBanco + ' OWNER ficdev_app_owner',
+    );
     bancoCriado = true;
-    await admin.query(`CREATE ROLE ${papel} LOGIN PASSWORD '${senha}'`);
-    papelCriado = true;
+    await admin.query(
+      'REVOKE CONNECT ON DATABASE ' + nomeBanco + ' FROM PUBLIC',
+    );
+    await admin.query(
+      'GRANT CONNECT ON DATABASE ' +
+        nomeBanco +
+        ' TO ficdev_node, ficdev_python',
+    );
 
     const url = new URL(base);
     url.pathname = '/' + nomeBanco;
     execFileSync(
       process.execPath,
-      ['node_modules/prisma/build/index.js', 'db', 'push'],
+      ['node_modules/prisma/build/index.js', 'migrate', 'deploy'],
       {
         env: { ...process.env, DATABASE_URL: url.href },
         stdio: 'inherit',
       },
     );
-    const dono = new Client({ connectionString: url.href });
-    await dono.connect();
-    try {
-      await dono.query('GRANT USAGE ON SCHEMA operacao TO ' + papel);
-      await dono.query(
-        'GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA operacao TO ' +
-          papel,
-      );
-    } finally {
-      await dono.end();
-    }
-    url.username = papel;
-    url.password = senha;
-    process.env.DATABASE_URL = url.href;
+    dadosAdmin = new Client({ connectionString: url.href });
+    await dadosAdmin.connect();
+    process.env.DATABASE_URL = nodeUrl.href;
     process.env.REDIS_URL = 'redis://localhost';
     modulo = await Test.createTestingModule({
       imports: [
@@ -97,12 +115,16 @@ describe('Operação no PostgreSQL', () => {
         CatalogoModule,
         AtendimentoModule,
         ProcessoModule,
+        UserModule,
+        DocumentoModule,
       ],
     }).compile();
     await modulo.init();
     catalogo = modulo.get(CatalogoRepository);
     atendimentos = modulo.get(AtendimentoRepository);
     processos = modulo.get(ProcessoRepository);
+    users = modulo.get(UserRepository);
+    documentos = modulo.get(DocumentoRepository);
     prisma = modulo.get(PrismaService);
 
     for (const [codigo, categoria, acoes] of matriz) {
@@ -131,27 +153,35 @@ describe('Operação no PostgreSQL', () => {
       await modulo?.close();
     } finally {
       try {
+        await dadosAdmin?.end();
         if (bancoCriado)
           await admin.query('DROP DATABASE ' + nomeBanco + ' WITH (FORCE)');
-        if (papelCriado) await admin.query('DROP ROLE ' + papel);
       } finally {
         await admin?.end();
       }
     }
   });
 
-  it('materializa seis tabelas e fornece opções ativas ao frontend', async () => {
-    const tabelas = await prisma.$queryRaw<
-      { nome: string }[]
-    >`SELECT table_name AS nome FROM information_schema.tables WHERE table_schema = 'operacao' ORDER BY table_name`;
-    expect(tabelas.map((t) => t.nome)).toEqual(
+  it('materializa onze tabelas como dono da aplicação e fornece opções ao frontend', async () => {
+    const tabelas = await dadosAdmin.query<{ nome: string; dono: string }>(
+      "SELECT tablename AS nome, tableowner AS dono FROM pg_tables WHERE schemaname = 'operacao' ORDER BY tablename",
+    );
+    expect(
+      tabelas.rows.every((tabela) => tabela.dono === 'ficdev_app_owner'),
+    ).toBe(true);
+    expect(tabelas.rows.map((t) => t.nome)).toEqual(
       [
         'Atendimento',
         'Categoria',
+        'Documento',
         'MovimentacaoProcesso',
+        'PendenciaProcesso',
         'Processo',
+        'RequisitoDocumental',
         'Servico',
         'ServicoCategoria',
+        'User',
+        'VersaoRespostaProcesso',
       ].sort(),
     );
     expect(await catalogo.listarDisponiveis('MANIFESTACOES')).toEqual([
@@ -161,6 +191,142 @@ describe('Operação no PostgreSQL', () => {
     expect((await catalogo.buscar(ids.get('SES01')!))?.categorias).toHaveLength(
       2,
     );
+  });
+
+  it('habilita pgvector e preserva os limites dos papéis de execução', async () => {
+    const extensao = await dadosAdmin.query<{
+      versao: string;
+      dimensoes: number;
+    }>(
+      "SELECT extversion AS versao, public.vector_dims('[1,2,3]'::public.vector) AS dimensoes FROM pg_extension WHERE extname = 'vector'",
+    );
+    expect(extensao.rows).toEqual([{ versao: '0.8.2', dimensoes: 3 }]);
+    for (const url of [nodeUrl, pythonUrl]) {
+      const login = new Client({ connectionString: url.href });
+      await login.connect();
+      try {
+        expect(
+          (await login.query('SELECT current_user AS papel')).rows,
+        ).toEqual([{ papel: url.username }]);
+        await expect(
+          login.query('CREATE TABLE operacao.indevida (id int)'),
+        ).rejects.toMatchObject({ code: '42501' });
+        await expect(
+          login.query('CREATE EXTENSION pageinspect'),
+        ).rejects.toMatchObject({ code: '42501' });
+        await expect(
+          login.query('SELECT * FROM public."_prisma_migrations"'),
+        ).rejects.toMatchObject({ code: '42501' });
+        if (url === pythonUrl) {
+          await expect(
+            login.query('SELECT * FROM operacao."Servico"'),
+          ).rejects.toMatchObject({ code: '42501' });
+        } else {
+          await expect(
+            login.query('DELETE FROM operacao."Atendimento"'),
+          ).rejects.toMatchObject({ code: '42501' });
+          await expect(
+            login.query(
+              'UPDATE operacao."MovimentacaoProcesso" SET motivo = NULL',
+            ),
+          ).rejects.toMatchObject({ code: '42501' });
+        }
+      } finally {
+        await login.end();
+      }
+    }
+  });
+
+  it('normaliza o e-mail e preserva o hash apenas na persistência', async () => {
+    const cadastro = {
+      nome: 'Gestora',
+      email: ' Gestora@EXAMPLE.COM ',
+      senhaHash: 'hash-sintetico',
+    };
+    await expect(
+      users.criar({ ...cadastro, senhaHash: ' ' }),
+    ).rejects.toMatchObject({ status: 422 });
+    const user = await users.criar(cadastro);
+    expect(user.email).toBe('gestora@example.com');
+    expect(user).not.toHaveProperty('senhaHash');
+    expect(await users.buscar(user.id)).toEqual(user);
+    expect(await users.buscarPorEmail(cadastro.email)).toEqual(user);
+    expect(await users.listar()).toContainEqual(user);
+    await expect(
+      users.criar({ ...cadastro, email: user.email }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      await prisma.user.findUnique({ where: { id: user.id } }),
+    ).toHaveProperty('senhaHash', cadastro.senhaHash);
+    expect(await users.desativar(user.id)).toMatchObject({ ativo: false });
+    expect(await users.buscar(user.id)).not.toHaveProperty('senhaHash');
+  });
+
+  it('registra e desativa documentos de acervo com vínculo opcional de autoria cadastral', async () => {
+    const responsavel = await users.criar({
+      nome: 'Acervo',
+      email: 'acervo@example.com',
+      senhaHash: 'hash-sintetico',
+    });
+    const servicoId = ids.get('SES01')!;
+    const cadastro = {
+      titulo: 'Manual',
+      tipo: 'manual',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+      chaveArquivo: 'acervo/manual.pdf',
+      nomeArquivo: 'manual.pdf',
+      mimeType: 'application/pdf',
+      tamanhoBytes: 1024,
+    };
+    const inicioVigencia = new Date('2026-12-13T16:00:00Z');
+    const fimVigencia = new Date('2026-12-13T08:00:00Z');
+    const manual = await documentos.criar({
+      ...cadastro,
+      cadastradoPorId: responsavel.id,
+      inicioVigencia,
+      fimVigencia,
+    });
+    const importado = await documentos.criar({
+      ...cadastro,
+      titulo: 'Guia importado',
+      servicoId: ids.get('SES09')!,
+    });
+    expect(manual).toMatchObject({
+      cadastradoPorId: responsavel.id,
+      inicioVigencia: new Date('2026-12-13T00:00:00Z'),
+      fimVigencia: new Date('2026-12-13T00:00:00Z'),
+    });
+    expect(importado).toMatchObject({ cadastradoPorId: null, tags: [] });
+    await expect(
+      documentos.criar({ ...cadastro, servicoId: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      documentos.criar({ ...cadastro, cadastradoPorId: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      documentos.criar({ ...cadastro, tamanhoBytes: 0 }),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      documentos.criar({
+        ...cadastro,
+        inicioVigencia,
+        fimVigencia: new Date('2026-12-12T23:59:59Z'),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(await documentos.listarAtivos(servicoId)).toEqual([manual]);
+    expect(await documentos.listarAtivos()).toEqual(
+      expect.arrayContaining([manual, importado]),
+    );
+    await users.desativar(responsavel.id);
+    expect(await documentos.desativar(manual.id)).toMatchObject({
+      ativo: false,
+    });
+    expect(await documentos.listarAtivos(servicoId)).toEqual([]);
+    expect(await documentos.buscar(manual.id)).toMatchObject({
+      cadastradoPorId: responsavel.id,
+      ativo: false,
+    });
   });
 
   it('preserva orientação anterior depois de desabilitar ação, vínculo ou serviço', async () => {
@@ -312,6 +478,7 @@ describe('Operação no PostgreSQL', () => {
       revisaoEsperada: number,
       situacaoNova: Situacao,
       motivo?: string,
+      pendencias?: readonly NovaPendencia[],
     ) {
       return processos.movimentar({
         ...base,
@@ -319,6 +486,7 @@ describe('Operação no PostgreSQL', () => {
         evento: 'MUDANCA_SITUACAO',
         situacaoNova,
         motivo,
+        pendencias,
       });
     }
     await expect(mudar(1, 'ENCERRADO')).rejects.toMatchObject({ status: 422 });
@@ -338,7 +506,12 @@ describe('Operação no PostgreSQL', () => {
       evento: 'TRANSFERENCIA',
       setorNovo: 'TRIAGEM',
     });
-    await mudar(3, 'AGUARDANDO_COMPLEMENTO');
+    await expect(mudar(3, 'AGUARDANDO_COMPLEMENTO')).rejects.toMatchObject({
+      status: 422,
+    });
+    await mudar(3, 'AGUARDANDO_COMPLEMENTO', undefined, [
+      { tipo: 'DADO_AUSENTE', campo: 'data_solicitacao' },
+    ]);
     await mudar(4, 'EM_ANALISE');
     await mudar(5, 'EM_REVISAO');
     await expect(mudar(6, 'ENCERRADO')).rejects.toMatchObject({ status: 422 });
@@ -356,5 +529,433 @@ describe('Operação no PostgreSQL', () => {
       situacaoAnterior: 'ENCERRADO',
       responsavelRef: base.responsavelRef,
     });
+  });
+
+  it.each(['RECEBIDO', 'EM_TRIAGEM', 'EM_ANALISE'] as const)(
+    'retoma o estado %s registrado antes da falha',
+    async (anterior) => {
+      const { id } = await abrirSolicitacao();
+      const comando = {
+        processoId: id,
+        origem: 'SISTEMA',
+        evento: 'MUDANCA_SITUACAO',
+      } as const;
+      let revisao = 1;
+      if (anterior !== 'RECEBIDO')
+        revisao = (
+          await processos.movimentar({
+            ...comando,
+            revisaoEsperada: revisao,
+            situacaoNova: 'EM_TRIAGEM',
+          })
+        ).revisao;
+      if (anterior === 'EM_ANALISE')
+        revisao = (
+          await processos.movimentar({
+            ...comando,
+            revisaoEsperada: revisao,
+            situacaoNova: 'EM_ANALISE',
+          })
+        ).revisao;
+      await expect(
+        processos.movimentar({
+          ...comando,
+          revisaoEsperada: revisao,
+          situacaoNova: 'ERRO_PROCESSAMENTO',
+          motivo: 'texto livre',
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+      const erro = await processos.movimentar({
+        ...comando,
+        revisaoEsperada: revisao,
+        situacaoNova: 'ERRO_PROCESSAMENTO',
+        motivo: 'FALHA_EXTRACAO',
+      });
+      const transferido = await processos.movimentar({
+        processoId: id,
+        origem: 'SERVIDOR',
+        evento: 'TRANSFERENCIA',
+        revisaoEsperada: erro.revisao,
+        setorNovo: 'REVISAO',
+      });
+      const retomar = {
+        ...comando,
+        revisaoEsperada: transferido.revisao,
+        situacaoNova: anterior,
+      };
+      await expect(
+        processos.movimentar({ ...retomar, origem: 'SERVIDOR' }),
+      ).rejects.toMatchObject({ status: 422 });
+      await expect(
+        processos.movimentar({
+          ...retomar,
+          situacaoNova: anterior === 'EM_ANALISE' ? 'EM_TRIAGEM' : 'EM_ANALISE',
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+      expect(await processos.movimentar(retomar)).toMatchObject({
+        situacao: anterior,
+      });
+    },
+  );
+
+  it('reusa, resolve parcialmente e reabre pendências pela exigência correta', async () => {
+    const { id } = await abrirSolicitacao();
+    const requisitoId = randomUUID();
+    const requisitoExterno = randomUUID();
+    await dadosAdmin.query(
+      'INSERT INTO operacao."RequisitoDocumental" (id, "servicoId", codigo, nome) VALUES ($1,$2,$3,$3),($4,$5,$6,$6)',
+      [
+        requisitoId,
+        ids.get('SES01'),
+        'TESTE_DOCUMENTO',
+        requisitoExterno,
+        ids.get('SES09'),
+        'TESTE_OUTRO_SERVICO',
+      ],
+    );
+    const base = {
+      processoId: id,
+      evento: 'MUDANCA_SITUACAO',
+      origem: 'SISTEMA',
+    } as const;
+    await processos.movimentar({
+      ...base,
+      revisaoEsperada: 1,
+      situacaoNova: 'EM_TRIAGEM',
+    });
+    const pedir = {
+      ...base,
+      revisaoEsperada: 2,
+      situacaoNova: 'AGUARDANDO_COMPLEMENTO',
+    } as const;
+    await expect(
+      processos.movimentar({
+        ...pedir,
+        pendencias: [
+          { tipo: 'DOCUMENTO_AUSENTE', requisitoId: requisitoExterno },
+        ],
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    const primeira: NovaPendencia = { tipo: 'DOCUMENTO_AUSENTE', requisitoId };
+    const segunda: NovaPendencia = {
+      tipo: 'DADO_AUSENTE',
+      campo: 'data_solicitacao',
+    };
+    await processos.movimentar({
+      ...pedir,
+      pendencias: [primeira, primeira, segunda],
+    });
+    const pendencias = (await processos.buscar(id))!.pendencias;
+    const documental = pendencias.find((p) => p.requisitoId === requisitoId)!;
+    expect(pendencias).toHaveLength(2);
+    const retomar = {
+      ...base,
+      revisaoEsperada: 3,
+      situacaoNova: 'EM_ANALISE',
+    } as const;
+    await expect(
+      processos.movimentar({
+        ...retomar,
+        pendenciasResolvidasIds: [documental.id, randomUUID()],
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(
+      (await processos.buscar(id))?.pendencias.every(
+        (p) => p.resolvidaEm === null,
+      ),
+    ).toBe(true);
+    await processos.movimentar({
+      ...retomar,
+      pendenciasResolvidasIds: [documental.id],
+    });
+    await processos.movimentar({ ...pedir, revisaoEsperada: 4 });
+    expect((await processos.buscar(id))?.pendencias).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          requisitoId,
+          revisaoAbertura: 3,
+          revisaoResolucao: 4,
+          resolvidaEm: expect.any(Date),
+        }),
+        expect.objectContaining({
+          campo: 'data_solicitacao',
+          revisaoAbertura: 3,
+          resolvidaEm: null,
+        }),
+      ]),
+    );
+    await processos.movimentar({ ...retomar, revisaoEsperada: 5 });
+    await processos.movimentar({
+      ...pedir,
+      revisaoEsperada: 6,
+      pendencias: [primeira],
+    });
+    expect(
+      (await processos.buscar(id))?.pendencias.filter(
+        (p) => p.requisitoId === requisitoId,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('garante um alvo compatível e uma pendência aberta por alvo sob concorrência no banco', async () => {
+    const { id } = await abrirSolicitacao();
+    const pool = new Pool({ connectionString: nodeUrl.href, max: 2 });
+    const inserir = (campo: string | null) =>
+      pool.query(
+        'INSERT INTO operacao."PendenciaProcesso" (id, "processoId", tipo, campo, "revisaoAbertura") VALUES ($1, $2, \'DADO_AUSENTE\', $3, 1)',
+        [randomUUID(), id, campo],
+      );
+    try {
+      const resultados = await Promise.allSettled([
+        inserir('campo_teste'),
+        inserir('campo_teste'),
+      ]);
+      expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(
+        1,
+      );
+      expect(resultados.find((r) => r.status === 'rejected')).toMatchObject({
+        reason: { code: '23505', constraint: 'pendencia_aberta_unica' },
+      });
+      await expect(inserir(null)).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'pendencia_alvo',
+      });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('publica apenas a versão aprovada no ciclo, preservando a resposta após reabertura', async () => {
+    const { id } = await abrirSolicitacao();
+    const mov = {
+      processoId: id,
+      evento: 'MUDANCA_SITUACAO',
+      origem: 'SISTEMA',
+    } as const;
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 1,
+      situacaoNova: 'EM_TRIAGEM',
+    });
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 2,
+      situacaoNova: 'EM_ANALISE',
+    });
+    const [a, b] = await Promise.all([
+      processos.criarVersaoResposta({
+        processoId: id,
+        revisaoEsperada: 3,
+        conteudo: 'Minuta A',
+      }),
+      processos.criarVersaoResposta({
+        processoId: id,
+        revisaoEsperada: 3,
+        conteudo: 'Minuta B',
+      }),
+    ]);
+    expect([a.numero, b.numero].sort((x, y) => x - y)).toEqual([1, 2]);
+    const anterior = a.numero === 1 ? a : b;
+    const ultima = a.numero === 2 ? a : b;
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 3,
+      situacaoNova: 'EM_REVISAO',
+    });
+    await expect(
+      processos.movimentar({
+        ...mov,
+        revisaoEsperada: 4,
+        situacaoNova: 'APROVADO',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    const revisao = {
+      processoId: id,
+      responsavelRef: randomUUID(),
+      revisaoEsperada: 4,
+    };
+    await expect(
+      processos.decidirResposta({
+        ...revisao,
+        versaoId: anterior.id,
+        decisao: 'APROVADA',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      processos.decidirResposta({
+        ...revisao,
+        versaoId: ultima.id,
+        decisao: 'CORRECAO_SOLICITADA',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await processos.decidirResposta({
+      ...revisao,
+      versaoId: ultima.id,
+      decisao: 'CORRECAO_SOLICITADA',
+      motivo: 'Revisar a resposta',
+    });
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 5,
+      situacaoNova: 'EM_ANALISE',
+    });
+    const resposta = await processos.criarVersaoResposta({
+      processoId: id,
+      revisaoEsperada: 6,
+      conteudo: 'Resposta revisada',
+    });
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 6,
+      situacaoNova: 'EM_REVISAO',
+    });
+    await processos.decidirResposta({
+      ...revisao,
+      revisaoEsperada: 7,
+      versaoId: resposta.id,
+      decisao: 'APROVADA',
+    });
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
+    await expect(
+      processos.movimentar({
+        ...mov,
+        revisaoEsperada: 8,
+        situacaoNova: 'RESPONDIDO',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      processos.publicarResposta({
+        processoId: id,
+        revisaoEsperada: 8,
+        versaoId: ultima.id,
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await processos.movimentar({
+      processoId: id,
+      revisaoEsperada: 8,
+      evento: 'TRANSFERENCIA',
+      setorNovo: 'PUBLICACAO',
+      origem: 'SERVIDOR',
+    });
+    const publicado = await processos.publicarResposta({
+      processoId: id,
+      revisaoEsperada: 9,
+      versaoId: resposta.id,
+    });
+    expect(publicado.situacao).toBe('RESPONDIDO');
+    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
+      id: resposta.id,
+      publicadaEm: publicado.encerradoEm,
+      revisaoPublicacao: 10,
+    });
+    await expect(
+      processos.movimentar({
+        ...mov,
+        revisaoEsperada: 10,
+        situacaoNova: 'EM_ANALISE',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    const reaberto = await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 10,
+      situacaoNova: 'EM_ANALISE',
+      origem: 'SERVIDOR',
+      responsavelRef: revisao.responsavelRef,
+      motivo: 'Novo dado recebido',
+    });
+    expect(reaberto.encerradoEm).toBeNull();
+    const novaResposta = await processos.criarVersaoResposta({
+      processoId: id,
+      revisaoEsperada: 11,
+      conteudo: 'Segunda resposta',
+    });
+    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
+      id: resposta.id,
+    });
+    await processos.movimentar({
+      ...mov,
+      revisaoEsperada: 11,
+      situacaoNova: 'EM_REVISAO',
+    });
+    await processos.decidirResposta({
+      ...revisao,
+      revisaoEsperada: 12,
+      versaoId: novaResposta.id,
+      decisao: 'APROVADA',
+    });
+    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
+      id: resposta.id,
+    });
+    await processos.publicarResposta({
+      processoId: id,
+      revisaoEsperada: 13,
+      versaoId: novaResposta.id,
+    });
+    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
+      id: novaResposta.id,
+    });
+    expect(
+      (await processos.buscar(id))?.movimentacoes.map((m) => m.situacaoNova),
+    ).toEqual([
+      'RECEBIDO',
+      'EM_TRIAGEM',
+      'EM_ANALISE',
+      'EM_REVISAO',
+      'EM_CORRECAO',
+      'EM_ANALISE',
+      'EM_REVISAO',
+      'APROVADO',
+      'APROVADO',
+      'RESPONDIDO',
+      'EM_ANALISE',
+      'EM_REVISAO',
+      'APROVADO',
+      'RESPONDIDO',
+    ]);
+  });
+
+  it('conclui manifestação anônima por encerramento administrativo', async () => {
+    const { id } = await processos.abrir({
+      operacaoId: randomUUID(),
+      servicoCategoriaId: vinculo('SES09', 'MANIFESTACOES'),
+      canal: 'PORTAL',
+      modalidade: 'ANONIMA',
+    });
+    const base = {
+      processoId: id,
+      evento: 'MUDANCA_SITUACAO',
+      origem: 'SERVIDOR',
+      responsavelRef: randomUUID(),
+    } as const;
+    await processos.movimentar({
+      ...base,
+      revisaoEsperada: 1,
+      situacaoNova: 'EM_TRIAGEM',
+    });
+    await processos.movimentar({
+      ...base,
+      revisaoEsperada: 2,
+      situacaoNova: 'EM_ANALISE',
+    });
+    await expect(
+      processos.criarVersaoResposta({
+        processoId: id,
+        revisaoEsperada: 3,
+        conteudo: 'Minuta',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await processos.movimentar({
+      ...base,
+      revisaoEsperada: 3,
+      situacaoNova: 'EM_REVISAO',
+    });
+    const encerrado = await processos.movimentar({
+      ...base,
+      revisaoEsperada: 4,
+      situacaoNova: 'ENCERRADO',
+      motivo: 'Triagem administrativa',
+    });
+    expect(encerrado.encerradoEm).toBeInstanceOf(Date);
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
   });
 });
