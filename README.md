@@ -89,9 +89,9 @@ O [guia de homologação do chatbot](n8n/README.md) contém os cinco workflows i
 
 O n8n conecta a `ficdev_n8n` como dono dessa base e aplica as próprias migrations na inicialização. O Python usa a conta `ficdev_python` para consultar a disponibilidade de `ficdev_app`. Os logins `ficdev_node` e `ficdev_python` têm acesso de conexão à base compartilhada, com senhas distintas e sem privilégios administrativos.
 
-O NestJS lê `PORT`, `REDIS_URL` e, quando definida, `REDIS_PASSWORD`. O Compose usa a URL interna `redis://redis-1:6379` e espera o Redis 1 passar no healthcheck antes de iniciar o NestJS. Para iniciar o NestJS fora da stack, use `backend/.env.example` como referência e aponte `REDIS_URL` para um Redis acessível a partir do host.
+O NestJS lê `PORT`, `REDIS_URL` e `DATABASE_URL`. O Compose espera os healthchecks do Redis 1 e do PostgreSQL e fornece as credenciais de execução por `REDIS_PASSWORD` e `PGPASSWORD`. Para iniciar fora da stack, use `backend/.env.example` e endereços acessíveis ao host.
 
-A conexão do NestJS com o PostgreSQL depende do futuro schema Prisma. Quando ele chegar, defina um único responsável pelas migrations da aplicação e conceda a esse executor as permissões de DDL necessárias. Conceda aos dois logins de execução apenas as permissões de tabela e sequência que o código usar. A base compartilhada já está provisionada.
+O Prisma 7 conecta o NestJS a `ficdev_app` como `ficdev_node`. O KEV-01 materializa as tabelas de catálogo, atendimento e processo em um banco de teste descartável. O KEV-02 aplicará a primeira migration e os grants na base compartilhada. Consulte o [DER, a matriz de estados e os testes de integração](backend/docs/arquitetura/operacao.md).
 
 A imagem do PostgreSQL roda `docker/postgres/10-databases.sh` automaticamente apenas quando inicializa um volume vazio. Para um volume existente, faça backup antes, confira a versão principal do cluster e revise possíveis conflitos com os nomes `ficdev_*`. O script cria apenas os bancos e papéis ausentes, mas reaplica senhas e permissões de conexão dos papéis gerenciados. Ele preserva a propriedade de bancos preexistentes. Se o n8n já existir com outro dono, revise a propriedade do schema e dos objetos com o administrador antes de conectar o serviço.
 

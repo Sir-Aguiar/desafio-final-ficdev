@@ -1,0 +1,70 @@
+erDiagram
+    direction LR
+    Servico ||--o{ ServicoCategoria : oferece
+    Categoria ||--o{ ServicoCategoria : classifica
+    ServicoCategoria ||--o{ Atendimento : identifica
+    ServicoCategoria ||--o{ Processo : abre
+    Processo o|--|{ Atendimento : contextualiza
+    Processo ||--|{ MovimentacaoProcesso : registra
+
+    Servico {
+        uuid id PK
+        text codigo UK
+        text nome
+        text descricao
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
+    }
+
+    Categoria {
+        CodigoCategoria codigo PK
+        text nome
+    }
+
+    ServicoCategoria {
+        uuid id PK
+        uuid servicoId FK "unicidade composta"
+        CodigoCategoria categoriaCodigo FK "unicidade composta"
+        boolean ativo
+        Acao[] acoesHabilitadas
+    }
+
+    Atendimento {
+        uuid id PK
+        uuid servicoCategoriaId FK
+        uuid processoId FK "opcional"
+        Acao acao
+        Canal canal
+        Desfecho desfecho
+        timestamptz registradoEm
+    }
+
+    Processo {
+        uuid id PK
+        uuid operacaoAberturaId UK
+        uuid servicoCategoriaId FK
+        Situacao situacao
+        integer revisao
+        Modalidade modalidade "opcional"
+        text protocolo UK "opcional"
+        text setorAtual "opcional"
+        varchar municipioIbge "opcional"
+        timestamptz abertoEm
+        timestamptz encerradoEm "opcional"
+    }
+
+    MovimentacaoProcesso {
+        uuid id PK
+        uuid processoId FK "unicidade composta"
+        integer revisao "unicidade composta"
+        Evento evento
+        Situacao situacaoAnterior "opcional"
+        Situacao situacaoNova
+        text setorAnterior "opcional"
+        text setorNovo "opcional"
+        text origem
+        uuid responsavelRef "opcional"
+        text motivo "opcional"
+        timestamptz registradaEm
+    }
