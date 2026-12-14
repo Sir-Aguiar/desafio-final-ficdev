@@ -6,6 +6,12 @@ erDiagram
     ServicoCategoria ||--o{ Processo : abre
     Processo o|--|{ Atendimento : contextualiza
     Processo ||--|{ MovimentacaoProcesso : registra
+    Servico ||--o{ Documento : referencia
+    User o|..o{ Documento : cadastra
+    Servico ||--o{ RequisitoDocumental : define
+    Processo ||--o{ PendenciaProcesso : acompanha
+    RequisitoDocumental o|..o{ PendenciaProcesso : fundamenta
+    Processo ||--o{ VersaoRespostaProcesso : versiona
 
     Servico {
         uuid id PK
@@ -15,6 +21,42 @@ erDiagram
         boolean ativo
         timestamptz criadoEm
         timestamptz atualizadoEm
+    }
+
+    RequisitoDocumental {
+        uuid id PK
+        uuid servicoId FK "unicidade composta"
+        text codigo "unicidade composta"
+        text nome
+        boolean obrigatorio
+        boolean ativo
+    }
+
+    PendenciaProcesso {
+        uuid id PK
+        uuid processoId FK
+        TipoPendencia tipo
+        uuid requisitoId FK "alternativo a campo"
+        text campo "alternativo a requisitoId"
+        integer revisaoAbertura
+        integer revisaoResolucao "opcional"
+        timestamptz abertaEm
+        timestamptz resolvidaEm "opcional"
+    }
+
+    VersaoRespostaProcesso {
+        uuid id PK
+        uuid processoId FK "unicidade composta"
+        integer numero "unicidade composta"
+        text conteudo
+        timestamptz criadaEm
+        DecisaoResposta decisao "opcional"
+        uuid revisorRef "opcional"
+        text justificativa "opcional"
+        integer revisaoDecisao "opcional"
+        timestamptz decididaEm "opcional"
+        integer revisaoPublicacao "opcional"
+        timestamptz publicadaEm "opcional"
     }
 
     Categoria {
@@ -67,4 +109,35 @@ erDiagram
         uuid responsavelRef "opcional"
         text motivo "opcional"
         timestamptz registradaEm
+    }
+
+    User {
+        uuid id PK
+        text nome
+        text email UK
+        text senhaHash
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
+    }
+
+    Documento {
+        uuid id PK
+        text titulo
+        text tipo
+        uuid servicoId FK
+        uuid cadastradoPorId FK "opcional"
+        text descricao "opcional"
+        text autor "opcional"
+        date inicioVigencia "opcional"
+        date fimVigencia "opcional"
+        text[] tags
+        text modeloEmbedding
+        text chaveArquivo
+        text nomeArquivo
+        text mimeType
+        integer tamanhoBytes
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
     }

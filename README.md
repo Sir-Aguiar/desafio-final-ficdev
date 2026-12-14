@@ -91,7 +91,37 @@ O n8n conecta a `ficdev_n8n` como dono dessa base e aplica as próprias migratio
 
 O NestJS lê `PORT`, `REDIS_URL` e `DATABASE_URL`. O Compose espera os healthchecks do Redis 1 e do PostgreSQL e fornece as credenciais de execução por `REDIS_PASSWORD` e `PGPASSWORD`. Para iniciar fora da stack, use `backend/.env.example` e endereços acessíveis ao host.
 
-O Prisma 7 conecta o NestJS a `ficdev_app` como `ficdev_node`. O KEV-01 materializa as tabelas de catálogo, atendimento e processo em um banco de teste descartável. O KEV-02 aplicará a primeira migration e os grants na base compartilhada. Consulte o [DER, a matriz de estados e os testes de integração](backend/docs/arquitetura/operacao.md).
+O Prisma 7 conecta o NestJS a `ficdev_app` como `ficdev_node`. A primeira migration ativa o pgvector e cria as 11 tabelas de `operacao`. A imagem em `docker/postgres` usa PostgreSQL 17.12 Bookworm com a extensão pgvector 0.8.2. O deploy usa uma conexão administrativa para instalar a extensão e assume `ficdev_app_owner` para o DDL. A migration aplica os grants de execução. Consulte o [DER, a matriz de estados e os testes de integração](backend/docs/arquitetura/operacao.md).
+
+Para verificar o deploy pelo host, crie um projeto Compose descartável com nome próprio. Use um arquivo de override temporário com uma porta livre vinculada ao loopback e uma rede adicional para essa conexão. Por exemplo, com a porta 55432:
+
+```yaml
+services:
+  postgres:
+    networks: [database, migration_host]
+    ports: ["127.0.0.1:55432:5432"]
+networks:
+  migration_host:
+```
+
+Com as variáveis da stack definidas localmente, suba apenas o serviço `postgres` do projeto descartável e aguarde o healthcheck. Use o mesmo nome de projeto e os mesmos arquivos Compose para encerrar o ambiente após a verificação.
+
+```sh
+docker compose -p kev02-validacao -f compose.yaml -f compose.migration.local.yaml up -d --build --wait postgres
+```
+
+Na pasta `backend`, instale as dependências e defina `DATABASE_URL` com a conexão administrativa para `ficdev_app` no host, incluindo `?schema=public` para o histórico da migration. Preencha a senha local do PostgreSQL com escape de URL. As credenciais de execução continuam nas variáveis `APP_NODE_DB_PASSWORD` e `APP_PYTHON_DB_PASSWORD`. Mantenha os valores no ambiente local. Execute duas vezes:
+
+```sh
+npx prisma migrate deploy
+```
+
+O primeiro deploy cria o schema e ativa a extensão. O segundo informa que não há migrations pendentes. Para conferir a versão instalada e o funcionamento do tipo vetorial em `ficdev_app`, execute:
+
+```sql
+SELECT extversion, public.vector_dims('[1,2,3]'::public.vector) AS dimensoes
+FROM pg_extension WHERE extname = 'vector';
+```
 
 A imagem do PostgreSQL roda `docker/postgres/10-databases.sh` automaticamente apenas quando inicializa um volume vazio. Para um volume existente, faça backup antes, confira a versão principal do cluster e revise possíveis conflitos com os nomes `ficdev_*`. O script cria apenas os bancos e papéis ausentes, mas reaplica senhas e permissões de conexão dos papéis gerenciados. Ele preserva a propriedade de bancos preexistentes. Se o n8n já existir com outro dono, revise a propriedade do schema e dos objetos com o administrador antes de conectar o serviço.
 
