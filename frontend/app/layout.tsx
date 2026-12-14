@@ -10,7 +10,12 @@ const roboto = Roboto({
 });
 
 export const metadata: Metadata = {
-  title: "Saúde Integrada MT",
+  // Cada página informa só o próprio nome; a sigla entra na frente.
+  // Páginas sem título (como a landing) usam o nome completo.
+  title: {
+    default: "Saúde Integrada MT",
+    template: "SIMT · %s",
+  },
   description:
     "Orientação administrativa sobre os serviços da Secretaria de Estado de Saúde de Mato Grosso.",
 };
