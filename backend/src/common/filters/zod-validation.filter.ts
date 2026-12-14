@@ -17,23 +17,28 @@ function caminho(path: ZodIssue['path']): Array<string | number> {
 }
 
 function issuesPublicas(erro: ZodError): IssuePublica[] {
-  return erro.issues.flatMap((issue) => {
+  const publicas: IssuePublica[] = [];
+
+  for (const issue of erro.issues) {
     if (issue.code === 'unrecognized_keys') {
-      return issue.keys.map((chave) => ({
-        code: issue.code,
-        path: [chave],
-        message: issue.message,
-      }));
+      for (const chave of issue.keys) {
+        publicas.push({
+          code: issue.code,
+          path: [chave],
+          message: issue.message,
+        });
+      }
+      continue;
     }
 
-    return [
-      {
-        code: issue.code,
-        path: caminho(issue.path),
-        message: issue.message,
-      },
-    ];
-  });
+    publicas.push({
+      code: issue.code,
+      path: caminho(issue.path),
+      message: issue.message,
+    });
+  }
+
+  return publicas;
 }
 
 @Catch(ZodValidationException)

@@ -14,14 +14,22 @@ export class CatalogoService {
     try {
       return await this.catalogoRepository.criar(dados);
     } catch (erro) {
-      if (erro instanceof ApplicationError && erro.status === 409) {
+      if (codigoDuplicado(erro)) {
         throw new ApplicationError(
           409,
           'Já existe um serviço com este código.',
           erro,
         );
       }
-      throw erro;
+      throw new ApplicationError(500, 'Falha de persistência.', erro);
     }
   }
+}
+
+function codigoDuplicado(erro: unknown) {
+  return (
+    erro instanceof ApplicationError &&
+    erro.status === 409 &&
+    erro.message === 'Registro duplicado.'
+  );
 }

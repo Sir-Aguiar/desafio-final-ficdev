@@ -32,4 +32,16 @@ describe('CatalogoService', () => {
       message: 'Já existe um serviço com este código.',
     });
   });
+
+  it('traduz outra falha de persistência para erro interno', async () => {
+    const repositorio = {
+      criar: vi.fn().mockRejectedValue(new Error('conexão recusada')),
+    } as unknown as CatalogoRepository;
+    const service = new CatalogoService(repositorio);
+
+    await expect(service.criar(dados)).rejects.toMatchObject({
+      status: 500,
+      message: 'Falha de persistência.',
+    });
+  });
 });

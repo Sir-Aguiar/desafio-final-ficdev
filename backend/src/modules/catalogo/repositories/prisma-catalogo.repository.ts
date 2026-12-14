@@ -25,6 +25,16 @@ const categorias: Record<
 
 const opcaoServico = { id: true, nome: true } satisfies Prisma.ServicoSelect;
 
+const servicoGravado = {
+  id: true,
+  codigo: true,
+  nome: true,
+  descricao: true,
+  ativo: true,
+  criadoEm: true,
+  atualizadoEm: true,
+} satisfies Prisma.ServicoSelect;
+
 @Injectable()
 export class PrismaCatalogoRepository implements CatalogoRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -55,7 +65,10 @@ export class PrismaCatalogoRepository implements CatalogoRepository {
 
   criar({ codigo, nome, descricao }: CadastroServico) {
     return persistir(() =>
-      this.prisma.servico.create({ data: { codigo, nome, descricao } }),
+      this.prisma.servico.create({
+        data: { codigo, nome, descricao },
+        select: servicoGravado,
+      }),
     );
   }
 
