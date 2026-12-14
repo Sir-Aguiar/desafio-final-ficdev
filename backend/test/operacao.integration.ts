@@ -162,7 +162,7 @@ describe('Operação no PostgreSQL', () => {
     }
   });
 
-  it('materializa onze tabelas como dono da aplicação e fornece opções ao frontend', async () => {
+  it('materializa as tabelas como dono da aplicação e fornece opções ao frontend', async () => {
     const tabelas = await dadosAdmin.query<{ nome: string; dono: string }>(
       "SELECT tablename AS nome, tableowner AS dono FROM pg_tables WHERE schemaname = 'operacao' ORDER BY tablename",
     );
@@ -177,6 +177,7 @@ describe('Operação no PostgreSQL', () => {
         'MovimentacaoProcesso',
         'PendenciaProcesso',
         'Processo',
+        'RecebimentoChatbot',
         'RequisitoDocumental',
         'Servico',
         'ServicoCategoria',
@@ -221,7 +222,13 @@ describe('Operação no PostgreSQL', () => {
           await expect(
             login.query('SELECT * FROM operacao."Servico"'),
           ).rejects.toMatchObject({ code: '42501' });
+          await expect(
+            login.query('SELECT * FROM operacao."RecebimentoChatbot"'),
+          ).rejects.toMatchObject({ code: '42501' });
         } else {
+          await expect(
+            login.query('SELECT id FROM operacao."RecebimentoChatbot"'),
+          ).resolves.toMatchObject({ rows: [] });
           await expect(
             login.query('DELETE FROM operacao."Atendimento"'),
           ).rejects.toMatchObject({ code: '42501' });

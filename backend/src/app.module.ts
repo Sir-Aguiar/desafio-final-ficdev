@@ -8,6 +8,7 @@ import { CatalogoModule } from './modules/catalogo/catalogo.module.js';
 import { AtendimentoModule } from './modules/atendimento/atendimento.module.js';
 import { ProcessoModule } from './modules/processo/processo.module.js';
 import { UserModule } from './modules/user/user.module.js';
+import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { DocumentoModule } from './modules/documento/documento.module.js';
     ProcessoModule,
     UserModule,
     DocumentoModule,
+    ChatbotModule,
   ],
   controllers: [AppController],
   providers: [AppService],

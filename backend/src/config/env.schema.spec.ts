@@ -16,6 +16,7 @@ describe('validateEnv', () => {
       validateEnv({ ...banco, REDIS_URL: 'redis://localhost:6379' }),
     ).toEqual({
       ...banco,
+      CHATBOT_API_TOKEN: '',
       PORT: 3000,
       REDIS_URL: 'redis://localhost:6379',
     });
@@ -31,6 +32,7 @@ describe('validateEnv', () => {
       }),
     ).toEqual({
       ...banco,
+      CHATBOT_API_TOKEN: '',
       PORT: 3001,
       REDIS_URL: 'redis://redis-1:6379',
       REDIS_PASSWORD: 'teste:@/?%',

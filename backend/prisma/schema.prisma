@@ -129,6 +129,7 @@ model ServicoCategoria {
   categoria        Categoria       @relation(fields: [categoriaCodigo], references: [codigo], onDelete: Restrict)
   atendimentos     Atendimento[]
   processos        Processo[]
+  recebimentosChatbot RecebimentoChatbot[]
 
   @@unique([servicoId, categoriaCodigo])
   @@schema("operacao")
@@ -276,5 +277,18 @@ model VersaoRespostaProcesso {
   processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@unique([processoId, numero])
+  @@schema("operacao")
+}
+
+model RecebimentoChatbot {
+  id                 String   @id @db.Uuid
+  atendimentoId      String   @db.Uuid
+  servicoCategoriaId String?  @db.Uuid
+  tipo               String
+  resumo             Json
+  recebidoEm         DateTime @default(now()) @db.Timestamptz(3)
+  servicoCategoria   ServicoCategoria? @relation(fields: [servicoCategoriaId], references: [id], onDelete: Restrict)
+
+  @@index([atendimentoId, recebidoEm])
   @@schema("operacao")
 }
