@@ -22,14 +22,20 @@ export default function PaginaInicial() {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
       <header className="flex h-16 shrink-0 items-center justify-between gap-4 bg-primary px-4 sm:px-6">
-        <Image
-          src="/gov_logos/_logo_govmt_horizontal.png"
-          alt="Governo de Mato Grosso"
-          width={94}
-          height={40}
-          loading="eager"
-          className="h-10 w-auto"
-        />
+        <Link
+          href="/"
+          aria-label="Governo de Mato Grosso: ir para a página inicial"
+          className="shrink-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <Image
+            src="/gov_logos/_logo_govmt_horizontal.png"
+            alt="Governo de Mato Grosso"
+            width={94}
+            height={40}
+            loading="eager"
+            className="h-10 w-auto"
+          />
+        </Link>
         <Link
           href="/login"
           className="inline-flex h-9 items-center rounded-control px-3 text-[15px] font-medium whitespace-nowrap text-white hover:bg-white/16 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -158,7 +164,6 @@ export default function PaginaInicial() {
             Portal da Secretaria de Estado de Saúde de Mato Grosso
             <span className="sr-only"> (abre em nova aba)</span>
           </a>
-          <p>Protótipo acadêmico. Os dados pessoais exibidos são fictícios.</p>
         </div>
       </footer>
     </div>
