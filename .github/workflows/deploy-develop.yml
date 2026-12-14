@@ -34,7 +34,7 @@ jobs:
             sh -ec 'npm ci && npm test && npm run test:e2e'
 
       - name: Construir as imagens do projeto
-        run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build backend-node backend-python frontend
+        run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
 
   implantar:
     name: Implantar na VPS

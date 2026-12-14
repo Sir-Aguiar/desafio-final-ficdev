@@ -89,3 +89,7 @@ docker compose -p ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compo
 ```
 
 O script guarda as versões e as imagens locais para permitir recuperação. Acompanhe espaço em disco e inclua os volumes e o `.env` no backup. [Operação e restauração da stack](../README.md#operação-backup-e-restauração).
+
+O script de deploy usa Python 3 para ler o Compose resolvido e marcar todas as imagens locais do release.
+
+O Superset é opcional. Preencha as três credenciais `SUPERSET_*` do exemplo e defina `COMPOSE_PROFILES=superset` no `.env` para habilitar o dashboard. Um serviço de inicialização cria o banco dedicado também em instalações com volume PostgreSQL existente.
