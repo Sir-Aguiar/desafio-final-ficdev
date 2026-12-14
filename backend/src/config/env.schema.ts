@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 export const envSchema = z.object({
+  DATABASE_URL: z.url({
+    protocol: /^postgres(ql)?$/,
+    error: 'Informe uma DATABASE_URL PostgreSQL válida.',
+  }),
+  PGPASSWORD: z.string().min(1).optional(),
   PORT: z
     .string()
     .trim()

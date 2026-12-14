@@ -1,5 +1,6 @@
 .git
 node_modules
+src/generated/prisma
 dist
 .next
 coverage
