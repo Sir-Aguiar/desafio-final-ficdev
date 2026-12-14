@@ -5,7 +5,7 @@ import Link from "next/link";
 // para ele virar link. A ordem segue a barra do acervo.
 export const itensDoMenu = [
   { chave: "solicitacoes", rotulo: "Solicitações", href: "/solicitacoes", pronto: false },
-  { chave: "manifestacoes", rotulo: "Manifestações", href: "/manifestacoes", pronto: false },
+  { chave: "manifestacoes", rotulo: "Manifestações", href: "/manifestacoes", pronto: true },
   { chave: "informativos", rotulo: "Informativos", href: "/informativos", pronto: false },
   { chave: "servicos", rotulo: "Serviços", href: "/servicos", pronto: false },
   { chave: "acervo", rotulo: "Acervo", href: "/acervo", pronto: true },
