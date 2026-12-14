@@ -17,6 +17,11 @@ const destinos = [
   "Painel",
 ] as const;
 
+const rotas = {
+  Serviços: "/servicos",
+  Acervo: "/acervo",
+} as const satisfies Partial<Record<(typeof destinos)[number], string>>;
+
 const textoDoItem = {
   primary: {
     sx: {
@@ -39,25 +44,31 @@ export function CascaAcervo({ children }: { children: React.ReactNode }) {
           className="h-10 w-auto shrink-0"
         />
         <nav aria-label="Painel" className="flex items-center gap-2">
-          {destinos.map((destino) =>
-            destino === "Acervo" ? (
+          {destinos.map((destino) => {
+            const href = rotas[destino as keyof typeof rotas];
+            if (!href) {
+              return (
+                <span
+                  key={destino}
+                  className="inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
+                >
+                  {destino}
+                </span>
+              );
+            }
+
+            const atual = destino === "Acervo";
+            return (
               <Link
                 key={destino}
-                href="/acervo"
-                aria-current="page"
-                className="inline-flex items-center rounded-control bg-white/16 px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
+                href={href}
+                aria-current={atual ? "page" : undefined}
+                className={`inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white${atual ? " bg-white/16" : ""}`}
               >
                 {destino}
               </Link>
-            ) : (
-              <span
-                key={destino}
-                className="inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
-              >
-                {destino}
-              </span>
-            ),
-          )}
+            );
+          })}
         </nav>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
