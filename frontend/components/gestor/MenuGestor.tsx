@@ -9,7 +9,7 @@ export const itensDoMenu = [
   { chave: "informativos", rotulo: "Informativos", href: "/informativos", pronto: false },
   { chave: "servicos", rotulo: "Serviços", href: "/servicos", pronto: false },
   { chave: "acervo", rotulo: "Acervo", href: "/acervo", pronto: true },
-  { chave: "auditoria", rotulo: "Auditoria", href: "/auditoria", pronto: false },
+  { chave: "auditoria", rotulo: "Auditoria", href: "/auditoria", pronto: true },
   { chave: "usuarios", rotulo: "Usuários", href: "/usuarios", pronto: false },
   { chave: "painel", rotulo: "Painel", href: "/painel", pronto: true },
 ] as const;
