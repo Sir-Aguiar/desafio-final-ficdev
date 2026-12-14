@@ -26,6 +26,8 @@ unlink "$archive"
 
 cat > "$release/compose.deploy.yaml" <<YAML
 services:
+  postgres:
+    image: ficdev-develop/postgres:$sha
   backend-node:
     image: ficdev-develop/backend-node:$sha
   backend-python:
@@ -42,7 +44,7 @@ compose() {
 }
 
 compose "$release" config --quiet
-compose "$release" build backend-node backend-python frontend
+compose "$release" build postgres backend-node backend-python frontend
 if compose "$release" up --detach --no-build --wait --wait-timeout 240 --remove-orphans; then
   ln -s "$release" "$release/current-link"
   mv -Tf "$release/current-link" "$root/current"
