@@ -137,6 +137,8 @@ O seed grava a massa em uma transação como `ficdev_app_owner`. IDs e datas fix
 
 A demonstração cobre as oito semanas iniciadas em 19/10/2026, no fuso `America/Cuiaba`. Use esse período nas consultas de abertura do painel. Os indicadores são calculados a partir dos registros operacionais. Consulte os [cenários e as verificações do KEV-02](backend/docs/arquitetura/operacao.md#seed-de-demonstração-do-kev-02).
 
+Para usar os indicadores no Superset, siga o [guia de conexão e datasets do KEV-12](docs/superset-kev-12.md).
+
 ### Volumes de PostgreSQL existentes
 
 A imagem do PostgreSQL roda `docker/postgres/10-databases.sh` automaticamente apenas quando inicializa um volume vazio. Para um volume existente, faça backup antes, confira a versão principal do cluster e revise possíveis conflitos com os nomes `ficdev_*`. O script cria apenas os bancos e papéis ausentes, mas reaplica senhas e permissões de conexão dos papéis gerenciados. Ele preserva a propriedade de bancos preexistentes. Se o n8n já existir com outro dono, revise a propriedade do schema e dos objetos com o administrador antes de conectar o serviço.
