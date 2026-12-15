@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { MenuGestor } from "@/components/gestor/MenuGestor";
 import { consultarWhatsApp } from "./acesso";
+import { CadastroIntegradoMeta } from "./cadastro-meta";
 import { FormularioConexao } from "./formularios";
 
 export const metadata: Metadata = { title: "WhatsApp | Saúde Integrada MT" };
@@ -60,10 +61,22 @@ async function Canal() {
               .
             </p>
           )}
-          <FormularioConexao
-            habilitado={!status.pendencias.length}
-            conectado={!!status.sincronizadoEm}
-          />
+          {status.cadastroPendente && (
+            <p role="status">
+              Cadastro pendente para o número da Meta {status.cadastroPendente}.
+            </p>
+          )}
+          {status.cadastroMeta && !status.cadastroPendente && (
+            <CadastroIntegradoMeta {...status.cadastroMeta} />
+          )}
+          {(status.cadastroPendente ||
+            (status.configuracaoManualPronta ?? !status.pendencias.length)) && (
+            <FormularioConexao
+              habilitado={!status.pendencias.length}
+              conectado={!!status.sincronizadoEm}
+              cadastroPendente={!!status.cadastroPendente}
+            />
+          )}
         </>
       ) : (
         <p role="alert" className="text-error">

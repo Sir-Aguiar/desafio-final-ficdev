@@ -1,3 +1,4 @@
+import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import { RedisModule } from '../../infra/redis/redis.module.js';
 import { WhatsappGestorController } from './whatsapp-gestor.controller.js';
 import { WhatsappGestorGuard } from './whatsapp-gestor.guard.js';
@@ -22,6 +23,7 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
     ChatbotService,
     WhatsappGestorGuard,
     WhatsappGestorService,
+    WhatsappCanalService,
     { provide: ChatbotRepository, useClass: PrismaChatbotRepository },
   ],
 })

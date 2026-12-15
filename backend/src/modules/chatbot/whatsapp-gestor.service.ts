@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -9,6 +10,16 @@ import {
 import { EnvService } from '../../config/env.service.js';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { assinaturaBiano } from './biano.js';
+import {
+  WhatsappCanalService,
+  type CanalMeta,
+} from './whatsapp-canal.service.js';
+import {
+  cadastroMeta,
+  configurarNumeroMeta,
+  confirmarNumeroMeta,
+  trocarCodigoMeta,
+} from './whatsapp-meta.js';
 
 function urlHttps(valor: string | undefined) {
   if (!valor) return;
@@ -21,15 +32,15 @@ export class WhatsappGestorService {
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
   ) {}
 
   private configuracao() {
-    const phoneNumberId = this.env.get('WA_PHONE_NUMBER_ID');
     const webhook = urlHttps(this.env.get('WA_PUBLIC_WEBHOOK_URL'));
     const base = urlHttps(this.env.get('BIANO_ROUTE_ADMIN_URL'));
     const segredo = this.env.get('BIANO_ROUTE_ADMIN_SECRET');
+    const versao = this.env.get('WA_GRAPH_VERSION');
     const valores = {
-      WA_PHONE_NUMBER_ID: phoneNumberId,
       WA_PUBLIC_WEBHOOK_URL: webhook?.href,
       BIANO_ROUTE_ADMIN_URL: base?.href,
       BIANO_ROUTE_ADMIN_SECRET: segredo,
@@ -37,13 +48,30 @@ export class WhatsappGestorService {
       WA_SESSION_SECRET: this.env.get('WA_SESSION_SECRET'),
       WA_TEST_NUMBERS: this.env.get('WA_TEST_NUMBERS'),
       WA_N8N_HEADER_KEY: this.env.get('WA_N8N_HEADER_KEY'),
-      WA_META_ACCESS_TOKEN: this.env.get('WA_META_ACCESS_TOKEN'),
-      WA_GRAPH_VERSION: this.env.get('WA_GRAPH_VERSION'),
+      WA_GRAPH_VERSION: versao,
     };
     const pendencias = Object.entries(valores)
       .filter(([, valor]) => !valor)
       .map(([nome]) => nome);
-    return { phoneNumberId, webhook, base, segredo, pendencias };
+    return { webhook, base, segredo, versao, pendencias };
+  }
+
+  private rotaConfigurada() {
+    const config = this.configuracao();
+    const { webhook, base, segredo, versao, pendencias } = config;
+    if (pendencias.length || !webhook || !base || !segredo || !versao)
+      throw new ServiceUnavailableException(
+        'Conclua a configuração do WhatsApp no GitHub Actions.',
+      );
+    return { webhook, base, segredo, versao };
+  }
+
+  private meta() {
+    const appId = this.env.get('WA_META_APP_ID');
+    const configId = this.env.get('WA_META_CONFIG_ID');
+    const appSecret = this.env.get('WA_META_APP_SECRET');
+    if (appId && configId && appSecret && this.env.get('WA_META_STORAGE_KEY'))
+      return { appId, configId, appSecret };
   }
 
   private chaveRota(phoneNumberId: string, webhook: URL, base: URL) {
@@ -54,8 +82,11 @@ export class WhatsappGestorService {
   }
 
   async status() {
-    const { phoneNumberId, webhook, base, pendencias } = this.configuracao();
-    const sincronizado =
+    const { phoneNumberId, token } = await this.canal.credenciais();
+    const { webhook, base, versao, pendencias } = this.configuracao();
+    const meta = this.meta();
+    const pendente = await this.canal.ler('pendente');
+    const sincronizadoEm =
       phoneNumberId && webhook && base
         ? await this.redis.client.get(
             this.chaveRota(phoneNumberId, webhook, base),
@@ -64,63 +95,125 @@ export class WhatsappGestorService {
     return {
       phoneNumberId: phoneNumberId ?? null,
       webhook: webhook?.href ?? null,
-      pendencias,
-      sincronizadoEm: sincronizado,
+      pendencias: [
+        ...pendencias,
+        ...(!meta && !pendente && !phoneNumberId ? ['WA_PHONE_NUMBER_ID'] : []),
+        ...(!meta && !pendente && !token ? ['WA_META_ACCESS_TOKEN'] : []),
+      ],
+      sincronizadoEm,
+      cadastroPendente: pendente?.phoneNumberId ?? null,
+      cadastroMeta:
+        meta && versao && !pendencias.length
+          ? { appId: meta.appId, configId: meta.configId, versao }
+          : null,
+      configuracaoManualPronta: Boolean(
+        phoneNumberId && token && !pendencias.length,
+      ),
     };
   }
 
   async conectar() {
-    const { phoneNumberId, webhook, base, segredo, pendencias } =
-      this.configuracao();
-    if (pendencias.length || !phoneNumberId || !webhook || !base || !segredo) {
-      throw new ServiceUnavailableException(
-        'Conclua a configuração do WhatsApp no GitHub Actions.',
-      );
-    }
+    return this.comTrava(async () => {
+      const config = this.rotaConfigurada();
+      const pendente = await this.canal.ler('pendente');
+      if (pendente) return this.concluirCadastro(pendente, config);
+      const { phoneNumberId, token } = await this.canal.credenciais();
+      if (!phoneNumberId || !token)
+        throw new ServiceUnavailableException(
+          'Configure um número e um token ou use o Cadastro Integrado.',
+        );
+      return this.sincronizarRota(phoneNumberId, config);
+    });
+  }
 
-    const chaveRota = this.chaveRota(phoneNumberId, webhook, base);
-    const trava = `${chaveRota}:trava`;
-    const dono = randomUUID();
-    if (!(await this.redis.client.set(trava, dono, 'EX', 30, 'NX'))) {
-      throw new ConflictException(
-        'A rota do WhatsApp já está sendo sincronizada.',
-      );
-    }
-    try {
-      const corpo = JSON.stringify({
-        phoneNumberId,
-        targetUrl: webhook.href,
-        label: 'Saúde Integrada MT',
-        source: 'saude-integrada-mt',
+  async cadastrarMeta(entrada: unknown) {
+    const cadastro = cadastroMeta.safeParse(entrada);
+    if (!cadastro.success)
+      throw new BadRequestException('Dados do Cadastro Integrado inválidos.');
+
+    return this.comTrava(async () => {
+      const meta = this.meta();
+      if (!meta)
+        throw new ServiceUnavailableException(
+          'Configure o Cadastro Integrado da Meta no GitHub Actions.',
+        );
+      const config = this.rotaConfigurada();
+      const { phoneNumberId, wabaId, coexistente } = cadastro.data;
+      const ativo = await this.canal.credenciais();
+      if (ativo.phoneNumberId && ativo.phoneNumberId !== phoneNumberId)
+        throw new ConflictException(
+          'Selecione o número deste canal. A troca de número requer a desvinculação da rota anterior.',
+        );
+      const pendente = await this.canal.ler('pendente');
+      if (pendente)
+        throw new ConflictException(
+          'Retome o cadastro pendente antes de iniciar outro.',
+        );
+      if (!coexistente && !this.env.get('WA_META_REGISTRATION_PIN'))
+        throw new ServiceUnavailableException(
+          'Configure o PIN de registro do número antes de cadastrar um número novo.',
+        );
+      const token = await trocarCodigoMeta(cadastro.data, {
+        ...meta,
+        versao: config.versao,
       });
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const endpoint = `${base.href.replace(/\/+$/, '')}/integrations/webhook-routes/connect`;
-      let resposta: Response;
-      try {
-        resposta = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Route-Timestamp': timestamp,
-            'X-Route-Signature': assinaturaBiano(corpo, timestamp, segredo),
-          },
-          body: corpo,
-          redirect: 'error',
-          signal: AbortSignal.timeout(8_000),
-        });
-      } catch {
-        throw new BadGatewayException(
-          'O Biano não respondeu à tentativa de sincronização.',
+      await confirmarNumeroMeta(cadastro.data, config.versao, token);
+      const canal = {
+        phoneNumberId,
+        wabaId,
+        token,
+        registrado: coexistente,
+        inscrito: false,
+      };
+      await this.canal.salvarPendente(canal);
+      return this.concluirCadastro(canal, config);
+    });
+  }
+
+  private async concluirCadastro(
+    canal: CanalMeta,
+    config: ReturnType<WhatsappGestorService['rotaConfigurada']>,
+  ) {
+    if (!canal.registrado) {
+      const pin = this.env.get('WA_META_REGISTRATION_PIN');
+      if (!pin)
+        throw new ServiceUnavailableException(
+          'Configure o PIN de registro do número.',
         );
-      }
-      if (!resposta.ok) {
-        throw new BadGatewayException(
-          `O Biano recusou a sincronização (HTTP ${resposta.status}).`,
-        );
-      }
-      const sincronizadoEm = new Date().toISOString();
-      await this.redis.client.set(chaveRota, sincronizadoEm);
-      return { sincronizadoEm };
+      await configurarNumeroMeta(
+        config.versao,
+        `${canal.phoneNumberId}/register`,
+        canal.token,
+        'A Meta recusou o registro do número. Confira o PIN e tente retomar o cadastro.',
+        { messaging_product: 'whatsapp', pin },
+      );
+      canal.registrado = true;
+      await this.canal.salvarPendente(canal);
+    }
+    if (!canal.inscrito) {
+      await configurarNumeroMeta(
+        config.versao,
+        `${canal.wabaId}/subscribed_apps`,
+        canal.token,
+        'Não foi possível inscrever o app no WhatsApp Business. Tente retomar o cadastro.',
+      );
+      canal.inscrito = true;
+      await this.canal.salvarPendente(canal);
+    }
+    const resultado = await this.sincronizarRota(canal.phoneNumberId, config);
+    await this.canal.ativar(canal);
+    return resultado;
+  }
+
+  private async comTrava<T>(operacao: () => Promise<T>): Promise<T> {
+    const trava = 'chatbot:wa:gestor:trava';
+    const dono = randomUUID();
+    if (!(await this.redis.client.set(trava, dono, 'EX', 90, 'NX')))
+      throw new ConflictException(
+        'O canal do WhatsApp já está sendo configurado.',
+      );
+    try {
+      return await operacao();
     } finally {
       await this.redis.client.eval(
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end",
@@ -129,5 +222,51 @@ export class WhatsappGestorService {
         dono,
       );
     }
+  }
+
+  private async sincronizarRota(
+    phoneNumberId: string,
+    {
+      webhook,
+      base,
+      segredo,
+    }: ReturnType<WhatsappGestorService['rotaConfigurada']>,
+  ) {
+    const corpo = JSON.stringify({
+      phoneNumberId,
+      targetUrl: webhook.href,
+      label: 'Saúde Integrada MT',
+      source: 'saude-integrada-mt',
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const endpoint = `${base.href.replace(/\/+$/, '')}/integrations/webhook-routes/connect`;
+    let resposta: Response;
+    try {
+      resposta = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Route-Timestamp': timestamp,
+          'X-Route-Signature': assinaturaBiano(corpo, timestamp, segredo),
+        },
+        body: corpo,
+        redirect: 'error',
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch {
+      throw new BadGatewayException(
+        'O Biano não respondeu à tentativa de sincronização.',
+      );
+    }
+    if (!resposta.ok)
+      throw new BadGatewayException(
+        `O Biano recusou a sincronização (HTTP ${resposta.status}).`,
+      );
+    const sincronizadoEm = new Date().toISOString();
+    await this.redis.client.set(
+      this.chaveRota(phoneNumberId, webhook, base),
+      sincronizadoEm,
+    );
+    return { sincronizadoEm };
   }
 }

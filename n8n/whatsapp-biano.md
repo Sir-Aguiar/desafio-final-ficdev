@@ -69,4 +69,22 @@ Salvar Secrets ou Variables não dispara o deploy por si só. Os dados são sinc
 
 Em `/gestor/whatsapp`, a tela mostra o Phone Number ID, o callback, as pendências e a última sincronização confirmada. O botão **Conectar WhatsApp** solicita o cadastro ao Biano usando os valores do servidor. Uma rota já sincronizada pode ser reenviada pelo botão **Sincronizar rota**.
 
-A API exige o principal autenticado do gestor antes de consultar o canal ou alterar o roteamento. Enquanto o auth real da aplicação estiver em desenvolvimento, a operação permanece bloqueada. A tela consome a sessão da aplicação e o GitHub concentra as permissões de edição das variáveis. O cadastro do número na Meta precede esta etapa.
+A API exige a sessão autenticada do gestor para consultar o canal ou alterar o roteamento. Enquanto o login real estiver em desenvolvimento, a operação permanece bloqueada.
+
+### Cadastro Integrado da Meta
+
+No app da Meta, configure o Facebook Login for Business para WhatsApp Embedded Signup. Autorize a origem HTTPS do portal, `https://169.58.251.187`, caso a Meta aceite o IP nas configurações do app. Se ela exigir um hostname, cadastre um domínio HTTPS do portal. Consulte a [implementação do Cadastro Integrado](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/).
+
+Adicione as seguintes entradas em **Settings → Secrets and variables → Actions**, junto às configurações do Biano e dos remetentes de teste descritas acima.
+
+| Aba | Nome | Valor |
+| --- | --- | --- |
+| Variables | `DEV_WA_META_APP_ID` | ID do app da Meta |
+| Variables | `DEV_WA_META_CONFIG_ID` | ID da configuração do Cadastro Integrado |
+| Secrets | `DEV_WA_META_APP_SECRET` | Segredo do app da Meta |
+| Secrets | `DEV_WA_META_STORAGE_KEY` | Chave de 32 bytes em hexadecimal, gerada uma vez com `openssl rand -hex 32` |
+| Secrets | `DEV_WA_META_REGISTRATION_PIN` | PIN de seis dígitos para registrar um número na Cloud API, necessário no cadastro de número novo |
+
+Após o deploy, **Conectar com a Meta** abre o popup no painel do gestor. O backend troca o código pelo token, registra o número quando necessário, inscreve o app na conta do WhatsApp Business e sincroniza o callback com o Biano. O token fica cifrado no Redis. Mantenha a chave de armazenamento para que o backend consiga recuperar o canal nos próximos deploys.
+
+Se a sincronização falhar após a autorização, use **Retomar cadastro** em até 24 horas. O painel administra um número ativo. Para a conexão manual, o ambiente ainda aceita `DEV_WA_PHONE_NUMBER_ID` e `DEV_WA_META_ACCESS_TOKEN`.
