@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
 
+from ingestao.worker import consumir_documentos
+
 TEST_STREAM = "ingestao:teste"
 GROUP = "workers"
 CONSUMER = "python-local"
@@ -66,14 +68,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         socket_timeout=2,
     ) as redis:
         app.state.redis = redis
-        worker = asyncio.create_task(consume_test_events(redis))
-        app.state.worker = worker
+        workers = [
+            asyncio.create_task(consume_test_events(redis)),
+            asyncio.create_task(consumir_documentos(redis)),
+        ]
+        app.state.workers = workers
         try:
             yield
         finally:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
+            for worker in workers:
+                worker.cancel()
+            for worker in workers:
+                with suppress(asyncio.CancelledError):
+                    await worker
 
 
 app = FastAPI(title="Saúde Integrada MT · Python", lifespan=lifespan)
@@ -88,6 +95,6 @@ async def health(request: Request) -> JSONResponse:
     except (RedisError, psycopg.Error):
         return JSONResponse({"status": "unavailable"}, status_code=503)
 
-    if request.app.state.worker.done():
+    if any(worker.done() for worker in request.app.state.workers):
         return JSONResponse({"status": "unavailable"}, status_code=503)
     return JSONResponse({"status": "ok"})
