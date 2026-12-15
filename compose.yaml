@@ -77,6 +77,9 @@ services:
       PGPASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+      ACERVO_DIR: /var/lib/ficdev/acervo
+    volumes:
+      - acervo_data:/var/lib/ficdev/acervo
     networks: [api, database, python-redis]
     depends_on:
       postgres:
@@ -103,6 +106,9 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+      ACERVO_DIR: /var/lib/ficdev/acervo
+    volumes:
+      - acervo_data:/var/lib/ficdev/acervo:ro
     networks: [api, database, python-redis]
     depends_on:
       postgres:
@@ -259,6 +265,7 @@ networks:
     internal: true
 
 volumes:
+  acervo_data:
   postgres_data:
   redis_1_data:
   redis_2_data:
