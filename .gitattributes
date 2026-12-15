@@ -1,0 +1,2 @@
+docker/postgres/10-databases.sh text eol=lf
+backend/prisma/migrations/** text eol=lf

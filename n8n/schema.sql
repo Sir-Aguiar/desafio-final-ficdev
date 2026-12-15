@@ -97,6 +97,42 @@ AS $$
   FROM ranked;
 $$;
 
+CREATE TABLE IF NOT EXISTS chatbot_hml.api_outbox (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  path text NOT NULL CHECK (path IN ('atendimentos', 'solicitacoes/minutas', 'ouvidoria/manifestacoes')),
+  payload jsonb NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  next_attempt timestamptz NOT NULL DEFAULT now(),
+  delivered_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS api_outbox_pending
+ON chatbot_hml.api_outbox (next_attempt, id) WHERE delivered_at IS NULL AND attempts < 10;
+
+CREATE OR REPLACE FUNCTION chatbot_hml.claim_api()
+RETURNS TABLE (id uuid, path text, payload jsonb, attempt integer)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, chatbot_hml
+AS $$
+  WITH pending AS (
+    SELECT o.id FROM chatbot_hml.api_outbox o
+    WHERE o.delivered_at IS NULL AND o.attempts < 10 AND o.next_attempt <= now()
+    ORDER BY o.next_attempt, o.id
+    LIMIT 1 FOR UPDATE SKIP LOCKED
+  )
+  UPDATE chatbot_hml.api_outbox o
+  SET attempts = o.attempts + 1, next_attempt = now() + interval '90 seconds'
+  FROM pending WHERE o.id = pending.id
+  RETURNING o.id, o.path, o.payload, o.attempts;
+$$;
+
+CREATE OR REPLACE FUNCTION chatbot_hml.finish_api(p_id uuid, p_attempt integer)
+RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, chatbot_hml
+AS $$
+  UPDATE chatbot_hml.api_outbox SET delivered_at = now(), payload = '{}'::jsonb
+  WHERE id = p_id AND attempts = p_attempt AND delivered_at IS NULL;
+$$;
+
 CREATE OR REPLACE FUNCTION chatbot_hml.commit_turn(p jsonb)
 RETURNS TABLE (result jsonb)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, chatbot_hml
@@ -110,12 +146,15 @@ DECLARE
   current_revision bigint;
   previous_response jsonb;
   previous_anonymous boolean;
+  previous_outcome text;
+  event_id uuid;
+  event_envelope jsonb;
   response jsonb := p->'response';
   action text := p->>'action';
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(session_key::text, 0));
-  SELECT s.revision, m.response, (s.state->>'anonymous')::boolean
-    INTO current_revision, previous_response, previous_anonymous
+  SELECT s.revision, m.response, (s.state->>'anonymous')::boolean, s.state->>'last_outcome'
+    INTO current_revision, previous_response, previous_anonymous, previous_outcome
   FROM chatbot_hml.chat_sessions s
   LEFT JOIN chatbot_hml.processed_messages m ON m.session_id = s.session_id AND m.message_id = message_key
   WHERE s.session_id = session_key;
@@ -148,13 +187,18 @@ BEGIN
     RAISE EXCEPTION 'Operação de homologação inválida';
   END IF;
 
+  IF action IN ('CREATE_MINUTA_SOLICITACAO', 'CREATE_MANIFESTACAO') AND p ? 'api_case' THEN
+    INSERT INTO chatbot_hml.api_outbox (path, payload)
+    VALUES (CASE WHEN action = 'CREATE_MINUTA_SOLICITACAO' THEN 'solicitacoes/minutas'
+      ELSE 'ouvidoria/manifestacoes' END, p->'api_case');
+  END IF;
+
   -- Uma sessão anônima não gera trilha persistente de seus turnos intermediários.
   IF NOT is_anonymous OR action = 'CREATE_MANIFESTACAO' THEN
-    INSERT INTO chatbot_hml.atendimentos (atendimento_id, envelope)
-    VALUES (atendimento, jsonb_build_object(
+    event_envelope := jsonb_build_object(
       'atendimento_id', atendimento,
       'sessao_hash', CASE WHEN is_anonymous THEN atendimento::text ELSE session_key::text END,
-      'canal', 'HOMOLOGACAO',
+      'canal', CASE WHEN p->>'canal' = 'WHATSAPP' THEN 'WHATSAPP' ELSE 'HOMOLOGACAO' END,
       'timestamp_inicio', p->'started_at',
       'timestamp_fim', to_jsonb(clock_timestamp()),
       'classificacao', p->'classificacao',
@@ -167,14 +211,21 @@ BEGIN
         'requer_revisao_humana', action IN ('CREATE_MINUTA_SOLICITACAO', 'CREATE_MANIFESTACAO'),
         'protocolo_gerado', NULL
       )
-    ));
+    );
+    INSERT INTO chatbot_hml.atendimentos (atendimento_id, envelope)
+    VALUES (atendimento, event_envelope) RETURNING chatbot_hml.atendimentos.event_id INTO event_id;
+    IF action IN ('CREATE_MINUTA_SOLICITACAO', 'CREATE_MANIFESTACAO')
+       OR previous_outcome IS DISTINCT FROM response->>'desfecho' THEN
+      INSERT INTO chatbot_hml.api_outbox (id, path, payload)
+      VALUES (event_id, 'atendimentos', event_envelope);
+    END IF;
   END IF;
 
   IF purge_session THEN
     DELETE FROM chatbot_hml.chat_sessions WHERE session_id = session_key;
   ELSE
     INSERT INTO chatbot_hml.chat_sessions (session_id, state, revision)
-    VALUES (session_key, p->'next_state', coalesce(current_revision, 0) + 1)
+    VALUES (session_key, (p->'next_state') || jsonb_build_object('last_outcome', response->>'desfecho'), coalesce(current_revision, 0) + 1)
     ON CONFLICT (session_id) DO UPDATE
       SET state = excluded.state, revision = excluded.revision, updated_at = clock_timestamp();
 
@@ -195,5 +246,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA chatbot_hml FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION chatbot_hml.read_turn(uuid, uuid) TO ficdev_chatbot;
 GRANT EXECUTE ON FUNCTION chatbot_hml.find_guidance(text, text, text) TO ficdev_chatbot;
 GRANT EXECUTE ON FUNCTION chatbot_hml.commit_turn(jsonb) TO ficdev_chatbot;
+GRANT EXECUTE ON FUNCTION chatbot_hml.claim_api() TO ficdev_chatbot;
+GRANT EXECUTE ON FUNCTION chatbot_hml.finish_api(uuid, integer) TO ficdev_chatbot;
 
 COMMIT;

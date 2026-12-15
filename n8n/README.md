@@ -8,12 +8,12 @@ Os cinco arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compo
 | [WF-02](workflows/WF-02.json) | Responde com trechos textuais aprovados, filtrados por serviço, vigência e município. Encaminha urgência, questões clínicas, dúvidas sem fonte e consulta SES10 ao canal apropriado. |
 | [WF-03](workflows/WF-03.json) | Coleta referências e metadados sintéticos de CEAF por turnos, avalia pendências formais e pede aceite. Depois do aceite, grava minuta pendente de revisão humana. |
 | [WF-04](workflows/WF-04.json) | Valida tipologia, modalidade, elementos mínimos e metadados de evidências. Pede aceite e grava pré-registro pendente de triagem da Ouvidoria. Ao concluir ou cancelar uma coleta anônima, descarta o estado local da sessão. |
-| [WF-05](workflows/WF-05.json) | Integração local por transação PostgreSQL. Centraliza auditoria, criação de minuta, pré-registro de manifestação e orientação para consulta. Registra motivos padronizados e resultados, sem persistir texto livre. |
+| [WF-05](workflows/WF-05.json) | Grava o turno e os envios pendentes em uma transação. Entrega os contratos à fachada NestJS, com reenvio e idempotência. |
 
 ## Preparar a instância
 
 1. Suba o Compose da raiz e conclua o primeiro acesso no editor do n8n.
-2. Aplique o schema na base `ficdev_app`. O papel `ficdev_chatbot` recebe acesso às funções do schema. Aplique a migração com a conta administrativa e escolha uma senha própria para a credencial de runtime.
+2. Aplique as [migrations do backend e o catálogo de demonstração](../backend/docs/arquitetura/operacao.md). Depois, aplique o schema na base `ficdev_app` com a conta administrativa e escolha uma senha própria para a credencial do papel `ficdev_chatbot`.
 
    ```sh
    docker compose exec -T -u postgres postgres psql -U postgres -d ficdev_app < n8n/schema.sql
@@ -31,8 +31,9 @@ Os cinco arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compo
 
    Pela interface, importe os cinco JSONs no mesmo projeto. Se a interface atribuir novos IDs, ajuste os três IDs da variável `workflowId` no nó **Escolher especialista** do WF-01, além da referência ao WF-05 no nó **Enviar ao integrador** de cada especialista. O ID fica na URL de edição de cada workflow.
 
-4. Crie uma credencial **Postgres** para host `postgres`, porta `5432`, banco `ficdev_app`, usuário `ficdev_chatbot` e senha escolhida no passo anterior. Associe-a aos nós **Ler estado e mensagem** (WF-01), **Buscar trechos homologados** (WF-02) e **Registrar turno em transação** (WF-05). No webhook do WF-01 vincule uma credencial **Header Auth**, por exemplo, com nome `X-Saude-Hml-Key` e valor aleatório.
-5. Salve e publique primeiro o WF-05, depois os especialistas WF-02 a WF-04 e, por último, o WF-01. Teste pela rota `/webhook/saude-mt-homologacao`. Os especialistas e o integrador são chamados internamente por ID.
+4. Crie uma credencial **Postgres** para host `postgres`, porta `5432`, banco `ficdev_app`, usuário `ficdev_chatbot` e senha escolhida no passo anterior. Associe-a aos nós **Ler estado e mensagem** (WF-01), **Buscar trechos homologados** (WF-02) e **Registrar turno em transação**, **Reservar entrega à API** e **Confirmar entrega à API** (WF-05). No webhook do WF-01 vincule uma credencial **Header Auth**, por exemplo, com nome `X-Saude-Hml-Key` e valor aleatório.
+5. Crie outra credencial **Header Auth** com nome `Authorization` e valor `Bearer <CHATBOT_API_TOKEN>`. Associe ao nó **Entregar à fachada v1** do WF-05.
+6. Salve e publique primeiro o WF-05, depois os especialistas WF-02 a WF-04 e, por último, o WF-01. Teste pela rota `/webhook/saude-mt-homologacao`. Os especialistas e o integrador são chamados internamente por ID.
 
 ## Exercitar os cinco fluxos
 
@@ -55,8 +56,9 @@ O evento aceita `servico_codigo` de SES01 a SES10, `texto` sintético opcional e
 | Teste | Sequência de `evento.tipo` | Resultado esperado |
 | --- | --- | --- |
 | Orientação | `ORIENTAR` com SES04 | Busca trecho homologado vigente. Com a base vazia, retorna `ORIENTACAO_SEM_TRECHO_HOMOLOGADO`. |
+| Escolha do assunto | `ORIENTAR` com texto "Olá", seguido de outro `ORIENTAR` com texto "2" na mesma sessão | Lista os serviços e depois seleciona Regulação de consultas. |
 | Regulação, transplantes e TFD | `INICIAR_SOLICITACAO` com SES04, SES05, SES06, SES07 ou SES08 | Encaminha para Orientações. |
-| CEAF | `INICIAR_SOLICITACAO` com SES01–SES03, `DADOS_CEAF`, `CONFIRMAR` com `aceite: true` | Solicita campos faltantes, mostra resumo e grava uma `minuta_id` interna de teste. |
+| CEAF | `INICIAR_SOLICITACAO` com SES01 ou SES03, `DADOS_CEAF`, `CONFIRMAR` com `aceite: true` e `ciencia_lgpd: true` | Solicita campos faltantes, mostra resumo e grava uma `minuta_id` interna de teste. |
 | Ouvidoria | `INICIAR_MANIFESTACAO`, `MODALIDADE`, `DADOS_MANIFESTACAO`, `CONFIRMAR` com `aceite: true` | Grava pré-registro local. Para a modalidade anônima, usa sessão nova e independente, não devolve ID de acompanhamento e expurga o estado conversacional local. |
 | Acompanhamento | `CONSULTAR_STATUS` | Orienta a consulta no Fale Cidadão. |
 | Urgência | `URGENCIA_MEDICA` ou `URGENCIA_POLICIAL` | Orienta ligar para 192 ou 190, respectivamente. |
@@ -68,12 +70,16 @@ Em `MODALIDADE`, informe `tipologia` e `modalidade` (`IDENTIFICADA`, `SIGILOSA` 
 
 Insira trechos em `chatbot_hml.orientacoes` com termos de busca, texto aprovado, título, URL oficial, vigência e município opcional. Marque `homologado` após revisão. A pesquisa textual usa o dicionário português do PostgreSQL e recupera no máximo dois trechos. A base vem vazia para que a equipe homologue o material por serviço e município. A equipe administradora pode inspecionar os registros em `chatbot_hml.atendimentos`, `chatbot_hml.minutas` e `chatbot_hml.manifestacoes`.
 
+## Fachada de API e WhatsApp
+
+Siga o [roteiro de homologação e conexão com o Biano](whatsapp-biano.md). O WF-05 usa a URL HTTP interna `backend-node:3000` e uma fila PostgreSQL com reenvio. O transporte de homologação aceita referências opacas em vez de mídia ou identificação bruta.
+
 ## Integrações para a próxima etapa de homologação
 
-- **Entrada e memória.** Conectar um adaptador WhatsApp que valida assinatura e confirmação de webhook, deduplica IDs de origem e agrupa mensagens no Redis 2 com TTL, lock com liberação segura e expiração. O WF-01 atual trabalha com um evento por requisição. O Redis 2 da stack segue disponível ao agente. A partir do momento em que o cidadão escolher anonimato, o adaptador deve gerar identificadores independentes e tratar o expurgo de referências e metadados do canal.
+- **Entrada e memória.** Estender o adaptador de homologação para mídia, agrupamento de turnos e transferência humana. O adaptador atual valida a assinatura do Biano e deduplica textos de telefones de teste no Redis 1. O WF-01 atual trabalha com um evento por requisição. O Redis 2 da stack segue disponível ao agente. A partir do momento em que o cidadão escolher anonimato, o adaptador deve gerar identificadores independentes e tratar o expurgo de referências e metadados do canal.
 - **IA e base de conhecimento.** Homologar provedor, política de retenção, publicação de acervo e, para recuperação semântica, PGVector, embeddings e filtros de vigência/território. Os JSONs atuais usam regras de classificação e busca textual. Os testes de urgência são limitados aos eventos e sinais implementados.
 - **Documentos e evidências.** Implementar download autenticado de mídia, armazenamento restrito, integridade SHA-256, OCR ou visão, transcrição e política de retenção. A Ouvidoria deverá revisar pseudonimização de texto e mídias antes do trâmite. A SES-MT deverá homologar formulários e processo do TFD antes de ativar coleta.
-- **Integração institucional.** Confirmar os endpoints, autenticação e idempotência da fachada para `POST /v1/atendimentos`, `POST /v1/solicitacoes/minutas`, `POST /v1/ouvidoria/manifestacoes` e consulta autenticada de protocolo. As ações do WF-05 alimentam somente as filas locais nesta entrega. Formalização, deferimento, regulação e protocolo oficial seguem com as equipes competentes.
+- **Integração institucional.** Confirmar os endpoints, autenticação e idempotência da fachada para `POST /v1/atendimentos`, `POST /v1/solicitacoes/minutas`, `POST /v1/ouvidoria/manifestacoes` e consulta autenticada de protocolo. O WF-05 entrega a uma fachada interna com recibos de homologação e encaminhamento para revisão. Formalização, deferimento, regulação e protocolo oficial seguem com as equipes competentes.
 - **Operação.** Definir retenção e expurgo programado das sessões e reentregas, canal de transbordo humano, observabilidade sem payload sensível e workflow operacional de erros. O Compose atual roda em modo regular. Alterar para filas e workers requer dimensionamento e armazenamento compatível com a edição do n8n. Usar dados sintéticos até a aprovação institucional de segurança e privacidade.
 
 Fonte dos canais públicos usados nos fluxos. [Fale Cidadão de Mato Grosso](https://ouvidoria.cge.mt.gov.br/), [SAMU 192](https://www.gov.br/saude/pt-br/composicao/saes/samu-192/) e [Polícia Militar 190](https://www.pm.mt.gov.br/en/contatos-pmp). Referência de importação e encadeamento. [Importar e exportar workflows do n8n](https://docs.n8n.io/workflows/export-import/), [Execute Sub-workflow](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.executeworkflow/).
