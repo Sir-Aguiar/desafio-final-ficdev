@@ -57,7 +57,6 @@ const RHFRadioGroup = <
       defaultValue={defaultValue}
       rules={rules}
       shouldUnregister={shouldUnregister}
-      disabled={disabled}
       render={({ field }) => (
         <FormControl
           disabled={field.disabled || disabled}

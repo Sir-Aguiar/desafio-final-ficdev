@@ -1,10 +1,41 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
+import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
+import { ArquivoGrandeFilter } from './common/filters/arquivo-grande.filter.js';
+import { ZodValidationFilter } from './common/filters/zod-validation.filter.js';
 import { EnvService } from './config/env.service.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  const http = new Logger('HTTP');
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const inicio = Date.now();
+    res.on('finish', () => {
+      http.log(
+        `${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - inicio}ms`,
+      );
+    });
+    next();
+  });
+
+  app.useGlobalFilters(
+    new ZodValidationFilter(),
+    new ArquivoGrandeFilter(),
+    new ApplicationErrorFilter(),
+  );
   app.enableShutdownHooks();
-  await app.listen(app.get(EnvService).get('PORT'));
+
+  // CORS
+  app.enableCors({
+    origin: ['http://localhost:3000'],
+    credentials: true,
+  });
+
+  await app.listen(app.get(EnvService).get('PORT'), () => {
+    console.log(`Server is running on port ${app.get(EnvService).get('PORT')}`);
+  });
 }
 await bootstrap();

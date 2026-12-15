@@ -292,3 +292,29 @@ model RecebimentoChatbot {
   @@index([atendimentoId, recebidoEm])
   @@schema("operacao")
 }
+
+model TrechoDocumento {
+  id                String    @id @db.Uuid
+  documentoId       String?   @db.Uuid
+  indice            Int
+  conteudo          String
+  modeloEmbedding   String
+  embeddingPequeno  Unsupported("vector(1536)")?
+  embeddingGrande   Unsupported("halfvec(3072)")?
+  titulo            String
+  tipo              String
+  servicoId         String?   @db.Uuid
+  descricao         String?
+  autor             String?
+  inicioVigencia    DateTime? @db.Date
+  fimVigencia       DateTime? @db.Date
+  tags              String[]  @default([])
+  nomeArquivo       String
+  mimeType          String
+  metadados         Json
+  criadoEm          DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([documentoId])
+  @@index([servicoId])
+  @@schema("operacao")
+}

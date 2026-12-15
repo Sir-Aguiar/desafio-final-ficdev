@@ -1,3 +1,5 @@
+import { isAxiosError } from "axios";
+import API from "@/services/API";
 import type { DocumentoForm } from "./schemas/documento";
 
 export class FalhaAcervo extends Error {
@@ -18,11 +20,6 @@ export type OpcaoAcervo = {
 export function mensagemDaFalha(error: unknown) {
   if (error instanceof FalhaAcervo) return error;
   return new FalhaAcervo("Não foi possível concluir. Tente de novo.");
-}
-
-function enderecoDaApi() {
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-  return base || null;
 }
 
 function registro(valor: unknown): valor is Record<string, unknown> {
@@ -52,46 +49,38 @@ function opcoesDaResposta(corpo: unknown) {
   });
 }
 
-async function mensagemDaResposta(resposta: Response) {
-  try {
-    const corpo: unknown = await resposta.json();
-    if (registro(corpo)) {
-      const erro = corpo.error;
-      if (registro(erro) && typeof erro.message === "string" && erro.message) {
-        return erro.message;
-      }
-      if (typeof corpo.message === "string" && corpo.message) {
-        return corpo.message;
-      }
+function mensagemDoCorpo(corpo: unknown) {
+  if (registro(corpo)) {
+    const erro = corpo.error;
+    if (registro(erro) && typeof erro.message === "string" && erro.message) {
+      return erro.message;
     }
-  } catch {
-    return "Não foi possível concluir. Tente de novo.";
+    if (typeof corpo.message === "string" && corpo.message) {
+      return corpo.message;
+    }
   }
 
   return "Não foi possível concluir. Tente de novo.";
 }
 
+function falhaDaRede(error: unknown, fallback: string) {
+  if (error instanceof FalhaAcervo) return error;
+  if (isAxiosError(error) && error.response) {
+    return new FalhaAcervo(mensagemDoCorpo(error.response.data));
+  }
+  return new FalhaAcervo(fallback);
+}
+
 async function listar(caminho: string) {
-  const base = enderecoDaApi();
-  if (!base) {
-    throw new FalhaAcervo(
-      "Não foi possível carregar a lista. Confira o endereço da API e tente de novo.",
+  try {
+    const resposta = await API.get(caminho);
+    return opcoesDaResposta(resposta.data);
+  } catch (error) {
+    throw falhaDaRede(
+      error,
+      "Não foi possível carregar a lista. Tente de novo.",
     );
   }
-
-  let resposta: Response;
-  try {
-    resposta = await fetch(`${base}${caminho}`);
-  } catch (error) {
-    if (error instanceof FalhaAcervo) throw error;
-    throw new FalhaAcervo("Não foi possível carregar a lista. Tente de novo.");
-  }
-
-  if (!resposta.ok) {
-    throw new FalhaAcervo(await mensagemDaResposta(resposta));
-  }
-
-  return opcoesDaResposta(await resposta.json());
 }
 
 export function listarTipos() {
@@ -123,25 +112,9 @@ export async function enviarDocumento(dados: DocumentoForm) {
   }
   if (dados.tags.trim()) corpo.append("tags", dados.tags.trim());
 
-  const base = enderecoDaApi();
-  if (!base) {
-    throw new FalhaAcervo(
-      "Não foi possível enviar o documento. Confira o endereço da API e tente de novo.",
-    );
-  }
-
-  let resposta: Response;
   try {
-    resposta = await fetch(`${base}/acervo/documentos`, {
-      method: "POST",
-      body: corpo,
-    });
+    await API.post("/acervo/documentos", corpo);
   } catch (error) {
-    if (error instanceof FalhaAcervo) throw error;
-    throw new FalhaAcervo("Não foi possível concluir. Tente de novo.");
-  }
-
-  if (!resposta.ok) {
-    throw new FalhaAcervo(await mensagemDaResposta(resposta));
+    throw falhaDaRede(error, "Não foi possível concluir. Tente de novo.");
   }
 }

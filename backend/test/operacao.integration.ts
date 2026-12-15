@@ -225,10 +225,42 @@ describe('Operação no PostgreSQL', () => {
           await expect(
             login.query('SELECT * FROM operacao."RecebimentoChatbot"'),
           ).rejects.toMatchObject({ code: '42501' });
+          await expect(
+            login.query('SELECT id FROM operacao."TrechoDocumento"'),
+          ).resolves.toMatchObject({ rows: [] });
+          await expect(
+            login.query(
+              'UPDATE operacao."TrechoDocumento" SET titulo = titulo',
+            ),
+          ).rejects.toMatchObject({ code: '42501' });
+          await login.query(`
+            INSERT INTO operacao."TrechoDocumento" (
+              id, indice, conteudo, "modeloEmbedding", "embeddingPequeno",
+              titulo, tipo, "nomeArquivo", "mimeType", metadados
+            )
+            SELECT gen_random_uuid(), 0, 'texto', 'text-embedding-3-small',
+              ('[' || string_agg('0', ',') || ']')::public.vector,
+              'Titulo', 'manual', 'a.txt', 'text/plain', '{}'::jsonb
+            FROM generate_series(1, 1536)
+          `);
+          await expect(
+            login.query('DELETE FROM operacao."TrechoDocumento"'),
+          ).resolves.toMatchObject({ rowCount: 1 });
         } else {
           await expect(
             login.query('SELECT id FROM operacao."RecebimentoChatbot"'),
           ).resolves.toMatchObject({ rows: [] });
+          await expect(
+            login.query('SELECT id FROM operacao."TrechoDocumento"'),
+          ).resolves.toMatchObject({ rows: [] });
+          await expect(
+            login.query(
+              'INSERT INTO operacao."TrechoDocumento" DEFAULT VALUES',
+            ),
+          ).rejects.toMatchObject({ code: '42501' });
+          await expect(
+            login.query('DELETE FROM operacao."TrechoDocumento"'),
+          ).rejects.toMatchObject({ code: '42501' });
           await expect(
             login.query('DELETE FROM operacao."Atendimento"'),
           ).rejects.toMatchObject({ code: '42501' });

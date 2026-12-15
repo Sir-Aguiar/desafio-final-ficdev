@@ -1,0 +1,185 @@
+import { ArquivoService } from '../../infra/arquivos/arquivo.service.js';
+import { FilaService } from '../../infra/fila/fila.service.js';
+import { FILA_INGESTAO } from '../../infra/fila/filas.js';
+import { CatalogoRepository } from '../catalogo/repositories/catalogo.repository.js';
+import { DocumentoService, type ArquivoRecebido } from './documento.service.js';
+import { DocumentoRepository } from './repositories/documento.repository.js';
+
+const servicoId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+const dados = {
+  titulo: 'Manual',
+  tipo: 'MANUAL' as const,
+  servico: servicoId,
+  modelo: 'text-embedding-3-small' as const,
+  descricao: undefined,
+  autor: undefined,
+  inicioVigencia: undefined,
+  fimVigencia: undefined,
+  tags: [],
+};
+
+function arquivo(nome = 'manual.pdf', conteudo = 'conteudo'): ArquivoRecebido {
+  const buffer = Buffer.from(conteudo);
+  return {
+    buffer,
+    originalname: nome,
+    mimetype: 'application/pdf',
+    size: buffer.length,
+  };
+}
+
+describe('DocumentoService', () => {
+  it('recusa cadastro sem arquivo', async () => {
+    const gravar = vi.fn();
+    const service = serviceDe({ gravar });
+
+    await expect(service.criar(dados)).rejects.toMatchObject({
+      status: 400,
+      message: 'Escolha um arquivo.',
+    });
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('recusa extensão fora do acervo', async () => {
+    const gravar = vi.fn();
+    const service = serviceDe({ gravar });
+
+    await expect(
+      service.criar(dados, arquivo('virus.exe')),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Escolha um PDF, CSV, XLSX, TXT ou Markdown.',
+    });
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('não grava arquivo quando o serviço não existe', async () => {
+    const gravar = vi.fn();
+    const service = serviceDe(
+      { gravar },
+      { buscar: vi.fn().mockResolvedValue(null) },
+    );
+
+    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+      status: 404,
+      message: 'Serviço não encontrado.',
+    });
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('apaga o arquivo quando a persistência falha', async () => {
+    const gravar = vi
+      .fn()
+      .mockResolvedValue({ chave: 'chave.pdf', tamanho: 8 });
+    const remover = vi.fn().mockResolvedValue(undefined);
+    const criar = vi.fn().mockRejectedValue(new Error('falha'));
+    const service = serviceDe(
+      { gravar, remover },
+      { buscar: vi.fn().mockResolvedValue({ id: servicoId }) },
+      { criar },
+    );
+
+    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+      status: 500,
+      message: 'Falha de persistência.',
+    });
+    expect(remover).toHaveBeenCalledWith('chave.pdf');
+  });
+
+  it('grava metadados com a chave devolvida pelo armazenamento', async () => {
+    const gravadoEm = new Date('2026-12-10T00:00:00.000Z');
+    const documento = {
+      id: servicoId,
+      titulo: 'Manual',
+      tipo: 'MANUAL',
+      servicoId,
+      descricao: null,
+      autor: null,
+      inicioVigencia: gravadoEm,
+      fimVigencia: null,
+      tags: ['saude'],
+      modeloEmbedding: 'text-embedding-3-small',
+      chaveArquivo: 'chave.pdf',
+      nomeArquivo: 'manual.pdf',
+    };
+    const gravar = vi
+      .fn()
+      .mockResolvedValue({ chave: 'chave.pdf', tamanho: 8 });
+    const criar = vi.fn().mockResolvedValue(documento);
+    const publish = vi.fn().mockResolvedValue('1-0');
+    const service = serviceDe(
+      { gravar },
+      { buscar: vi.fn().mockResolvedValue({ id: servicoId }) },
+      { criar },
+      { publish },
+    );
+
+    await expect(service.criar(dados, arquivo())).resolves.toEqual(documento);
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        servicoId,
+        modeloEmbedding: 'text-embedding-3-small',
+        chaveArquivo: 'chave.pdf',
+        nomeArquivo: 'manual.pdf',
+        tamanhoBytes: 8,
+      }),
+    );
+    expect(publish).toHaveBeenCalledWith(FILA_INGESTAO, {
+      documentoId: servicoId,
+      chaveArquivo: 'chave.pdf',
+      nomeArquivo: 'manual.pdf',
+      titulo: 'Manual',
+      tipo: 'MANUAL',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+      descricao: null,
+      autor: null,
+      inicioVigencia: '2026-12-10',
+      fimVigencia: null,
+      tags: ['saude'],
+    });
+  });
+
+  it('mantém o documento quando a fila não aceita a indexação', async () => {
+    const gravar = vi
+      .fn()
+      .mockResolvedValue({ chave: 'chave.pdf', tamanho: 8 });
+    const remover = vi.fn();
+    const criar = vi.fn().mockResolvedValue({
+      id: servicoId,
+      chaveArquivo: 'chave.pdf',
+      nomeArquivo: 'manual.pdf',
+      titulo: 'Manual',
+      tipo: 'MANUAL',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+    });
+    const service = serviceDe(
+      { gravar, remover },
+      { buscar: vi.fn().mockResolvedValue({ id: servicoId }) },
+      { criar },
+      { publish: vi.fn().mockRejectedValue(new Error('redis')) },
+    );
+
+    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+      status: 503,
+      message: 'O documento foi salvo, mas a indexação não foi enfileirada.',
+    });
+    expect(remover).not.toHaveBeenCalled();
+  });
+});
+
+function serviceDe(
+  arquivos: Partial<ArquivoService>,
+  catalogo: Partial<CatalogoRepository> = {},
+  documentos: Partial<DocumentoRepository> = {},
+  fila: Partial<FilaService> = { publish: vi.fn().mockResolvedValue('1-0') },
+) {
+  return new DocumentoService(
+    documentos as DocumentoRepository,
+    catalogo as CatalogoRepository,
+    arquivos as ArquivoService,
+    fila as FilaService,
+  );
+}

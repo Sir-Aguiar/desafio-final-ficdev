@@ -19,6 +19,7 @@ describe('validateEnv', () => {
       CHATBOT_API_TOKEN: '',
       PORT: 3000,
       REDIS_URL: 'redis://localhost:6379',
+      ACERVO_DIR: 'storage/acervo',
     });
   });
 
@@ -36,6 +37,7 @@ describe('validateEnv', () => {
       PORT: 3001,
       REDIS_URL: 'redis://redis-1:6379',
       REDIS_PASSWORD: 'teste:@/?%',
+      ACERVO_DIR: 'storage/acervo',
     });
   });
 
