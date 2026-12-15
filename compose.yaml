@@ -25,10 +25,12 @@ services:
       APP_PYTHON_DB_PASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
       N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
       SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:?Preencha SUPERSET_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
-    networks: [database]
+    networks: [database, loopback]
     healthcheck:
       test:
         - CMD-SHELL
@@ -42,9 +44,11 @@ services:
     <<: *redis
     environment:
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_1_data:/data
-    networks: [python-redis]
+    networks: [python-redis, loopback]
 
   redis-2:
     <<: *redis
@@ -95,6 +99,8 @@ services:
       PGDATABASE: ficdev_app
       PGUSER: ficdev_python
       PGPASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
     networks: [api, database, python-redis]
@@ -244,6 +250,7 @@ services:
 
 networks:
   api:
+  loopback:
   database:
     internal: true
   python-redis:
