@@ -57,12 +57,11 @@ const RHFCheckBox = <
       defaultValue={defaultValue}
       rules={rules}
       shouldUnregister={shouldUnregister}
-      disabled={disabled}
       render={({ field }) => (
         <FormControl
           fullWidth
           {...formControlProps}
-          disabled={field.disabled || formControlProps?.disabled}
+          disabled={disabled || field.disabled || formControlProps?.disabled}
           error={Boolean(message)}
         >
           <FormControlLabel

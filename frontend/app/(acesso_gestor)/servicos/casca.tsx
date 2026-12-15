@@ -5,6 +5,7 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 const destinos = [
   "Solicitações",
@@ -32,7 +33,26 @@ const textoDoItem = {
   },
 };
 
+const secoes = [
+  { href: "/servicos/consulta", rotulo: "Consultar serviços" },
+  { href: "/servicos", rotulo: "Cadastrar serviço" },
+] as const;
+
+function secaoAtual(pathname: string, href: string) {
+  if (href === "/servicos") return pathname === "/servicos";
+  if (href === "/servicos/consulta") {
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`) ||
+      /^\/servicos\/[^/]+$/.test(pathname)
+    );
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function CascaServicos({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
       <header className="flex h-16 shrink-0 items-center gap-4 overflow-x-auto bg-primary px-4 text-white">
@@ -94,27 +114,27 @@ export function CascaServicos({ children }: { children: React.ReactNode }) {
               </ListSubheader>
             }
           >
-            <ListItemButton
-              selected
-              component={Link}
-              href="/servicos"
-              sx={{
-                minHeight: 48,
-                px: 2,
-                py: 1,
-                "&.Mui-selected": {
-                  bgcolor: "rgba(0, 72, 182, 0.08)",
-                },
-                "&.Mui-selected:hover": {
-                  bgcolor: "rgba(0, 72, 182, 0.12)",
-                },
-              }}
-            >
-              <ListItemText
-                primary="Cadastrar Serviço"
-                slotProps={textoDoItem}
-              />
-            </ListItemButton>
+            {secoes.map((secao) => (
+              <ListItemButton
+                key={secao.href}
+                selected={secaoAtual(pathname, secao.href)}
+                component={Link}
+                href={secao.href}
+                sx={{
+                  minHeight: 48,
+                  px: 2,
+                  py: 1,
+                  "&.Mui-selected": {
+                    bgcolor: "rgba(0, 72, 182, 0.08)",
+                  },
+                  "&.Mui-selected:hover": {
+                    bgcolor: "rgba(0, 72, 182, 0.12)",
+                  },
+                }}
+              >
+                <ListItemText primary={secao.rotulo} slotProps={textoDoItem} />
+              </ListItemButton>
+            ))}
           </List>
         </aside>
         <main className="flex min-w-0 flex-1 justify-center overflow-y-auto px-4 py-8 md:px-8">

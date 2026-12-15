@@ -5,6 +5,7 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 const destinos = [
   "Solicitações",
@@ -22,6 +23,19 @@ const rotas = {
   Acervo: "/acervo",
 } as const satisfies Partial<Record<(typeof destinos)[number], string>>;
 
+const secoes = [
+  { href: "/acervo/consulta", rotulo: "Consultar Acervo" },
+  { href: "/acervo", rotulo: "Incluir documento" },
+] as const;
+
+function secaoAtual(pathname: string, href: string) {
+  if (href === "/acervo") return pathname === "/acervo";
+  if (href === "/acervo/consulta") {
+    return pathname === href || /^\/acervo\/(?!consulta$)[^/]+$/.test(pathname);
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 const textoDoItem = {
   primary: {
     sx: {
@@ -33,6 +47,8 @@ const textoDoItem = {
 };
 
 export function CascaAcervo({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
       <header className="flex h-16 shrink-0 items-center gap-4 overflow-x-auto bg-primary px-4 text-white">
@@ -94,33 +110,27 @@ export function CascaAcervo({ children }: { children: React.ReactNode }) {
               </ListSubheader>
             }
           >
-            <ListItemButton disabled sx={{ minHeight: 48, px: 2, py: 1 }}>
-              <ListItemText
-                primary="Consultar Acervo"
-                slotProps={textoDoItem}
-              />
-            </ListItemButton>
-            <ListItemButton
-              selected
-              component={Link}
-              href="/acervo"
-              sx={{
-                minHeight: 48,
-                px: 2,
-                py: 1,
-                "&.Mui-selected": {
-                  bgcolor: "rgba(0, 72, 182, 0.08)",
-                },
-                "&.Mui-selected:hover": {
-                  bgcolor: "rgba(0, 72, 182, 0.12)",
-                },
-              }}
-            >
-              <ListItemText
-                primary="Incluir documento"
-                slotProps={textoDoItem}
-              />
-            </ListItemButton>
+            {secoes.map((secao) => (
+              <ListItemButton
+                key={secao.href}
+                selected={secaoAtual(pathname, secao.href)}
+                component={Link}
+                href={secao.href}
+                sx={{
+                  minHeight: 48,
+                  px: 2,
+                  py: 1,
+                  "&.Mui-selected": {
+                    bgcolor: "rgba(0, 72, 182, 0.08)",
+                  },
+                  "&.Mui-selected:hover": {
+                    bgcolor: "rgba(0, 72, 182, 0.12)",
+                  },
+                }}
+              >
+                <ListItemText primary={secao.rotulo} slotProps={textoDoItem} />
+              </ListItemButton>
+            ))}
           </List>
         </aside>
         <main className="flex min-w-0 flex-1 justify-center overflow-y-auto px-4 py-8 md:px-8">

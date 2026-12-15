@@ -1,3 +1,5 @@
+import { isAxiosError } from "axios";
+import API from "@/services/API";
 import type { ServicoForm } from "./schemas/servico";
 
 const campos = ["codigo", "nome", "descricao"] as const;
@@ -20,11 +22,6 @@ export class FalhaServico extends Error {
 export function mensagemDaFalha(error: unknown) {
   if (error instanceof FalhaServico) return error;
   return new FalhaServico("Não foi possível concluir. Tente de novo.");
-}
-
-function enderecoDaApi() {
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-  return base || "/api/node";
 }
 
 function registro(valor: unknown): valor is Record<string, unknown> {
@@ -73,31 +70,23 @@ function falhaDaResposta(status: number, corpo: unknown) {
   return new FalhaServico(message);
 }
 
-async function lerCorpo(resposta: Response) {
-  try {
-    return (await resposta.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 export async function cadastrarServico(dados: ServicoForm) {
-  let resposta: Response;
   try {
-    resposta = await fetch(`${enderecoDaApi()}/catalogo/servicos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        codigo: dados.codigo.trim(),
-        nome: dados.nome.trim(),
-        descricao: dados.descricao.trim(),
-      }),
+    const resposta = await API.post("/catalogo/servicos", {
+      codigo: dados.codigo.trim(),
+      nome: dados.nome.trim(),
+      descricao: dados.descricao.trim(),
     });
-  } catch {
+    if (resposta.status !== 201) {
+      throw falhaDaResposta(resposta.status, resposta.data);
+    }
+  } catch (error) {
+    if (error instanceof FalhaServico) throw error;
+    
+    if (isAxiosError(error) && error.response) {
+      throw falhaDaResposta(error.response.status, error.response.data);
+    }
+
     throw new FalhaServico("Não foi possível concluir. Tente de novo.");
   }
-
-  if (resposta.status === 201) return;
-
-  throw falhaDaResposta(resposta.status, await lerCorpo(resposta));
 }

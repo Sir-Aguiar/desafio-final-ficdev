@@ -54,7 +54,6 @@ const RHFFileField = <
       defaultValue={defaultValue}
       rules={rules}
       shouldUnregister={shouldUnregister}
-      disabled={disabled}
       render={({ field }) => {
         const arquivo = arquivoSelecionado(field.value);
 
