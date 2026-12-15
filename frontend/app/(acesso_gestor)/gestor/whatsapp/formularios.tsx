@@ -9,9 +9,11 @@ const botao =
 export function FormularioConexao({
   habilitado,
   conectado,
+  cadastroPendente = false,
 }: {
   habilitado: boolean;
   conectado: boolean;
+  cadastroPendente?: boolean;
 }) {
   const [resultado, acao, pendente] = useActionState(sincronizar, {});
   return (
@@ -33,9 +35,11 @@ export function FormularioConexao({
       >
         {pendente
           ? "Sincronizando…"
-          : conectado
-            ? "Sincronizar rota"
-            : "Conectar WhatsApp"}
+          : cadastroPendente
+            ? "Retomar cadastro"
+            : conectado
+              ? "Sincronizar rota"
+              : "Conectar WhatsApp"}
       </button>
     </form>
   );

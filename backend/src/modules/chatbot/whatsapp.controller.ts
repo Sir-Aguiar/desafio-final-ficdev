@@ -1,3 +1,4 @@
+import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
   BadGatewayException,
   BadRequestException,
@@ -68,6 +69,7 @@ export class WhatsappController {
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
   ) {}
 
   @Get()
@@ -98,23 +100,13 @@ export class WhatsappController {
   ) {
     const segredo = this.env.get('WA_PROXY_SHARED_SECRET');
     const chaveSessao = this.env.get('WA_SESSION_SECRET');
-    const phoneId = this.env.get('WA_PHONE_NUMBER_ID');
     const permitidos = this.env
       .get('WA_TEST_NUMBERS')
       ?.split(',')
       .map((n) => n.trim());
     const hmlKey = this.env.get('WA_N8N_HEADER_KEY');
-    const acesso = this.env.get('WA_META_ACCESS_TOKEN');
     const versao = this.env.get('WA_GRAPH_VERSION');
-    if (
-      !segredo ||
-      !chaveSessao ||
-      !phoneId ||
-      !permitidos?.length ||
-      !hmlKey ||
-      !acesso ||
-      !versao
-    ) {
+    if (!segredo || !chaveSessao || !permitidos?.length || !hmlKey || !versao) {
       throw new ServiceUnavailableException(
         'Canal de homologação ainda não configurado.',
       );
@@ -128,6 +120,13 @@ export class WhatsappController {
       throw new UnauthorizedException();
     }
 
+    const { phoneNumberId: phoneId, token: acesso } =
+      await this.canal.credenciais();
+    if (!phoneId || !acesso) {
+      throw new ServiceUnavailableException(
+        'Canal de homologação ainda não configurado.',
+      );
+    }
     const payload = lote.safeParse(req.body);
     if (!payload.success)
       throw new BadRequestException('Envelope Meta inválido.');

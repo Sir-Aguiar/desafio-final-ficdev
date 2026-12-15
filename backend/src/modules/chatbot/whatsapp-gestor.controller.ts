@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Header,
@@ -29,5 +30,12 @@ export class WhatsappGestorController {
   @Header('Cache-Control', 'no-store')
   conectar() {
     return this.gestor.conectar();
+  }
+
+  @Post('cadastro-meta')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  cadastroMeta(@Body() dados: unknown) {
+    return this.gestor.cadastrarMeta(dados);
   }
 }

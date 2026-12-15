@@ -8,9 +8,18 @@ const esquemaStatus = z.object({
   webhook: z.url({ protocol: /^https$/ }).nullable(),
   pendencias: z.array(z.string()),
   sincronizadoEm: z.iso.datetime().nullable(),
+  cadastroPendente: z.string().nullable().default(null),
+  cadastroMeta: z
+    .object({ appId: z.string(), configId: z.string(), versao: z.string() })
+    .nullable()
+    .default(null),
+  configuracaoManualPronta: z.boolean().optional(),
 });
 
-export async function chamarGestor(conectar = false) {
+export async function chamarGestor(
+  operacao?: "conectar" | "cadastro-meta",
+  dados?: unknown,
+) {
   const recebidos = await headers();
   const origem = process.env.WHATSAPP_GESTOR_API_URL;
   if (!origem) return;
@@ -19,15 +28,17 @@ export async function chamarGestor(conectar = false) {
     const valor = recebidos.get(nome);
     if (valor) encaminhar.set(nome, valor);
   }
+  if (dados !== undefined) encaminhar.set("content-type", "application/json");
   try {
     return await fetch(
-      new URL(conectar ? `${caminho}/conectar` : caminho, origem),
+      new URL(operacao ? `${caminho}/${operacao}` : caminho, origem),
       {
-        method: conectar ? "POST" : "GET",
+        method: operacao ? "POST" : "GET",
+        body: dados === undefined ? undefined : JSON.stringify(dados),
         headers: encaminhar,
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(operacao ? 65_000 : 12_000),
       },
     );
   } catch {
