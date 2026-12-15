@@ -1,2 +1,3 @@
 docker/postgres/10-databases.sh text eol=lf
+docker/superset/init-db.sh text eol=lf
 backend/prisma/migrations/** text eol=lf

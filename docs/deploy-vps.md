@@ -92,4 +92,4 @@ O script guarda as versões e as imagens locais para permitir recuperação. Aco
 
 O script de deploy usa Python 3 para ler o Compose resolvido e marcar todas as imagens locais do release.
 
-O Superset é opcional. Preencha as três credenciais `SUPERSET_*` do exemplo e defina `COMPOSE_PROFILES=superset` no `.env` para habilitar o dashboard. Um serviço de inicialização cria o banco dedicado também em instalações com volume PostgreSQL existente.
+O Superset é opcional. Preencha `SUPERSET_DB_PASSWORD`, `SUPERSET_SECRET_KEY` e `SUPERSET_ADMIN_PASSWORD` e defina `COMPOSE_PROFILES=superset` no `.env` para habilitá-lo. Um serviço de inicialização cria o banco de metadados também em instalações com volume PostgreSQL existente. Para cadastrar a fonte do painel, siga o [guia do KEV-12](superset-kev-12.md), incluindo a migration e o provisionamento do leitor.
