@@ -12,6 +12,7 @@ import {
   CatalogoRepository,
   type CadastroServico,
   type ConfiguracaoCategoria,
+  type FiltroServico,
 } from './catalogo.repository.js';
 
 const categorias: Record<
@@ -63,6 +64,44 @@ export class PrismaCatalogoRepository implements CatalogoRepository {
     return vinculo;
   }
 
+  listar({ page, limit, search, ativo, sort, order }: FiltroServico) {
+    const where: Prisma.ServicoWhereInput = {
+      ...(ativo === undefined ? {} : { ativo }),
+      ...(search
+        ? {
+            OR: [
+              { codigo: { contains: search, mode: 'insensitive' } },
+              { nome: { contains: search, mode: 'insensitive' } },
+              { descricao: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const direcao = order;
+    const campo: Prisma.ServicoOrderByWithRelationInput =
+      sort === 'codigo'
+        ? { codigo: direcao }
+        : sort === 'nome'
+          ? { nome: direcao }
+          : { criadoEm: direcao };
+
+    return persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        const [servicos, total] = await Promise.all([
+          tx.servico.findMany({
+            where,
+            select: servicoGravado,
+            orderBy: [campo, { id: 'asc' }],
+            skip: (page - 1) * limit,
+            take: limit,
+          }),
+          tx.servico.count({ where }),
+        ]);
+        return { servicos, total };
+      }),
+    );
+  }
+
   criar({ codigo, nome, descricao }: CadastroServico) {
     return persistir(() =>
       this.prisma.servico.create({
@@ -93,6 +132,16 @@ export class PrismaCatalogoRepository implements CatalogoRepository {
       this.prisma.servico.findUnique({
         where: { id },
         include: { categorias: true },
+      }),
+    );
+  }
+
+  listarAtivos() {
+    return persistir(() =>
+      this.prisma.servico.findMany({
+        where: { ativo: true },
+        select: opcaoServico,
+        orderBy: [{ nome: 'asc' }, { id: 'asc' }],
       }),
     );
   }

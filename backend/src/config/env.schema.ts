@@ -30,6 +30,11 @@ export const envSchema = z.object({
     .default(3000),
   REDIS_URL: z.string('Informe REDIS_URL.').min(1, 'Informe REDIS_URL.'),
   REDIS_PASSWORD: z.string().min(1, 'Informe REDIS_PASSWORD.').optional(),
+  ACERVO_DIR: z
+    .string()
+    .trim()
+    .min(1, 'Informe ACERVO_DIR.')
+    .default('storage/acervo'),
 });
 
 export type Env = z.infer<typeof envSchema>;
