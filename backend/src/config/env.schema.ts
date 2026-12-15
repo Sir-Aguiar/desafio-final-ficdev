@@ -1,7 +1,35 @@
 import { z } from 'zod';
 
+const opcional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (valor) => (valor === '' ? undefined : valor),
+    schema.optional(),
+  );
+
 export const envSchema = z.object({
+  DATABASE_URL: z.url({
+    protocol: /^postgres(ql)?$/,
+    error: 'Informe uma DATABASE_URL PostgreSQL válida.',
+  }),
+  CHATBOT_API_TOKEN: z.union([z.literal(''), z.string().min(32)]).default(''),
+  WA_VERIFY_TOKEN: opcional(z.string().min(1)),
+  WA_PROXY_SHARED_SECRET: opcional(z.string().min(1)),
+  WA_SESSION_SECRET: opcional(z.string().min(32)),
+  WA_PHONE_NUMBER_ID: opcional(z.string().regex(/^\d{5,30}$/)),
+  WA_TEST_NUMBERS: opcional(z.string().regex(/^\d{8,15}(,\s*\d{8,15})*$/)),
+  WA_N8N_HEADER_KEY: opcional(z.string().min(1)),
+  WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
+  WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
+  WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
+  PGPASSWORD: z.string().min(1).optional(),
+  PORT: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'Informe uma porta HTTP válida.')
+    .pipe(z.coerce.number<string>().int().min(0).max(65535))
+    .default(3000),
   REDIS_URL: z.string('Informe REDIS_URL.').min(1, 'Informe REDIS_URL.'),
+  REDIS_PASSWORD: z.string().min(1, 'Informe REDIS_PASSWORD.').optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

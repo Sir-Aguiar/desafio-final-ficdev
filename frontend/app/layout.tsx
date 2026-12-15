@@ -11,7 +11,8 @@ const roboto = Roboto({
 
 export const metadata: Metadata = {
   title: "Saúde Integrada MT",
-  description: "Acesso do gestor da Saúde Integrada MT",
+  description:
+    "Orientação administrativa sobre os serviços da Secretaria de Estado de Saúde de Mato Grosso.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

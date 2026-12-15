@@ -1,0 +1,143 @@
+erDiagram
+    direction LR
+    Servico ||--o{ ServicoCategoria : oferece
+    Categoria ||--o{ ServicoCategoria : classifica
+    ServicoCategoria ||--o{ Atendimento : identifica
+    ServicoCategoria ||--o{ Processo : abre
+    Processo o|--|{ Atendimento : contextualiza
+    Processo ||--|{ MovimentacaoProcesso : registra
+    Servico ||--o{ Documento : referencia
+    User o|..o{ Documento : cadastra
+    Servico ||--o{ RequisitoDocumental : define
+    Processo ||--o{ PendenciaProcesso : acompanha
+    RequisitoDocumental o|..o{ PendenciaProcesso : fundamenta
+    Processo ||--o{ VersaoRespostaProcesso : versiona
+
+    Servico {
+        uuid id PK
+        text codigo UK
+        text nome
+        text descricao
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
+    }
+
+    RequisitoDocumental {
+        uuid id PK
+        uuid servicoId FK "unicidade composta"
+        text codigo "unicidade composta"
+        text nome
+        boolean obrigatorio
+        boolean ativo
+    }
+
+    PendenciaProcesso {
+        uuid id PK
+        uuid processoId FK
+        TipoPendencia tipo
+        uuid requisitoId FK "alternativo a campo"
+        text campo "alternativo a requisitoId"
+        integer revisaoAbertura
+        integer revisaoResolucao "opcional"
+        timestamptz abertaEm
+        timestamptz resolvidaEm "opcional"
+    }
+
+    VersaoRespostaProcesso {
+        uuid id PK
+        uuid processoId FK "unicidade composta"
+        integer numero "unicidade composta"
+        text conteudo
+        timestamptz criadaEm
+        DecisaoResposta decisao "opcional"
+        uuid revisorRef "opcional"
+        text justificativa "opcional"
+        integer revisaoDecisao "opcional"
+        timestamptz decididaEm "opcional"
+        integer revisaoPublicacao "opcional"
+        timestamptz publicadaEm "opcional"
+    }
+
+    Categoria {
+        CodigoCategoria codigo PK
+        text nome
+    }
+
+    ServicoCategoria {
+        uuid id PK
+        uuid servicoId FK "unicidade composta"
+        CodigoCategoria categoriaCodigo FK "unicidade composta"
+        boolean ativo
+        Acao[] acoesHabilitadas
+    }
+
+    Atendimento {
+        uuid id PK
+        uuid servicoCategoriaId FK
+        uuid processoId FK "opcional"
+        Acao acao
+        Canal canal
+        Desfecho desfecho
+        timestamptz registradoEm
+    }
+
+    Processo {
+        uuid id PK
+        uuid operacaoAberturaId UK
+        uuid servicoCategoriaId FK
+        Situacao situacao
+        integer revisao
+        Modalidade modalidade "opcional"
+        text protocolo UK "opcional"
+        text setorAtual "opcional"
+        varchar municipioIbge "opcional"
+        timestamptz abertoEm
+        timestamptz encerradoEm "opcional"
+    }
+
+    MovimentacaoProcesso {
+        uuid id PK
+        uuid processoId FK "unicidade composta"
+        integer revisao "unicidade composta"
+        Evento evento
+        Situacao situacaoAnterior "opcional"
+        Situacao situacaoNova
+        text setorAnterior "opcional"
+        text setorNovo "opcional"
+        text origem
+        uuid responsavelRef "opcional"
+        text motivo "opcional"
+        timestamptz registradaEm
+    }
+
+    User {
+        uuid id PK
+        text nome
+        text email UK
+        text senhaHash
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
+    }
+
+    Documento {
+        uuid id PK
+        text titulo
+        text tipo
+        uuid servicoId FK
+        uuid cadastradoPorId FK "opcional"
+        text descricao "opcional"
+        text autor "opcional"
+        date inicioVigencia "opcional"
+        date fimVigencia "opcional"
+        text[] tags
+        text modeloEmbedding
+        text chaveArquivo
+        text nomeArquivo
+        text mimeType
+        integer tamanhoBytes
+        boolean ativo
+        timestamptz criadoEm
+        timestamptz atualizadoEm
+    }

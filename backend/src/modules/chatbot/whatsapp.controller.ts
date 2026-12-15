@@ -1,0 +1,235 @@
+import {
+  BadGatewayException,
+  BadRequestException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Headers,
+  Header,
+  HttpCode,
+  Inject,
+  Post,
+  Query,
+  Req,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type RawBodyRequest,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { EnvService } from '../../config/env.service.js';
+import { RedisService } from '../../infra/redis/redis.service.js';
+import { iguais, uuidOpaco, validarAssinatura } from './biano.js';
+
+const fone = z.string().regex(/^\d{8,15}$/);
+const lote = z.object({
+  entry: z.array(
+    z.object({
+      changes: z.array(z.object({ field: z.string(), value: z.unknown() })),
+    }),
+  ),
+});
+const mensagens = z.object({
+  metadata: z.object({ phone_number_id: z.string() }),
+  messages: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(250),
+        from: fone,
+        type: z.string(),
+        text: z.object({ body: z.string() }).optional(),
+      }),
+    )
+    .optional(),
+});
+const resposta = z.object({
+  mensagem: z.string().trim().min(1),
+  fontes: z
+    .array(z.object({ url: z.url({ protocol: /^https$/ }) }))
+    .default([]),
+});
+
+function mensagemWhatsApp(respostaFluxo: z.infer<typeof resposta>) {
+  const links = [...new Set(respostaFluxo.fontes.map(({ url }) => url))]
+    .filter((url) => url.length <= 500)
+    .slice(0, 2);
+  const fontes = links.length ? '\n\nFontes\n' + links.join('\n') : '';
+  const caracteres = Array.from(respostaFluxo.mensagem);
+  const limite = 4096 - Array.from(fontes).length;
+  const trecho =
+    caracteres.length > limite
+      ? caracteres.slice(0, limite - 1).join('') + '…'
+      : respostaFluxo.mensagem;
+  return trecho + fontes;
+}
+
+@Controller('webhooks/whatsapp')
+export class WhatsappController {
+  constructor(
+    @Inject(EnvService) private readonly env: EnvService,
+    @Inject(RedisService) private readonly redis: RedisService,
+  ) {}
+
+  @Get()
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  verificar(
+    @Query('hub.mode') modo: string,
+    @Query('hub.verify_token') token: string,
+    @Query('hub.challenge') desafio: string,
+  ) {
+    const esperado = this.env.get('WA_VERIFY_TOKEN');
+    if (
+      !esperado ||
+      modo !== 'subscribe' ||
+      typeof token !== 'string' ||
+      typeof desafio !== 'string' ||
+      !iguais(esperado, token)
+    )
+      throw new ForbiddenException();
+    return desafio;
+  }
+
+  @Post()
+  @HttpCode(200)
+  async receber(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('x-wa-proxy-timestamp') timestamp: string,
+    @Headers('x-wa-proxy-signature') assinatura: string,
+  ) {
+    const segredo = this.env.get('WA_PROXY_SHARED_SECRET');
+    const chaveSessao = this.env.get('WA_SESSION_SECRET');
+    const phoneId = this.env.get('WA_PHONE_NUMBER_ID');
+    const permitidos = this.env
+      .get('WA_TEST_NUMBERS')
+      ?.split(',')
+      .map((n) => n.trim());
+    const hmlKey = this.env.get('WA_N8N_HEADER_KEY');
+    const acesso = this.env.get('WA_META_ACCESS_TOKEN');
+    const versao = this.env.get('WA_GRAPH_VERSION');
+    if (
+      !segredo ||
+      !chaveSessao ||
+      !phoneId ||
+      !permitidos?.length ||
+      !hmlKey ||
+      !acesso ||
+      !versao
+    ) {
+      throw new ServiceUnavailableException(
+        'Canal de homologação ainda não configurado.',
+      );
+    }
+    if (
+      !req.rawBody ||
+      !assinatura ||
+      !timestamp ||
+      !validarAssinatura(req.rawBody, timestamp, assinatura, segredo)
+    ) {
+      throw new UnauthorizedException();
+    }
+
+    const payload = lote.safeParse(req.body);
+    if (!payload.success)
+      throw new BadRequestException('Envelope Meta inválido.');
+    for (const item of payload.data.entry) {
+      for (const evento of item.changes) {
+        if (evento.field !== 'messages') continue;
+        const parsed = mensagens.safeParse(evento.value);
+        if (!parsed.success)
+          throw new BadRequestException('Evento de mensagem inválido.');
+        if (parsed.data.metadata.phone_number_id !== phoneId) continue;
+        for (const msg of parsed.data.messages ?? []) {
+          if (
+            msg.type !== 'text' ||
+            !msg.text ||
+            !permitidos.includes(msg.from)
+          )
+            continue;
+          const sessionId = uuidOpaco(
+            chaveSessao,
+            'sessao',
+            `${phoneId}:${msg.from}`,
+          );
+          const messageId = uuidOpaco(
+            chaveSessao,
+            'mensagem',
+            `${phoneId}:${msg.id}`,
+          );
+          const chave = `chatbot:wa:${messageId}`;
+          const redis = this.redis.client;
+          if (!(await redis.set(chave, 'processando', 'EX', 45, 'NX'))) {
+            if ((await redis.get(chave)) === 'processando')
+              throw new ServiceUnavailableException(
+                'Mensagem em processamento.',
+              );
+            continue;
+          }
+
+          let mensagem: string;
+          try {
+            const url =
+              this.env.get('WA_N8N_WEBHOOK_URL') ??
+              'http://n8n:5678/webhook/saude-mt-homologacao';
+            const wf = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Saude-Hml-Key': hmlKey,
+              },
+              body: JSON.stringify({
+                session_id: sessionId,
+                message_id: messageId,
+                canal: 'WHATSAPP',
+                texto: msg.text.body.slice(0, 500),
+                evento: { tipo: 'ORIENTAR' },
+              }),
+              signal: AbortSignal.timeout(8_000),
+              redirect: 'error',
+            });
+            if (!wf.ok) throw new Error('Workflow indisponível.');
+            mensagem = mensagemWhatsApp(resposta.parse(await wf.json()));
+          } catch {
+            await redis.del(chave);
+            throw new BadGatewayException('Falha no workflow de atendimento.');
+          }
+
+          // Após uma tentativa de envio, reentregas automáticas não repetem uma
+          // resposta cujo resultado ficou indeterminado por timeout de rede.
+          await redis.set(chave, 'envio_iniciado', 'EX', 7 * 24 * 60 * 60);
+          let enviado: Response;
+          try {
+            enviado = await fetch(
+              `https://graph.facebook.com/${versao}/${phoneId}/messages`,
+              {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${acesso}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  messaging_product: 'whatsapp',
+                  recipient_type: 'individual',
+                  to: msg.from,
+                  type: 'text',
+                  text: { preview_url: false, body: mensagem },
+                }),
+                signal: AbortSignal.timeout(8_000),
+                redirect: 'error',
+              },
+            );
+          } catch {
+            throw new BadGatewayException('Resultado do envio não confirmado.');
+          }
+          if (!enviado.ok) {
+            if (enviado.status === 429 || enviado.status < 500)
+              await redis.del(chave);
+            throw new BadGatewayException(
+              'A API do WhatsApp não confirmou o envio.',
+            );
+          }
+        }
+      }
+    }
+    return { success: true };
+  }
+}

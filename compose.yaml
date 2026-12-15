@@ -1,0 +1,266 @@
+x-redis: &redis
+  image: redis:7.4.12-bookworm
+  restart: unless-stopped
+  command:
+    - sh
+    - -ec
+    - |
+      exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec \
+        --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+  healthcheck:
+    test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+
+services:
+  postgres:
+    build: ./docker/postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Preencha POSTGRES_PASSWORD}
+      APP_NODE_DB_PASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
+      APP_PYTHON_DB_PASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:?Preencha SUPERSET_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    networks: [database, loopback]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$N8N_DB_PASSWORD" psql -X -w -h 127.0.0.1 -U ficdev_n8n -d ficdev_n8n -Atqc 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+  redis-1:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_1_data:/data
+    networks: [python-redis, loopback]
+
+  redis-2:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_2_PASSWORD:?Preencha REDIS_2_PASSWORD}
+    volumes:
+      - redis_2_data:/data
+    networks: [agent-redis]
+
+  backend-node:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://ficdev_node@postgres:5432/ficdev_app
+      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
+      WA_PROXY_SHARED_SECRET: ${WA_PROXY_SHARED_SECRET:-}
+      WA_SESSION_SECRET: ${WA_SESSION_SECRET:-}
+      WA_PHONE_NUMBER_ID: ${WA_PHONE_NUMBER_ID:-}
+      WA_TEST_NUMBERS: ${WA_TEST_NUMBERS:-}
+      WA_N8N_HEADER_KEY: ${WA_N8N_HEADER_KEY:-}
+      WA_META_ACCESS_TOKEN: ${WA_META_ACCESS_TOKEN:-}
+      WA_GRAPH_VERSION: ${WA_GRAPH_VERSION:-}
+      WA_N8N_WEBHOOK_URL: ${WA_N8N_WEBHOOK_URL:-}
+      PGPASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
+      REDIS_URL: redis://redis-1:6379
+      REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+    networks: [api, database, python-redis]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  backend-python:
+    build: ./backend-python
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ficdev_app
+      PGUSER: ficdev_python
+      PGPASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      REDIS_URL: redis://redis-1:6379
+      REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+    networks: [api, database, python-redis]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      start_period: 15s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NODE_API_URL: http://backend-node:3000
+        PYTHON_API_URL: http://backend-python:8000
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    networks: [api]
+    depends_on:
+      backend-node:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.5.6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: ficdev_n8n
+      DB_POSTGRESDB_USER: ficdev_n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
+      EXECUTIONS_MODE: regular
+      GENERIC_TIMEZONE: America/Cuiaba
+      TZ: America/Cuiaba
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Preencha N8N_ENCRYPTION_KEY}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+      N8N_EDITOR_BASE_URL: "http://localhost:${N8N_PORT:-5678}/"
+      N8N_WEBHOOK_URL: "http://localhost:${N8N_PORT:-5678}/"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks: [api, database, agent-redis]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
+
+  superset-db-init:
+    image: postgres:17.12-bookworm
+    profiles: [superset]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Preencha POSTGRES_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
+    entrypoint: [bash, /init-superset-db.sh]
+    volumes:
+      - ./docker/superset/init-db.sh:/init-superset-db.sh:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  superset-init:
+    profiles: [superset]
+    build: ./docker/superset
+    restart: "no"
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+      SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@localhost}
+    volumes:
+      - superset_home:/app/superset_home
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+    networks: [database]
+    depends_on:
+      superset-db-init:
+        condition: service_completed_successfully
+    command:
+      - sh
+      - -ec
+      - |
+        : "$${SUPERSET_ADMIN_PASSWORD:?Preencha SUPERSET_ADMIN_PASSWORD}"
+        superset db upgrade
+        superset fab create-admin \
+          --username "$$SUPERSET_ADMIN_USER" \
+          --firstname Admin \
+          --lastname Superset \
+          --email "$$SUPERSET_ADMIN_EMAIL" \
+          --password "$$SUPERSET_ADMIN_PASSWORD" || true
+        superset init
+
+  superset:
+    profiles: [superset]
+    build: ./docker/superset
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SUPERSET_PORT:-8088}:8088"
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
+    volumes:
+      - superset_home:/app/superset_home
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+    networks: [api, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8088/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+
+networks:
+  api:
+  loopback:
+  database:
+    internal: true
+  python-redis:
+    internal: true
+  agent-redis:
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_1_data:
+  redis_2_data:
+  n8n_data:
+  superset_home:

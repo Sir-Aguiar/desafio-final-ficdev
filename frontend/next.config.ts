@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  async rewrites() {
+    return [
+      { prefix: "node", url: process.env.NODE_API_URL },
+      { prefix: "python", url: process.env.PYTHON_API_URL },
+    ].flatMap(({ prefix, url }) =>
+      url ? [{ source: `/api/${prefix}/:path*`, destination: `${url}/:path*` }] : [],
+    );
+  },
   experimental: {
     agentFeedback: true,
   },

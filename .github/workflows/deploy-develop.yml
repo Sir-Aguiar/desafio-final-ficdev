@@ -1,0 +1,96 @@
+name: Validar e implantar develop
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Validar e construir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Validar o Compose e o script de deploy
+        run: |
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --quiet
+          bash -n docker/deploy-vps.sh
+
+      - name: Testar o NestJS
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env npm_config_cache=/tmp/npm-cache \
+            --volume "$PWD/backend:/app" \
+            --workdir /app \
+            node:24.24.0-bookworm-slim \
+            sh -ec 'npm ci && npm test && npm run test:e2e'
+
+      - name: Construir as imagens do projeto
+        run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
+
+  implantar:
+    name: Implantar na VPS
+    needs: validar
+    if: ${{ vars.DEV_VPS_HOST != '' }}
+    concurrency:
+      group: ficdev-develop-vps
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Enviar o commit e atualizar a stack
+        shell: bash
+        env:
+          VPS_HOST: ${{ vars.DEV_VPS_HOST }}
+          VPS_USER: ${{ vars.DEV_VPS_USER }}
+          VPS_PORT: ${{ vars.DEV_VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')"
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "Um commit mais recente já está em develop. O deploy fica com o push mais recente."
+            exit 0
+          fi
+
+          if [[ ! "$VPS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
+             [[ ! "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] ||
+             [[ ! "$VPS_PORT" =~ ^[0-9]{1,5}$ ]] ||
+             (( 10#$VPS_PORT < 1 || 10#$VPS_PORT > 65535 )); then
+            echo "::error::Confira DEV_VPS_HOST, DEV_VPS_USER e DEV_VPS_PORT."
+            exit 1
+          fi
+          : "${VPS_SSH_KEY:?Configure DEV_VPS_SSH_KEY}"
+          : "${VPS_KNOWN_HOSTS:?Configure DEV_VPS_KNOWN_HOSTS}"
+
+          umask 077
+          ssh_dir="$(mktemp -d "$RUNNER_TEMP/ficdev-ssh.XXXXXX")"
+          trap 'unlink "$ssh_dir/key"; unlink "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh_options=(
+            -p "$VPS_PORT" -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+          )
+
+          target="$VPS_USER@$VPS_HOST"
+          archive="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
+          git archive --format=tar.gz "$GITHUB_SHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              "umask 077; mkdir -p \"\$HOME/ficdev-develop/.incoming\" && cat > \"\$HOME/ficdev-develop/.incoming/$archive\""
+          ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh

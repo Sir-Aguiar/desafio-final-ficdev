@@ -1,12 +1,31 @@
 import { Module } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
+import { ZodValidationPipe } from 'nestjs-zod';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigModule } from './config/config.module.js';
 import { FilaModule } from './infra/fila/fila.module.js';
+import { PrismaModule } from './infra/prisma/prisma.module.js';
+import { CatalogoModule } from './modules/catalogo/catalogo.module.js';
+import { AtendimentoModule } from './modules/atendimento/atendimento.module.js';
+import { ProcessoModule } from './modules/processo/processo.module.js';
+import { UserModule } from './modules/user/user.module.js';
+import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
+import { DocumentoModule } from './modules/documento/documento.module.js';
 
 @Module({
-  imports: [ConfigModule, FilaModule],
+  imports: [
+    ConfigModule,
+    PrismaModule,
+    FilaModule,
+    CatalogoModule,
+    AtendimentoModule,
+    ProcessoModule,
+    UserModule,
+    DocumentoModule,
+    ChatbotModule,
+  ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_PIPE, useClass: ZodValidationPipe }],
 })
 export class AppModule {}
