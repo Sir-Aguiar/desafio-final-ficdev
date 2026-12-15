@@ -116,6 +116,9 @@ services:
       args:
         NODE_API_URL: http://backend-node:3000
         PYTHON_API_URL: http://backend-python:8000
+    environment:
+      WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
+      WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"

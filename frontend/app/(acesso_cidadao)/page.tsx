@@ -3,10 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { gruposDeServicos, passosDoAtendimento } from "./servicos";
 
-// Rotas do cidadão ainda não implementadas (chatbot e acompanhamento, do Felipe).
-// Confirmar os caminhos com ele antes de integrar.
 const ROTA_ATENDIMENTO = "/atendimento";
-const ROTA_ACOMPANHAMENTO = "/acompanhamento";
+const ROTA_ACOMPANHAMENTO = "/atendimento#acoes-atendimento";
 const PORTAL_SES = "https://www.saude.mt.gov.br/";
 
 const foco =

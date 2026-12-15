@@ -198,7 +198,7 @@ BEGIN
     event_envelope := jsonb_build_object(
       'atendimento_id', atendimento,
       'sessao_hash', CASE WHEN is_anonymous THEN atendimento::text ELSE session_key::text END,
-      'canal', CASE WHEN p->>'canal' = 'WHATSAPP' THEN 'WHATSAPP' ELSE 'HOMOLOGACAO' END,
+      'canal', CASE WHEN p->>'canal' IN ('WHATSAPP', 'WEB') THEN p->>'canal' ELSE 'HOMOLOGACAO' END,
       'timestamp_inicio', p->'started_at',
       'timestamp_fim', to_jsonb(clock_timestamp()),
       'classificacao', p->'classificacao',
