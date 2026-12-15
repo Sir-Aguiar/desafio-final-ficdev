@@ -21,6 +21,9 @@ export const envSchema = z.object({
   WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
   WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
   WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
+  WA_PUBLIC_WEBHOOK_URL: opcional(z.url({ protocol: /^https$/ })),
+  BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
+  BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
   PGPASSWORD: z.string().min(1).optional(),
   PORT: z
     .string()

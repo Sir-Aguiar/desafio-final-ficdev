@@ -40,3 +40,33 @@ O padrão vem de `delivery-caristeo/supabase/functions/_shared/bianoRoute.mjs` e
    ```
 
 Valide primeiro a assinatura e o retorno do callback com dados sintéticos. Só depois confirme a entrada e a saída no mesmo número de teste.
+
+## Configuração pelo GitHub Actions
+
+No repositório, quem administra a configuração do ambiente pode usar **Settings → Secrets and variables → Actions**. Preencha as entradas do ambiente de desenvolvimento nas abas correspondentes.
+
+| Variables | Valor |
+| --- | --- |
+| `DEV_WA_PHONE_NUMBER_ID` | Phone Number ID da Meta |
+| `DEV_WA_GRAPH_VERSION` | Versão da Graph API em uso |
+| `DEV_WA_PUBLIC_WEBHOOK_URL` | `https://169.58.251.187/webhooks/whatsapp` |
+| `DEV_BIANO_ROUTE_ADMIN_URL` | `https://apibiano-production.up.railway.app` |
+
+| Secrets | Valor |
+| --- | --- |
+| `DEV_WA_META_ACCESS_TOKEN` | Token de envio da Meta |
+| `DEV_WA_TEST_NUMBERS` | Remetentes de teste, com DDI e DDD, separados por vírgula |
+| `DEV_WA_PROXY_SHARED_SECRET` | Segredo de assinatura dos callbacks do Biano |
+| `DEV_BIANO_ROUTE_ADMIN_SECRET` | Segredo da API administrativa do Biano |
+
+O deploy de `develop` transfere essas entradas por SSH a partir do runner e aplica um arquivo `.env.whatsapp` restrito na VPS. O `.env` base continua fornecendo PostgreSQL, Redis e as chaves internas já provisionadas. Se o deploy falhar, a versão anterior sobe com o arquivo anterior. Valores gerenciados pelo Actions têm prioridade sobre o `.env` base. A remoção de uma entrada no GitHub restaura o valor base, quando houver um.
+
+Use `DEV_WA_VERIFY_TOKEN`, `DEV_WA_SESSION_SECRET` e `DEV_WA_N8N_HEADER_KEY` como Secrets opcionais para alterar as chaves já existentes. Ao trocar a chave do n8n, atualize a credencial Header Auth do WF-01 com o mesmo valor. Ao trocar o segredo de sessão, o WhatsApp começa com novas referências de conversa. A Variable opcional `DEV_WA_N8N_WEBHOOK_URL` substitui a URL interna padrão.
+
+Salvar Secrets ou Variables não dispara o deploy por si só. Os dados são sincronizados no próximo push para `develop` ou em **Actions → Validar e implantar develop → Run workflow**, selecionando `develop`. O GitHub exige que o arquivo do workflow também exista no branch padrão para disponibilizar essa execução manual. Neste repositório o branch padrão é `master`. Proteja alterações a `.github/workflows/` e ao script de deploy com as permissões e revisão usadas pela equipe.
+
+## Tela do gestor
+
+Em `/gestor/whatsapp`, a tela mostra o Phone Number ID, o callback, as pendências e a última sincronização confirmada. O botão **Conectar WhatsApp** solicita o cadastro ao Biano usando os valores do servidor. Uma rota já sincronizada pode ser reenviada pelo botão **Sincronizar rota**.
+
+A API exige o principal autenticado do gestor antes de consultar o canal ou alterar o roteamento. Enquanto o auth real da aplicação estiver em desenvolvimento, a operação permanece bloqueada. A tela consome a sessão da aplicação e o GitHub concentra as permissões de edição das variáveis. O cadastro do número na Meta precede esta etapa.

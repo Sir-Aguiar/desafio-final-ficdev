@@ -70,6 +70,9 @@ services:
       WA_META_ACCESS_TOKEN: ${WA_META_ACCESS_TOKEN:-}
       WA_GRAPH_VERSION: ${WA_GRAPH_VERSION:-}
       WA_N8N_WEBHOOK_URL: ${WA_N8N_WEBHOOK_URL:-}
+      WA_PUBLIC_WEBHOOK_URL: ${WA_PUBLIC_WEBHOOK_URL:-}
+      BIANO_ROUTE_ADMIN_URL: ${BIANO_ROUTE_ADMIN_URL:-}
+      BIANO_ROUTE_ADMIN_SECRET: ${BIANO_ROUTE_ADMIN_SECRET:-}
       PGPASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
@@ -119,6 +122,7 @@ services:
     environment:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
+      WHATSAPP_GESTOR_API_URL: http://backend-node:3000
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"

@@ -3,6 +3,7 @@ name: Validar e implantar develop
 on:
   push:
     branches: [develop]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,6 +11,7 @@ permissions:
 jobs:
   validar:
     name: Validar e construir
+    if: ${{ github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -39,7 +41,7 @@ jobs:
   implantar:
     name: Implantar na VPS
     needs: validar
-    if: ${{ vars.DEV_VPS_HOST != '' }}
+    if: ${{ github.ref == 'refs/heads/develop' && vars.DEV_VPS_HOST != '' }}
     concurrency:
       group: ficdev-develop-vps
       cancel-in-progress: false
@@ -59,6 +61,18 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          WA_PHONE_NUMBER_ID: ${{ vars.DEV_WA_PHONE_NUMBER_ID }}
+          WA_TEST_NUMBERS: ${{ secrets.DEV_WA_TEST_NUMBERS }}
+          WA_META_ACCESS_TOKEN: ${{ secrets.DEV_WA_META_ACCESS_TOKEN }}
+          WA_PROXY_SHARED_SECRET: ${{ secrets.DEV_WA_PROXY_SHARED_SECRET }}
+          WA_GRAPH_VERSION: ${{ vars.DEV_WA_GRAPH_VERSION }}
+          WA_PUBLIC_WEBHOOK_URL: ${{ vars.DEV_WA_PUBLIC_WEBHOOK_URL }}
+          WA_VERIFY_TOKEN: ${{ secrets.DEV_WA_VERIFY_TOKEN }}
+          WA_SESSION_SECRET: ${{ secrets.DEV_WA_SESSION_SECRET }}
+          WA_N8N_HEADER_KEY: ${{ secrets.DEV_WA_N8N_HEADER_KEY }}
+          WA_N8N_WEBHOOK_URL: ${{ vars.DEV_WA_N8N_WEBHOOK_URL }}
+          BIANO_ROUTE_ADMIN_URL: ${{ vars.DEV_BIANO_ROUTE_ADMIN_URL }}
+          BIANO_ROUTE_ADMIN_SECRET: ${{ secrets.DEV_BIANO_ROUTE_ADMIN_SECRET }}
         run: |
           latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')"
           if [[ "$latest" != "$GITHUB_SHA" ]]; then
@@ -78,7 +92,8 @@ jobs:
 
           umask 077
           ssh_dir="$(mktemp -d "$RUNNER_TEMP/ficdev-ssh.XXXXXX")"
-          trap 'unlink "$ssh_dir/key"; unlink "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          trap 'find "$ssh_dir" -maxdepth 1 -type f -delete; rmdir "$ssh_dir"' EXIT
+          python3 docker/whatsapp-env.py > "$ssh_dir/whatsapp.env"
           printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           ssh_options=(
@@ -93,4 +108,6 @@ jobs:
           git archive --format=tar.gz "$GITHUB_SHA" |
             ssh "${ssh_options[@]}" -- "$target" \
               "umask 077; mkdir -p \"\$HOME/ficdev-develop/.incoming\" && cat > \"\$HOME/ficdev-develop/.incoming/$archive\""
+          ssh "${ssh_options[@]}" -- "$target" \
+            "umask 077; cat > \"\$HOME/ficdev-develop/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
           ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh

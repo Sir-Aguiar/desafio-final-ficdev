@@ -1,4 +1,7 @@
 import { RedisModule } from '../../infra/redis/redis.module.js';
+import { WhatsappGestorController } from './whatsapp-gestor.controller.js';
+import { WhatsappGestorGuard } from './whatsapp-gestor.guard.js';
+import { WhatsappGestorService } from './whatsapp-gestor.service.js';
 import { WhatsappController } from './whatsapp.controller.js';
 import { Module } from '@nestjs/common';
 import { ChatbotController } from './chatbot.controller.js';
@@ -9,10 +12,16 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
 
 @Module({
   imports: [RedisModule],
-  controllers: [ChatbotController, WhatsappController],
+  controllers: [
+    ChatbotController,
+    WhatsappController,
+    WhatsappGestorController,
+  ],
   providers: [
     ChatbotGuard,
     ChatbotService,
+    WhatsappGestorGuard,
+    WhatsappGestorService,
     { provide: ChatbotRepository, useClass: PrismaChatbotRepository },
   ],
 })

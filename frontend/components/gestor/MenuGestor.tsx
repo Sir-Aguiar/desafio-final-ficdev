@@ -12,6 +12,7 @@ export const itensDoMenu = [
   { chave: "auditoria", rotulo: "Auditoria", href: "/auditoria", pronto: true },
   { chave: "usuarios", rotulo: "Usuários", href: "/usuarios", pronto: false },
   { chave: "painel", rotulo: "Painel", href: "/painel", pronto: true },
+  { chave: "whatsapp", rotulo: "WhatsApp", href: "/gestor/whatsapp", pronto: true },
 ] as const;
 
 export type ChaveDoMenu = (typeof itensDoMenu)[number]["chave"];
