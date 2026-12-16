@@ -31,6 +31,12 @@ describe('Painel sem sessão (e2e)', () => {
 
   it.each([
     ['get', '/user'],
+    ['get', '/painel/auditoria'],
+    ['get', '/painel/relatorios'],
+    ['get', `/painel/relatorios/${id}`],
+    ['post', `/painel/relatorios/${id}/decisao`],
+    ['put', `/painel/itens/${id}/classificacao`],
+    ['post', `/painel/itens/${id}/encaminhamentos`],
     ['get', '/gestor/whatsapp'],
     ['post', '/gestor/whatsapp/conectar'],
     ['post', '/gestor/whatsapp/apagar'],

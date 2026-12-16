@@ -1,5 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import type { GetItensDto } from './dto/item.dto.js';
 import { ApplicationError } from '../../common/errors/application-error.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { ItemRepository } from './repositories/item.repository.js';
+import type { NovoItem, Decisao } from './item.types.js';
+export type { NovoItem, Decisao } from './item.types.js';
 import type { DecisaoResposta, Prisma } from '../../generated/prisma/client.js';
 import { persistir } from '../../infra/prisma/db.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -92,6 +96,47 @@ function resumir(registro: Registro) {
 
 @Injectable()
 export class ItemService {
+  constructor(@Inject(ItemRepository) private readonly itens: ItemRepository) {}
+  alterarManifestacao(
+    id: string,
+    versao: number,
+    autor: string | null,
+    dados: {
+      sugestao?: boolean;
+      classificacao?: string;
+      orgaoSugerido?: string;
+      destino?: string;
+      justificativa: string;
+    },
+  ) {
+    return this.itens.alterarManifestacao(id, versao, autor, dados);
+  }
+  disponivel() {
+    return this.itens.disponivel();
+  }
+  registrar(dados: NovoItem) {
+    return this.itens.registrar(dados);
+  }
+  consultar(protocolo: string, sessao: string) {
+    return this.itens.consultar(protocolo, sessao);
+  }
+  async listar(query: GetItensDto) {
+    if (query.inicio && query.fim && query.fim < query.inicio)
+      throw new ApplicationError(400, 'Informe periodo valido.');
+    const itens = (await this.itens.listar()).filter(
+      (i) =>
+        (!query.fluxo || i.fluxo === query.fluxo) &&
+        (!query.tipo || i.tipo === query.tipo) &&
+        (!query.situacao || i.situacao === query.situacao) &&
+        (!query.municipio || i.municipio === query.municipio) &&
+        (!query.protocolo || i.protocolo?.includes(query.protocolo)) &&
+        (!query.inicio ||
+          i.abertoEm >= new Date(`${query.inicio}T00:00:00-04:00`)) &&
+        (!query.fim ||
+          i.abertoEm <
+            new Date(
+              new Date(`${query.fim}T00:00:00-04:00`).getTime() + 86400000,
+            )),
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ProcessoRepository)
@@ -209,6 +254,19 @@ export class ItemService {
           'medicamento'
       ];
     return {
+      itens: itens.slice(
+        (query.page - 1) * query.limit,
+        query.page * query.limit,
+      ),
+      total: itens.length,
+    };
+  }
+
+  detalhar(id: string) {
+    return this.itens.detalhar(id);
+  }
+  salvarTexto(id: string, versao: number, texto: string, autor: string) {
+    return this.itens.salvarTexto(id, versao, texto, autor);
       ...resumo,
       rotulos: { detalhe: cenario.detalhe, indicacao: cenario.indicacao },
       vereditoJustificativa: item.vereditoJustificativa,
@@ -341,44 +399,7 @@ export class ItemService {
         'O item mudou depois que você o abriu. Recarregue a página.',
       );
   }
-
-  /**
-   * Leva o processo a EM_ANALISE pelas transições do ciclo, também a partir de
-   * um estado intermediário deixado por uma falha. Retorna a revisão atual.
-   */
-  private async voltarParaAnalise(processoId: string, servidorId: string) {
-    let { situacao, revisao } = (await this.processos.buscar(processoId))!;
-    const comum = { processoId, responsavelRef: servidorId };
-    const mover = async (situacaoNova: 'EM_TRIAGEM' | 'EM_ANALISE') => {
-      ({ situacao, revisao } = await this.processos.movimentar({
-        ...comum,
-        revisaoEsperada: revisao,
-        evento: 'MUDANCA_SITUACAO',
-        situacaoNova,
-        origem: 'SERVIDOR',
-        motivo: 'Revisão da resposta',
-      }));
-    };
-    if (situacao === 'EM_REVISAO' || situacao === 'APROVADO') {
-      const ultima = (await this.exigir(processoId)).processo
-        .versoesResposta[0]!;
-      ({ situacao, revisao } =
-        situacao === 'APROVADO'
-          ? await this.processos.publicarResposta({
-              processoId,
-              revisaoEsperada: revisao,
-              versaoId: ultima.id,
-            })
-          : await this.processos.decidirResposta({
-              ...comum,
-              revisaoEsperada: revisao,
-              versaoId: ultima.id,
-              decisao: 'CORRECAO_SOLICITADA',
-              motivo: 'Versão substituída',
-            }));
-    }
-    if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
-    if (situacao !== 'EM_ANALISE') await mover('EM_ANALISE');
-    return revisao;
+  decidir(id: string, dados: Decisao, autor: string) {
+    return this.itens.decidir(id, dados, autor);
   }
 }

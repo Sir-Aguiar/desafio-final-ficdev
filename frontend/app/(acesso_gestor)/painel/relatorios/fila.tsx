@@ -60,7 +60,9 @@ export function FilaDeRelatorios() {
       setCarregando(true);
       setErro("");
       try {
-        const lista = await listarRelatorios(filtro === "TODAS" ? null : filtro);
+        const lista = await listarRelatorios(
+          filtro === "TODAS" ? null : filtro,
+        );
         if (ativo) setRelatorios(lista);
       } catch (error) {
         if (!ativo) return;
@@ -88,13 +90,17 @@ export function FilaDeRelatorios() {
         </div>
         <Button
           variant="contained"
-          onClick={() => setGerando(true)}
+          disabled
+          title="Geracao depende da integracao DAN-11"
           sx={{ alignSelf: { xs: "flex-start", sm: "auto" }, flexShrink: 0 }}
         >
           Gerar minuta
         </Button>
       </header>
 
+      <Alert severity="info">
+        A geração depende do DAN-11. Relatórios recebidos podem ser revisados.
+      </Alert>
       <div className="w-full sm:max-w-xs">
         <FormControl fullWidth size="small">
           <InputLabel id="filtro-situacao-label">Situação</InputLabel>
@@ -132,7 +138,9 @@ export function FilaDeRelatorios() {
       ) : null}
 
       <section className={cartao} aria-busy={carregando}>
-        {carregando ? <LinearProgress aria-label="Carregando relatórios" /> : null}
+        {carregando ? (
+          <LinearProgress aria-label="Carregando relatórios" />
+        ) : null}
         {!carregando && !erro && relatorios.length === 0 ? (
           <div className="flex flex-col items-start gap-4 p-6">
             <p className="text-base leading-6">
@@ -167,7 +175,9 @@ export function FilaDeRelatorios() {
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {formatarPeriodo(relatorio.periodo)}
                     </TableCell>
-                    <TableCell>{nomeDaCategoria(relatorio.filtros.categoria)}</TableCell>
+                    <TableCell>
+                      {nomeDaCategoria(relatorio.filtros.categoria)}
+                    </TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {formatarDataHora(relatorio.geradoEm)}
                     </TableCell>
@@ -181,7 +191,9 @@ export function FilaDeRelatorios() {
                         href={`/painel/relatorios/${relatorio.id}`}
                         size="small"
                       >
-                        {relatorio.situacao === "AGUARDANDO_REVISAO" ? "Revisar" : "Ver"}
+                        {relatorio.situacao === "AGUARDANDO_REVISAO"
+                          ? "Revisar"
+                          : "Ver"}
                         <span className="sr-only">
                           {" "}
                           relatório de {formatarPeriodo(relatorio.periodo)}

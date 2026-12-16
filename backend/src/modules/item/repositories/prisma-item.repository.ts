@@ -1,0 +1,458 @@
+import type { NovoItem, Decisao } from '../item.types.js';
+import { proximaMovimentacao } from '../../processo/movimentacao.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { ApplicationError } from '../../../common/errors/application-error.js';
+import type { Prisma } from '../../../generated/prisma/client.js';
+import { persistir } from '../../../infra/prisma/db.js';
+import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { ProcessoRepository } from '../../processo/repositories/processo.repository.js';
+import {
+  montarMinuta,
+  situacaoDoItem,
+  situacoes,
+  type Fluxo,
+} from '../item.js';
+
+const vinculos = {
+  solicitacao: { codigo: 'SES01', categoria: 'SOLICITACOES' },
+  manifestacao: { codigo: 'SES09', categoria: 'MANIFESTACOES' },
+} as const;
+
+const incluir = {
+  processo: {
+    include: {
+      servicoCategoria: true,
+      versoesResposta: { orderBy: { numero: 'desc' } },
+    },
+  },
+} satisfies Prisma.ConteudoProcessoInclude;
+
+type Registro = Prisma.ConteudoProcessoGetPayload<{ include: typeof incluir }>;
+
+function resumir(registro: Registro) {
+  const { processo, tipo, municipio, processoId, textoResposta } = registro;
+  let situacao = situacaoDoItem(
+    processo.situacao,
+    processo.versoesResposta[0]?.decisao,
+  );
+  // "Aprovado" só vale se o texto exibido é o que o cidadão recebe.
+  const publicada = processo.versoesResposta.find((v) => v.publicadaEm);
+  if (
+    situacao === situacoes.APROVADO &&
+    publicada?.conteudo !== textoResposta.trim()
+  )
+    situacao = situacoes.AGUARDANDO;
+  return {
+    id: processoId,
+    protocolo: processo.protocolo,
+    fluxo: (processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
+      ? 'manifestacao'
+      : 'solicitacao') satisfies Fluxo,
+    tipo,
+    municipio,
+    abertoEm: processo.abertoEm,
+    situacao,
+    resultadoTriagem: registro.resultadoTriagem,
+  };
+}
+
+@Injectable()
+export class PrismaItemRepository {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ProcessoRepository)
+    private readonly processos: ProcessoRepository,
+  ) {}
+
+  private schemaPronto = false;
+
+  /** O deploy não aplica migrations: sem a tabela, não há registro. */
+  async disponivel(): Promise<boolean> {
+    if (this.schemaPronto) return true;
+    try {
+      const [linha] = await this.prisma.$queryRaw<{ pronto: boolean }[]>`
+        SELECT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'operacao' AND table_name = 'ConteudoProcesso'
+            AND column_name = 'resultadoTriagem') AS pronto`;
+      this.schemaPronto = linha?.pronto === true;
+    } catch {
+      return false;
+    }
+    return this.schemaPronto;
+  }
+
+  /** Idempotente por `operacaoId`: repetir a confirmação não duplica. */
+  async registrar(novo: NovoItem): Promise<string> {
+    if (
+      novo.fluxo === 'solicitacao' &&
+      [
+        novo.tipo,
+        novo.municipio,
+        novo.relato,
+        novo.medicamento,
+        novo.contatoNome,
+        novo.contatoTelefone,
+      ].some((v) => !v?.trim())
+    )
+      throw new ApplicationError(
+        422,
+        'Preencha os dados da triagem e contato.',
+      );
+    const { codigo, categoria } = vinculos[novo.fluxo];
+    const vinculo = await this.prisma.servicoCategoria.findFirst({
+      where: { servico: { codigo }, categoriaCodigo: categoria },
+    });
+    if (!vinculo)
+      throw new ApplicationError(422, 'Serviço indisponível no catálogo.');
+
+    const { sessaoRef, tipo, municipio, relato } = novo;
+    const conteudo = {
+      sessaoRef,
+      tipo,
+      municipio,
+      relato,
+      medicamento: novo.medicamento,
+      contatoNome: novo.contatoNome,
+      contatoTelefone: novo.contatoTelefone,
+      textoResposta:
+        novo.fluxo === 'solicitacao'
+          ? montarMinuta({
+              tipo,
+              municipio,
+              medicamento: novo.medicamento,
+              descricao: relato,
+            })
+          : '',
+    };
+    const { protocolo } = await this.processos.abrir(
+      {
+        operacaoId: novo.operacaoId,
+        servicoCategoriaId: vinculo.id,
+        canal: 'CHATBOT',
+        modalidade: novo.fluxo === 'manifestacao' ? 'IDENTIFICADA' : undefined,
+      },
+      // Mesma transação: não sobra processo sem conteúdo.
+      async (tx, processoId) => {
+        const anterior = await tx.conteudoProcesso.findUnique({
+          where: { processoId },
+        });
+        if (
+          anterior &&
+          Object.entries(conteudo).some(
+            ([k, v]) =>
+              (anterior[k as keyof typeof anterior] ?? null) !== (v ?? null),
+          )
+        )
+          throw new ApplicationError(
+            409,
+            'Operacao reutilizada com outro conteudo.',
+          );
+        const chave = `abertura:${novo.operacaoId}`;
+        if (!(await tx.eventoAuditoria.findUnique({ where: { chave } })))
+          await tx.eventoAuditoria.create({
+            data: {
+              chave,
+              referenciaId: processoId,
+              referenciaTipo:
+                novo.fluxo === 'solicitacao' ? 'SOLICITACAO' : 'MANIFESTACAO',
+              etapa: 'RECEPCAO',
+              executorTipo: 'SISTEMA',
+              resultado: 'CONCLUIDA',
+            },
+          });
+        return tx.conteudoProcesso.upsert({
+          where: { processoId },
+          create: { processoId, ...conteudo },
+          update: {},
+        });
+      },
+    );
+    return protocolo!;
+  }
+
+  /** Retorna `null` tanto para protocolo inexistente quanto de outro número. */
+  async consultar(protocolo: string, sessaoRef: string) {
+    const item = await persistir(() =>
+      this.prisma.conteudoProcesso.findFirst({
+        where: { sessaoRef, processo: { protocolo } },
+        include: incluir,
+      }),
+    );
+    if (!item) return null;
+    const { situacao } = resumir(item);
+    const publicada =
+      situacao === situacoes.APROVADO
+        ? await this.processos.buscarRespostaPublicada(item.processoId)
+        : null;
+    return {
+      situacao: item.resultadoTriagem ?? situacao,
+      texto: publicada?.conteudo,
+    };
+  }
+
+  async listar() {
+    const itens = await persistir(() =>
+      this.prisma.conteudoProcesso.findMany({
+        include: incluir,
+        orderBy: { processo: { abertoEm: 'desc' } },
+      }),
+    );
+    return itens.map(resumir);
+  }
+
+  async detalhar(id: string) {
+    const item = await this.exigir(id);
+    const versoes = item.processo.versoesResposta;
+    const revisores = await persistir(() =>
+      this.prisma.user.findMany({
+        where: { id: { in: versoes.flatMap((v) => v.revisorRef ?? []) } },
+        select: { id: true, nome: true },
+      }),
+    );
+    return {
+      ...resumir(item),
+      relato: item.relato,
+      historico: (await this.processos.buscar(id))?.movimentacoes ?? [],
+      resultadoTriagem: item.resultadoTriagem,
+      classificacao: item.classificacao,
+      classificacaoSugerida: item.classificacaoSugerida,
+      historicoClassificacao: item.historicoClassificacao,
+      orgaoSugerido: item.orgaoSugerido,
+      encaminhamentos: item.encaminhamentos,
+      // Só no detalhe, para o servidor autenticado (P-27).
+      medicamento: item.medicamento,
+      contatoNome: item.contatoNome,
+      contatoTelefone: item.contatoTelefone,
+      textoResposta: item.textoResposta,
+      versao: item.versao,
+      decisoes: versoes
+        .filter((v) => v.decisao)
+        .map((v) => ({
+          numero: v.numero,
+          decisao: v.decisao,
+          autor: revisores.find((r) => r.id === v.revisorRef)?.nome ?? null,
+          decididaEm: v.decididaEm,
+          justificativa: v.justificativa,
+        })),
+    };
+  }
+
+  async salvarTexto(id: string, versao: number, texto: string, autor: string) {
+    await this.gravar(id, versao, texto, autor);
+    return this.detalhar(id);
+  }
+  async decidir(id: string, dados: Decisao, autor: string) {
+    await this.gravar(id, dados.versao, dados.texto, autor, dados);
+    return this.detalhar(id);
+  }
+  private gravar(
+    id: string,
+    versao: number,
+    texto: string,
+    autor: string,
+    dados?: Decisao,
+  ) {
+    return persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUnique({
+          where: { processoId: id },
+          include: incluir,
+        });
+        if (!item) throw new ApplicationError(404, 'Item ausente.');
+        if (item.versao !== versao)
+          throw new ApplicationError(409, 'Recarregue o item.');
+        if (item.resultadoTriagem)
+          throw new ApplicationError(422, 'Triagem concluida.');
+        const solicitacao =
+          item.processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES';
+        if (dados?.resultadoTriagem && !solicitacao)
+          throw new ApplicationError(
+            422,
+            'Viabilidade exclusiva de solicitacao.',
+          );
+        if (dados && solicitacao && !dados.resultadoTriagem)
+          throw new ApplicationError(422, 'Informe viabilidade.');
+        if (
+          dados &&
+          (dados.resultadoTriagem === 'NAO_VIAVEL' ||
+            (!solicitacao && dados.decisao !== 'APROVADA')) &&
+          !dados.justificativa?.trim()
+        )
+          throw new ApplicationError(422, 'Informe justificativa.');
+        if (dados && !texto.trim())
+          throw new ApplicationError(422, 'Informe a resposta.');
+        let { revisao, situacao } = item.processo;
+        const mover = async (nova: typeof situacao) => {
+          const movimento = proximaMovimentacao(
+            { ...item.processo, revisao, situacao },
+            { processoId: id, revisaoEsperada: revisao, evento: 'MUDANCA_SITUACAO', situacaoNova: nova, origem: 'SERVIDOR', responsavelRef: autor, motivo: 'REVISAO_RESPOSTA' },
+            new Date(),
+          );
+          await tx.movimentacaoProcesso.create({
+            data: {
+              processoId: id,
+              revisao: ++revisao,
+              evento: movimento.evento,
+              motivo: 'REVISAO_RESPOSTA',
+              situacaoAnterior: situacao,
+              situacaoNova: nova,
+              origem: 'SERVIDOR',
+              responsavelRef: autor,
+            },
+          });
+          situacao = nova;
+        };
+        if (dados) {
+          if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
+          if (situacao !== 'EM_ANALISE') await mover('EM_ANALISE');
+          await mover('EM_REVISAO');
+          const aprovar = solicitacao || dados.decisao === 'APROVADA';
+          await mover(aprovar ? 'APROVADO' : 'EM_CORRECAO');
+          await tx.versaoRespostaProcesso.create({
+            data: {
+              processoId: id,
+              numero: (item.processo.versoesResposta[0]?.numero ?? 0) + 1,
+              conteudo: texto.trim(),
+              decisao: aprovar ? 'APROVADA' : dados.decisao,
+              revisorRef: autor,
+              justificativa: dados.justificativa,
+              decididaEm: new Date(),
+              revisaoDecisao: revisao,
+              publicadaEm: aprovar ? new Date() : null,
+              revisaoPublicacao: aprovar ? revisao + 1 : null,
+            },
+          });
+          if (aprovar) await mover('RESPONDIDO');
+        } else if (
+          texto !== item.textoResposta &&
+          ['RESPONDIDO', 'APROVADO'].includes(situacao)
+        )
+          await mover('EM_ANALISE');
+        await tx.processo.update({
+          where: { id },
+          data: {
+            situacao,
+            revisao,
+            encerradoEm: situacao === 'RESPONDIDO' ? new Date() : null,
+          },
+        });
+        await tx.conteudoProcesso.update({
+          where: { processoId: id },
+          data: {
+            textoResposta: texto,
+            versao: { increment: 1 },
+            resultadoTriagem: dados?.resultadoTriagem,
+          },
+        });
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: `item:${id}:${versao}`,
+            referenciaId: id,
+            referenciaTipo: solicitacao ? 'SOLICITACAO' : 'MANIFESTACAO',
+            etapa: 'REVISAO_HUMANA',
+            executorTipo: 'SERVIDOR',
+            executorRef: autor,
+            resultado: 'CONCLUIDA',
+            decisao: dados?.resultadoTriagem ?? dados?.decisao,
+          },
+        });
+      }),
+    );
+  }
+
+  async alterarManifestacao(
+    id: string,
+    versao: number,
+    autor: string | null,
+    dados: {
+      sugestao?: boolean;
+      classificacao?: string;
+      orgaoSugerido?: string;
+      destino?: string;
+      justificativa: string;
+    },
+  ) {
+    await persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUnique({
+          where: { processoId: id },
+          include: incluir,
+        });
+        if (!item) throw new ApplicationError(404, 'Item ausente.');
+        if (item.versao !== versao)
+          throw new ApplicationError(409, 'Recarregue o item.');
+        if (item.processo.servicoCategoria.categoriaCodigo !== 'MANIFESTACOES')
+          throw new ApplicationError(
+            422,
+            'Operacao exclusiva de manifestacao.',
+          );
+        const historico = item.encaminhamentos as Prisma.JsonObject[];
+        await tx.conteudoProcesso.update({
+          where: { processoId: id },
+          data: {
+            versao: { increment: 1 },
+            historicoClassificacao: dados.classificacao
+              ? [
+                  ...(item.historicoClassificacao as Prisma.JsonObject[]),
+                  {
+                    anterior: item.classificacao,
+                    nova: dados.classificacao,
+                    justificativa: dados.justificativa,
+                    autor,
+                    registradoEm: new Date().toISOString(),
+                    sugestao: !!dados.sugestao,
+                  },
+                ]
+              : undefined,
+            classificacao: dados.sugestao ? undefined : dados.classificacao,
+            classificacaoSugerida: dados.sugestao
+              ? dados.classificacao
+              : undefined,
+            orgaoSugerido: dados.orgaoSugerido,
+            encaminhamentos: dados.destino
+              ? [
+                  ...historico,
+                  {
+                    destino: dados.destino,
+                    justificativa: dados.justificativa,
+                    autor,
+                    registradoEm: new Date().toISOString(),
+                    simulado: true,
+                  },
+                ]
+              : undefined,
+          },
+        });
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: `item:${id}:${versao}`,
+            referenciaId: id,
+            referenciaTipo: 'MANIFESTACAO',
+            etapa: autor ? 'REVISAO_HUMANA' : 'CLASSIFICACAO',
+            executorTipo: autor ? 'SERVIDOR' : 'AGENTE',
+            executorRef: autor,
+            resultado: dados.destino ? 'ENCAMINHADA' : 'CONCLUIDA',
+            decisao: autor
+              ? dados.destino
+                ? 'ENCAMINHAMENTO_SIMULADO'
+                : 'CLASSIFICACAO_CONFIRMADA'
+              : undefined,
+          },
+        });
+      }),
+    );
+    return this.detalhar(id);
+  }
+  private async exigir(id: string) {
+    const item = await persistir(() =>
+      this.prisma.conteudoProcesso.findUnique({
+        where: { processoId: id },
+        include: incluir,
+      }),
+    );
+    if (!item) throw new ApplicationError(404, 'Item ausente.');
+    return item;
+  }
+}

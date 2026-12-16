@@ -33,6 +33,12 @@ const grupos = [
 
 export function ListaDeItens() {
   const router = useRouter();
+  const [busca, setBusca] = useState("");
+  const [situacao, setSituacao] = useState("");
+  const [municipio, setMunicipio] = useState("");
+  const [inicio, setInicio] = useState("");
+  const [fim, setFim] = useState("");
+  const [paginas, setPaginas] = useState<Record<string, number>>({});
   const [itens, setItens] = useState<ResumoDoItem[] | null>(null);
   const [erro, setErro] = useState("");
   const [cenario, setCenario] = useState("");
@@ -69,30 +75,97 @@ export function ListaDeItens() {
         titulo="Indicadores das manifestações"
       />
 
-      <TextField
-        select
-        label="Cenário"
-        value={cenario}
-        onChange={(event) => setCenario(event.target.value)}
-        sx={{ maxWidth: 360 }}
-      >
-        <MenuItem value="">Todos</MenuItem>
-        {[...new Set(itens.map((item) => item.cenario))].map((nome) => (
-          <MenuItem key={nome} value={nome}>
-            {nome}
-          </MenuItem>
-        ))}
-      </TextField>
-
+      <section className="flex flex-wrap gap-4" aria-label="Filtros">
+        <TextField
+          select
+          label="Cenário"
+          value={cenario}
+          onChange={(event) => {
+            setCenario(event.target.value);
+            setPaginas({});
+          }}
+          sx={{ maxWidth: 360 }}
+        >
+          <MenuItem value="">Todos</MenuItem>
+          {[...new Set(itens.map((item) => item.cenario))].map((nome) => (
+            <MenuItem key={nome} value={nome}>
+              {nome}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="Protocolo ou tipo"
+          value={busca}
+          onChange={(e) => {
+            setBusca(e.target.value);
+            setPaginas({});
+          }}
+        />
+        <TextField
+          label="Situação"
+          value={situacao}
+          onChange={(e) => {
+            setSituacao(e.target.value);
+            setPaginas({});
+          }}
+        />
+        <TextField
+          label="Município"
+          value={municipio}
+          onChange={(e) => {
+            setMunicipio(e.target.value);
+            setPaginas({});
+          }}
+        />
+        <TextField
+          label="Início"
+          type="date"
+          slotProps={{ inputLabel: { shrink: true } }}
+          value={inicio}
+          onChange={(e) => {
+            setInicio(e.target.value);
+            setPaginas({});
+          }}
+        />
+        <TextField
+          label="Fim"
+          type="date"
+          slotProps={{ inputLabel: { shrink: true } }}
+          value={fim}
+          onChange={(e) => {
+            setFim(e.target.value);
+            setPaginas({});
+          }}
+        />
+      </section>
       {grupos.map(({ fluxo, titulo }) => {
-        const doGrupo = itens.filter(
+        const filtrados = itens.filter(
           (item) =>
-            item.fluxo === fluxo && (!cenario || item.cenario === cenario),
+            item.fluxo === fluxo &&
+            (!cenario || item.cenario === cenario) &&
+            (!busca ||
+              `${item.protocolo} ${item.tipo}`
+                .toLocaleLowerCase("pt-BR")
+                .includes(busca.toLocaleLowerCase("pt-BR"))) &&
+            (!situacao ||
+              item.situacao
+                .toLocaleLowerCase("pt-BR")
+                .includes(situacao.toLocaleLowerCase("pt-BR"))) &&
+            (!municipio ||
+              item.municipio
+                .toLocaleLowerCase("pt-BR")
+                .includes(municipio.toLocaleLowerCase("pt-BR"))) &&
+            (!inicio || item.abertoEm >= `${inicio}T00:00:00-04:00`) &&
+            (!fim ||
+              new Date(item.abertoEm).getTime() <
+                new Date(`${fim}T00:00:00-04:00`).getTime() + 86400000),
         );
+        const pagina = paginas[fluxo] ?? 0;
+        const doGrupo = filtrados.slice(pagina * 10, pagina * 10 + 10);
         return (
           <section key={fluxo} className={cartao} aria-label={titulo}>
             <h2 className="px-4 pt-4 text-lg">
-              {titulo} ({doGrupo.length})
+              {titulo} ({filtrados.length})
             </h2>
             {doGrupo.length === 0 ? (
               <p className="p-4 text-base text-muted">Nenhum item.</p>
@@ -123,7 +196,11 @@ export function ListaDeItens() {
                         <TableCell>
                           {item.veredito
                             ? rotulosDoVeredito[item.veredito]
-                            : item.situacao}
+                            : item.resultadoTriagem === "VIAVEL"
+                              ? "Viável"
+                              : item.resultadoTriagem === "NAO_VIAVEL"
+                                ? "Não viável"
+                                : item.situacao}
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -141,6 +218,27 @@ export function ListaDeItens() {
                 </Table>
               </TableContainer>
             )}
+            <div className="flex items-center gap-4 p-4">
+              <Button
+                disabled={pagina === 0}
+                onClick={() =>
+                  setPaginas((p) => ({ ...p, [fluxo]: pagina - 1 }))
+                }
+              >
+                Anterior
+              </Button>
+              <span>
+                {pagina + 1} / {Math.max(1, Math.ceil(filtrados.length / 10))}
+              </span>
+              <Button
+                disabled={(pagina + 1) * 10 >= filtrados.length}
+                onClick={() =>
+                  setPaginas((p) => ({ ...p, [fluxo]: pagina + 1 }))
+                }
+              >
+                Próxima
+              </Button>
+            </div>
           </section>
         );
       })}

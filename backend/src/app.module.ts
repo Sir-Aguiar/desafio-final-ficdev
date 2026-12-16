@@ -1,3 +1,5 @@
+import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
+import { RelatorioModule } from './modules/relatorio/relatorio.module.js';
 import { Module } from '@nestjs/common';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
@@ -19,6 +21,8 @@ import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-vali
 
 @Module({
   imports: [
+    AuditoriaModule,
+    RelatorioModule,
     ConfigModule,
     PrismaModule,
     FilaModule,

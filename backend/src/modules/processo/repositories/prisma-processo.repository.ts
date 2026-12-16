@@ -303,6 +303,26 @@ export class PrismaProcessoRepository implements ProcessoRepository {
         );
       }
       return this.registrarMovimentacao(tx, atual, movimento, nova, agora);
+    }).catch(async (erro) => {
+      if (erro instanceof ApplicationError && erro.status === 422) {
+        const processo = await persistir(() => this.prisma.processo.findUnique({
+          where: { id: dados.processoId }, select: { servicoCategoria: { select: { categoriaCodigo: true } } },
+        }));
+        await persistir(() =>
+          this.prisma.eventoAuditoria.create({
+            data: {
+              chave: randomUUID(),
+              referenciaId: dados.processoId,
+              referenciaTipo: processo?.servicoCategoria.categoriaCodigo === 'MANIFESTACOES' ? 'MANIFESTACAO' : 'SOLICITACAO',
+              etapa: 'PUBLICACAO',
+              executorTipo: 'SISTEMA',
+              resultado: 'BLOQUEADA',
+              codigoErro: 'PUBLICACAO_SEM_APROVACAO',
+            },
+          }),
+        );
+      }
+      throw erro;
     });
   }
 

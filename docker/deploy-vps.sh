@@ -152,6 +152,7 @@ aplicar_migracao 20261215230000_conteudo_processo 'operacao."ConteudoProcesso"'
 aplicar_migracao 20261216120000_recuperacao_senha 'operacao."RecuperacaoSenha"'
 # Só acrescenta colunas (ADD COLUMN IF NOT EXISTS): pode rodar a cada deploy.
 rodar_migracao 20261216120000_contato_triagem
+aplicar_migracao 20261217000000_revisao_auditoria 'operacao."EventoAuditoria"'
 # Colunas do veredito e vínculos dos cenários; idempotente.
 rodar_migracao 20261217000000_veredito_triagem
 

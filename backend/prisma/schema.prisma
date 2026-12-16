@@ -178,6 +178,12 @@ model ConteudoProcesso {
   tipo          String
   municipio     String
   relato        String
+  resultadoTriagem String?
+  classificacao String?
+  classificacaoSugerida String?
+  historicoClassificacao Json @default("[]")
+  orgaoSugerido String?
+  encaminhamentos Json @default("[]")
   textoResposta String   @default("")
   versao        Int      @default(1)
   medicamento     String?
@@ -349,5 +355,41 @@ model TrechoDocumento {
 
   @@index([documentoId])
   @@index([servicoId])
+  @@schema("operacao")
+}
+
+model EventoAuditoria {
+  id             String   @id @default(uuid()) @db.Uuid
+  chave          String   @unique
+  ocorridoEm     DateTime @default(now()) @db.Timestamptz(3)
+  referenciaId   String   @db.Uuid
+  referenciaTipo String
+  etapa          String
+  executorTipo   String
+  executorRef    String?  @db.Uuid
+  resultado      String
+  ferramenta     String?
+  duracaoMs      Int      @default(0)
+  tentativa      Json?
+  fontes         Json     @default("[]")
+  modelo         Json?
+  codigoErro     String?
+  decisao        String?
+
+  @@index([ocorridoEm])
+  @@schema("operacao")
+}
+
+model RelatorioGerencial {
+  id              String   @id @default(uuid()) @db.Uuid
+  chave           String   @unique
+  revisao         Int      @default(1)
+  situacao        String   @default("AGUARDANDO_REVISAO")
+  geradoEm        DateTime @default(now()) @db.Timestamptz(3)
+  pacote          Json
+  versoes         Json
+  decisoes        Json     @default("[]")
+  publicadaVersao Int?
+
   @@schema("operacao")
 }
