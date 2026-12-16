@@ -11,11 +11,12 @@ import { ConversaService } from './conversa.service.js';
 import { FerramentasController } from './ferramentas.controller.js';
 import { InatividadeService } from './inatividade.service.js';
 import { ItemModule } from '../item/item.module.js';
+import { RagModule } from '../rag/rag.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
 
 @Module({
-  imports: [RedisModule, ItemModule],
+  imports: [RedisModule, ItemModule, RagModule],
   controllers: [
     ChatbotController,
     FerramentasController,

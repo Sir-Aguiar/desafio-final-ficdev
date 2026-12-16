@@ -1,0 +1,23 @@
+export type TrechoEncontrado = {
+  conteudo: string;
+  titulo: string;
+  documentoId: string;
+  nomeArquivo: string;
+  indice: number;
+  distancia: number;
+};
+
+export type BuscaTrechos = {
+  vetor: number[];
+  servicoId: string;
+  limite: number;
+  distanciaMaxima: number;
+};
+
+export abstract class TrechoRepository {
+  abstract servicoAtivoPorCodigo(
+    codigo: string,
+  ): Promise<{ id: string } | null>;
+
+  abstract buscar(busca: BuscaTrechos): Promise<TrechoEncontrado[]>;
+}
