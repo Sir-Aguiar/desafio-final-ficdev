@@ -1,5 +1,7 @@
 # Desafio Final FicDev
 
+As APIs de triagem, manifestações, revisão gerencial e auditoria estão descritas no [guia KEV-07/08/09/11](docs/kev-07-08-09-11.md), incluindo a migration necessária e os contratos para o n8n.
+
 ## Desenvolvimento local com Docker Compose
 
 Use Docker Engine com o plugin Docker Compose v2. A stack local tem sete serviços.
