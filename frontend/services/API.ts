@@ -2,7 +2,7 @@ import axios, { type InternalAxiosRequestConfig } from "axios";
 import {
   lerToken,
   removerToken,
-} from "@/app/(acesso_gestor)/login/acesso";
+} from "@/app/(acesso_gestor)/login/token";
 
 const rotasPublicas = ["/login"];
 

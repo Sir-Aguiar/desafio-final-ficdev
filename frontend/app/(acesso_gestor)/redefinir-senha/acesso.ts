@@ -1,4 +1,6 @@
+import { isAxiosError } from "axios";
 import { z } from "zod";
+import API from "@/services/API";
 import { FalhaAcesso } from "../login/acesso";
 import type { RedefinirSenhaForm } from "./schemas/redefinir-senha";
 
@@ -13,21 +15,26 @@ export class FalhaRedefinicao extends FalhaAcesso {
 }
 
 export async function redefinirSenha(token: string, dados: RedefinirSenhaForm) {
-  const resposta = await fetch("/api/node/auth/redefinir-senha", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token, ...dados }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!resposta.ok) {
-    const falha = respostaErro.safeParse(await resposta.json());
-    const mensagem = falha.success
-      ? falha.data.error.message
-      : "Não foi possível redefinir a senha. Tente de novo.";
+  try {
+    await API.post(
+      "/auth/redefinir-senha",
+      { token, ...dados },
+      { timeout: 10_000 },
+    );
+  } catch (error) {
+    if (isAxiosError(error) && error.response) {
+      const falha = respostaErro.safeParse(error.response.data);
+      const mensagem = falha.success
+        ? falha.data.error.message
+        : "Não foi possível redefinir a senha. Tente de novo.";
+      throw new FalhaRedefinicao(
+        mensagem,
+        error.response.status === 400 && mensagem.startsWith("Link inválido"),
+      );
+    }
     throw new FalhaRedefinicao(
-      mensagem,
-      resposta.status === 400 && mensagem.startsWith("Link inválido"),
+      "Não foi possível redefinir a senha. Tente de novo.",
+      false,
     );
   }
 }
