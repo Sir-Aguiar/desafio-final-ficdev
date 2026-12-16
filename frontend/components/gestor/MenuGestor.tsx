@@ -21,7 +21,7 @@ export const itensDoMenu = [
     chave: "informativos",
     rotulo: "Informativos",
     href: "/informativos",
-    pronto: false,
+    pronto: true,
   },
   { chave: "servicos", rotulo: "Serviços", href: "/servicos", pronto: true },
   { chave: "acervo", rotulo: "Acervo", href: "/acervo", pronto: true },
