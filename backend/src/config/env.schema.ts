@@ -54,6 +54,7 @@ export const envSchema = z
     WA_META_REGISTRATION_PIN: opcional(z.string().regex(/^\d{6}$/)),
     WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
     WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
+    PYTHON_API_URL: opcional(z.url({ protocol: /^https?$/ })),
     WA_PUBLIC_WEBHOOK_URL: opcional(z.url({ protocol: /^https$/ })),
     BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
     BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),

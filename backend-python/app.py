@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
 
+from comprovante import router as comprovante_router
 from ingestao.worker import consumir_documentos
 
 TEST_STREAM = "ingestao:teste"
@@ -84,6 +85,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Saúde Integrada MT · Python", lifespan=lifespan)
+app.include_router(comprovante_router)
 
 
 @app.get("/health")

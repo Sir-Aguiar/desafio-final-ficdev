@@ -7,7 +7,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --uid 10001 --create-home python-app
 
-COPY app.py .
+COPY app.py comprovante.py ./
+COPY assets ./assets
 COPY ingestao ./ingestao
 USER python-app
 EXPOSE 8000

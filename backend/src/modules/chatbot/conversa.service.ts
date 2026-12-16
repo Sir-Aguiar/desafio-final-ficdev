@@ -8,7 +8,8 @@ import {
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
-import { situacoes, vereditos } from '../item/item.js';
+import { cenarios, situacoes, vereditos } from '../item/item.js';
+import type { Comprovante } from './comprovante.js';
 import {
   avancar,
   AVISO_TRIAGEM,
@@ -58,6 +59,8 @@ const chaveDoEstado = (sessaoRef: string) => `chatbot:wa:conversa:${sessaoRef}`;
 const chaveDaTrava = (sessaoRef: string) => `chatbot:wa:trava:${sessaoRef}`;
 const chaveDoRegistrado = (sessaoRef: string) =>
   `chatbot:wa:registrado:${sessaoRef}`;
+const chaveDoComprovante = (sessaoRef: string) =>
+  `chatbot:wa:comprovante:${sessaoRef}`;
 const chaveDaUrgencia = (sessaoRef: string) =>
   `chatbot:wa:urgencia:${sessaoRef}`;
 
@@ -376,9 +379,43 @@ export class ConversaService {
       'EX',
       VALIDADE_SEGUNDOS,
     );
+    if (!feitos.includes(novo.operacaoId))
+      await this.guardarComprovante(novo, protocolo);
     await this.redis.client.sadd(chave, novo.operacaoId);
     if (!feitos.length) await this.redis.client.expire(chave, DIA_SEGUNDOS);
     return protocolo;
+  }
+
+  /** Dados do PDF de um registro recém-feito. Só solicitação tem PDF. */
+  private async guardarComprovante(novo: NovoItem, protocolo: string) {
+    if (novo.fluxo !== 'solicitacao') return;
+    const cenario = cenarios[novo.cenario ?? 'medicamento'];
+    const dados = {
+      protocolo,
+      cenario: cenario.rotulo,
+      rotulo_indicacao: cenario.indicacao,
+      indicacao: novo.tipo,
+      municipio: novo.municipio,
+      rotulo_detalhe: cenario.detalhe,
+      detalhe: novo.medicamento!,
+      motivo: novo.relato,
+      nome: novo.contatoNome!,
+      telefone: novo.contatoTelefone!,
+    } satisfies Comprovante;
+    await this.redis.client.set(
+      chaveDoComprovante(novo.sessaoRef),
+      JSON.stringify(dados),
+      'EX',
+      5 * 60,
+    );
+  }
+
+  /** Entrega o PDF pendente uma única vez. */
+  async retirarComprovante(sessaoRef: string): Promise<Comprovante | null> {
+    const chave = chaveDoComprovante(sessaoRef);
+    const salvo = await this.redis.client.get(chave);
+    if (!salvo || !(await this.redis.client.del(chave))) return null;
+    return JSON.parse(salvo) as Comprovante;
   }
 
   private async registrar(

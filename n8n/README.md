@@ -1,11 +1,11 @@
 # Workflows de homologação do Chatbot Saúde Integrada MT
 
-Os cinco arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compose. Eles entram desativados. A única entrada HTTP é um webhook local com autenticação de cabeçalho, para eventos sintéticos. As filas PostgreSQL são internas de homologação e guardam referências opacas, sem receber laudos, mídia, CPF, CNS ou dados brutos de WhatsApp.
+Os arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compose. Eles entram desativados. A única entrada HTTP é um webhook local com autenticação de cabeçalho, para eventos sintéticos. As filas PostgreSQL são internas de homologação e guardam referências opacas, sem receber laudos, mídia, CPF, CNS ou dados brutos de WhatsApp.
 
 | Workflow | Comportamento disponível |
 | --- | --- |
 | [WF-01](workflows/WF-01.json) | Valida o evento, mascara padrões numéricos e e-mails do texto, recupera a sessão, trata reentregas e encaminha um item ao especialista. Decide por evento explícito ou regras de assunto. Reconhece sinais limitados de urgência e fornece resposta de contingência para falhas do banco ou do sub-workflow. |
-| [WF-02](workflows/WF-02.json) | Responde com trechos textuais aprovados, filtrados por serviço, vigência e município. Encaminha urgência, questões clínicas, dúvidas sem fonte e consulta SES10 ao canal apropriado. |
+| [WF-02](workflows/WF-02.json) | Consulta o acervo pela rota `/chatbot/ferramentas/buscar-trechos` e responde com o trecho e o título da fonte. Sem trecho ou sem a rota, responde com trechos textuais aprovados, filtrados por serviço, vigência e município. Encaminha urgência, questões clínicas, dúvidas sem fonte e consulta SES10 ao canal apropriado. |
 | [WF-03](workflows/WF-03.json) | Coleta referências e metadados sintéticos de CEAF por turnos, avalia pendências formais e pede aceite. Depois do aceite, grava minuta pendente de revisão humana. |
 | [WF-04](workflows/WF-04.json) | Valida tipologia, modalidade, elementos mínimos e metadados de evidências. Pede aceite e grava pré-registro pendente de triagem da Ouvidoria. Ao concluir ou cancelar uma coleta anônima, descarta o estado local da sessão. |
 | [WF-06](workflows/WF-06.json) | Conversa do WhatsApp sem menu, por regras fixas. Não guarda estado nem histórico: recebe o estado do NestJS e chama as ferramentas `/chatbot/ferramentas/registrar` e `/consultar` com a credencial `Authorization`. |
@@ -34,7 +34,7 @@ No Compose (local e VPS) a montagem abaixo é automática: `n8n-db-init` aplica 
 
    Pela interface, importe os cinco JSONs no mesmo projeto. Se a interface atribuir novos IDs, ajuste os três IDs da variável `workflowId` no nó **Escolher especialista** do WF-01, além da referência ao WF-05 no nó **Enviar ao integrador** de cada especialista. O ID fica na URL de edição de cada workflow.
 
-4. Crie uma credencial **Postgres** para host `postgres`, porta `5432`, banco `ficdev_app`, usuário `ficdev_chatbot` e senha escolhida no passo anterior. Associe-a aos nós **Ler estado e mensagem** (WF-01), **Buscar trechos homologados** (WF-02) e **Registrar turno em transação**, **Reservar entrega à API** e **Confirmar entrega à API** (WF-05). No webhook do WF-01 vincule uma credencial **Header Auth**, por exemplo, com nome `X-Saude-Hml-Key` e valor aleatório.
+4. Crie uma credencial **Postgres** para host `postgres`, porta `5432`, banco `ficdev_app`, usuário `ficdev_chatbot` e senha escolhida no passo anterior. Associe-a aos nós **Ler estado e mensagem** (WF-01), **Buscar trechos homologados** (WF-02) e **Registrar turno em transação**, **Reservar entrega à API** e **Confirmar entrega à API** (WF-05). Associe ao nó **Buscar no acervo** (WF-02) a credencial `Authorization` das ferramentas. No webhook do WF-01 vincule uma credencial **Header Auth**, por exemplo, com nome `X-Saude-Hml-Key` e valor aleatório.
 5. Crie outra credencial **Header Auth** com nome `Authorization` e valor `Bearer <CHATBOT_API_TOKEN>`. Associe ao nó **Entregar à fachada v1** do WF-05.
 6. Salve e publique primeiro o WF-05, depois os especialistas WF-02 a WF-04 e, por último, o WF-01. Teste pela rota `/webhook/saude-mt-homologacao`. Os especialistas e o integrador são chamados internamente por ID.
 

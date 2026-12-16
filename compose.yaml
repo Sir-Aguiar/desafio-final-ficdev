@@ -114,6 +114,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       RAG_DISTANCIA_MAXIMA: ${RAG_DISTANCIA_MAXIMA:-0.6}
+      PYTHON_API_URL: http://backend-python:8000
     volumes:
       - acervo_data:/var/lib/ficdev/acervo
     networks: [api, database, python-redis]
@@ -161,6 +162,8 @@ services:
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
       ACERVO_DIR: /var/lib/ficdev/acervo
+      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      PRAZO_ANALISE_DIAS_UTEIS: ${PRAZO_ANALISE_DIAS_UTEIS:-15}
     volumes:
       - acervo_data:/var/lib/ficdev/acervo:ro
     networks: [api, database, python-redis]

@@ -1,7 +1,8 @@
 import { ConversaService } from './conversa.service.js';
 import { LIMITE_TEXTO } from './conversa.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
-import { enviarTexto } from './enviar-texto.js';
+import { enviarTexto, type CanalDeEnvio } from './enviar-texto.js';
+import { enviarComprovante } from './comprovante.js';
 import {
   cenarios,
   tiposDeManifestacao,
@@ -19,6 +20,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  Logger,
   Post,
   Query,
   Req,
@@ -85,6 +87,8 @@ function mensagemWhatsApp(respostaFluxo: z.infer<typeof resposta>) {
 @Public()
 @Controller('webhooks/whatsapp')
 export class WhatsappController {
+  private readonly logger = new Logger(WhatsappController.name);
+
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(RedisService) private readonly redis: RedisService,
@@ -109,6 +113,26 @@ export class WhatsappController {
     )
       throw new ForbiddenException();
     return desafio;
+  }
+
+  private async enviarPdf(
+    sessionId: string,
+    canal: CanalDeEnvio,
+    destino: string,
+  ) {
+    try {
+      const dados = await this.conversa.retirarComprovante(sessionId);
+      const token = this.env.get('CHATBOT_API_TOKEN');
+      if (!dados || !token) return;
+      const url =
+        this.env.get('PYTHON_API_URL') ?? 'http://backend-python:8000';
+      await enviarComprovante({ url, token }, canal, destino, dados);
+    } catch (erro) {
+      // Só o nome do erro: a mensagem pode citar o destinatário.
+      this.logger.warn(
+        `PDF não enviado (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
+      );
+    }
   }
 
   @Post()
@@ -270,6 +294,8 @@ export class WhatsappController {
               'A API do WhatsApp não confirmou o envio.',
             );
           }
+          // O protocolo já foi por texto: o PDF não segura o webhook.
+          void this.enviarPdf(sessionId, canal, msg.from);
         }
       }
     }

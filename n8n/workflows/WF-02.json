@@ -18,14 +18,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Entrada WF-02').first().json;\nconst sources = $input.first().json.sources ?? [];\nconst code = ctx.classificacao.servico_codigo;\nconst portal = {titulo:'Fale Cidadão de Mato Grosso',url:'https://ouvidoria.cge.mt.gov.br/'};\nlet action = 'LOG_ATENDIMENTO';\nlet nextState = ctx.state;\nlet purge = false;\nlet response;\nconst reply = (desfecho,mensagem,fontes=[]) => ({http_status:200,desfecho,mensagem,fontes});\nswitch (ctx.notice) {\n  case 'MEDICA':\n    response = reply('ORIENTACAO_EMERGENCIA_192','Em caso de emergência médica, ligue imediatamente para o SAMU no 192.',\n      [{titulo:'SAMU 192',url:'https://www.gov.br/saude/pt-br/composicao/saes/samu-192/'}]);\n    break;\n  case 'POLICIAL':\n    response = reply('ORIENTACAO_EMERGENCIA_190','Em caso de crime ou violência em andamento, ligue imediatamente para a Polícia Militar no 190.');\n    break;\n  case 'CANCELAR':\n    nextState = {};\n    purge = ctx.anonymous;\n    response = reply('CANCELADO','Coleta de homologação encerrada.');\n    break;\n  case 'HUMANO':\n    response = reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure a equipe responsável pelo serviço. Para falar com a Ouvidoria de Mato Grosso, acesse o Fale Cidadão.',[portal]);\n    break;\n  case 'CLINICO':\n    response = reply('ORIENTACAO_PROFISSIONAL_SAUDE','Procure a equipe de saúde que acompanha seu caso para avaliação e orientação clínica.');\n    break;\n  case 'STATUS':\n    action = 'GET_PROTOCOLO_STATUS';\n    response = reply('CONSULTA_PELO_CANAL_OFICIAL','Para acompanhar uma manifestação estadual, acesse o Fale Cidadão com os dados solicitados pelo portal.',[portal]);\n    break;\n  default: {\n    if (sources.length > 0 && !ctx.notice) {\n      response = reply('ORIENTACAO_COM_FONTE',sources.map(source => source.texto).join('\\n\\n'),\n        sources.map(({titulo,url}) => ({titulo,url})));\n    } else if (['SES09','SES10'].includes(code)) {\n      response = reply('ORIENTACAO_CANAL_OFICIAL','O Fale Cidadão é o canal da Ouvidoria de Mato Grosso para registro e acompanhamento.',[portal]);\n    } else if (code === 'OUTROS') {\n      const failures = (ctx.state.failures ?? 0) + 1;\n      nextState = {...ctx.state, failures, awaiting_topic:true};\n      response = failures >= 3\n        ? reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure o atendimento humano do serviço. Se precisar da Ouvidoria estadual, acesse o Fale Cidadão.',[portal])\n        : reply('CONFIRMAR_ASSUNTO','Qual serviço você precisa? Digite o número ou o nome.\\n\\n' + ctx.menu);\n    } else {\n      const message = ctx.notice === 'SOMENTE_ORIENTACAO'\n        ? 'Este serviço segue pelo fluxo de orientação. Consulte o canal responsável para instruções.'\n        : 'A base de homologação ainda não tem um trecho vigente para esta pergunta. Consulte o canal oficial do serviço.';\n      response = reply('ORIENTACAO_SEM_TRECHO_HOMOLOGADO',message);\n    }\n    if (['SES01','SES03'].includes(code) && !ctx.notice) {\n      response.sugerir_transicao = 'SOLICITACAO';\n    }\n    if (code !== 'OUTROS') nextState = {};\n  }\n}\nreturn [{json:{...ctx,action,next_state:nextState,purge,response}}];"
+        "jsCode": "const ctx = $('Entrada WF-02').first().json;\nconst sources = $('Buscar trechos homologados').first().json.sources ?? [];\n// Trecho do acervo (RAG). Sem resposta da rota, vale o comportamento anterior.\nconst acervo = $input.first().json.trechos?.[0];\nconst code = ctx.classificacao.servico_codigo;\nconst portal = {titulo:'Fale Cidadão de Mato Grosso',url:'https://ouvidoria.cge.mt.gov.br/'};\nlet action = 'LOG_ATENDIMENTO';\nlet nextState = ctx.state;\nlet purge = false;\nlet response;\nconst reply = (desfecho,mensagem,fontes=[]) => ({http_status:200,desfecho,mensagem,fontes});\nswitch (ctx.notice) {\n  case 'MEDICA':\n    response = reply('ORIENTACAO_EMERGENCIA_192','Em caso de emergência médica, ligue imediatamente para o SAMU no 192.',\n      [{titulo:'SAMU 192',url:'https://www.gov.br/saude/pt-br/composicao/saes/samu-192/'}]);\n    break;\n  case 'POLICIAL':\n    response = reply('ORIENTACAO_EMERGENCIA_190','Em caso de crime ou violência em andamento, ligue imediatamente para a Polícia Militar no 190.');\n    break;\n  case 'CANCELAR':\n    nextState = {};\n    purge = ctx.anonymous;\n    response = reply('CANCELADO','Coleta de homologação encerrada.');\n    break;\n  case 'HUMANO':\n    response = reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure a equipe responsável pelo serviço. Para falar com a Ouvidoria de Mato Grosso, acesse o Fale Cidadão.',[portal]);\n    break;\n  case 'CLINICO':\n    response = reply('ORIENTACAO_PROFISSIONAL_SAUDE','Procure a equipe de saúde que acompanha seu caso para avaliação e orientação clínica.');\n    break;\n  case 'STATUS':\n    action = 'GET_PROTOCOLO_STATUS';\n    response = reply('CONSULTA_PELO_CANAL_OFICIAL','Para acompanhar uma manifestação estadual, acesse o Fale Cidadão com os dados solicitados pelo portal.',[portal]);\n    break;\n  default: {\n    if (acervo && !ctx.notice) {\n      const texto = acervo.texto.length > 3000 ? acervo.texto.slice(0, 3000) + '…' : acervo.texto;\n      response = reply('ORIENTACAO_COM_FONTE', texto + '\\n\\nFonte: ' + acervo.titulo);\n    } else if (sources.length > 0 && !ctx.notice) {\n      response = reply('ORIENTACAO_COM_FONTE',sources.map(source => source.texto).join('\\n\\n'),\n        sources.map(({titulo,url}) => ({titulo,url})));\n    } else if (['SES09','SES10'].includes(code)) {\n      response = reply('ORIENTACAO_CANAL_OFICIAL','O Fale Cidadão é o canal da Ouvidoria de Mato Grosso para registro e acompanhamento.',[portal]);\n    } else if (code === 'OUTROS') {\n      const failures = (ctx.state.failures ?? 0) + 1;\n      nextState = {...ctx.state, failures, awaiting_topic:true};\n      response = failures >= 3\n        ? reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure o atendimento humano do serviço. Se precisar da Ouvidoria estadual, acesse o Fale Cidadão.',[portal])\n        : reply('CONFIRMAR_ASSUNTO','Qual serviço você precisa? Digite o número ou o nome.\\n\\n' + ctx.menu);\n    } else {\n      const message = ctx.notice === 'SOMENTE_ORIENTACAO'\n        ? 'Este serviço segue pelo fluxo de orientação. Consulte o canal responsável para instruções.'\n        : 'A base de homologação ainda não tem um trecho vigente para esta pergunta. Consulte o canal oficial do serviço.';\n      response = reply('ORIENTACAO_SEM_TRECHO_HOMOLOGADO',message);\n    }\n    if (['SES01','SES03'].includes(code) && !ctx.notice) {\n      response.sugerir_transicao = 'SOLICITACAO';\n    }\n    if (code !== 'OUTROS') nextState = {};\n  }\n}\nreturn [{json:{...ctx,action,next_state:nextState,purge,response}}];"
       },
       "id": "80a46ede-05de-5fbf-9330-40f7677b1db2",
       "name": "Preparar decisão WF-02",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        420,
+        900,
         0
       ]
     },
@@ -47,7 +47,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.3,
       "position": [
-        650,
+        1130,
         0
       ]
     },
@@ -67,6 +67,61 @@
         210,
         0
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ficdev-wf02-if",
+              "leftValue": "={{ (() => { const c = $('Entrada WF-02').first().json; return !c.notice && !c.anonymous && c.text && c.classificacao.servico_codigo !== 'OUTROS' ? 'sim' : 'nao'; })() }}",
+              "rightValue": "sim",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "ficdev-wf02-consultar",
+      "name": "Consultar acervo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        430,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/chatbot/ferramentas/buscar-trechos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const c = $('Entrada WF-02').first().json; return JSON.stringify({ pergunta: String(c.termo_busca || c.classificacao.servico_nome).slice(0, 1000), servicoCodigo: c.classificacao.servico_codigo, limite: 1 }); })() }}",
+        "options": {
+          "timeout": 4000
+        }
+      },
+      "id": "ficdev-wf02-acervo",
+      "name": "Buscar no acervo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -93,6 +148,35 @@
       ]
     },
     "Buscar trechos homologados": {
+      "main": [
+        [
+          {
+            "node": "Consultar acervo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar acervo?": {
+      "main": [
+        [
+          {
+            "node": "Buscar no acervo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar decisão WF-02",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar no acervo": {
       "main": [
         [
           {

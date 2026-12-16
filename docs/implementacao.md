@@ -376,3 +376,38 @@ WhatsApp: "quero marcar uma consulta", "sim", "sim", e responder até o resumo; 
 - Arquivos: `conversa.ts`, `conversa.spec.ts`, `conversa.n8n.spec.ts`.
 - Limites: parentesco fora da lista ou nome próprio ("a Maria está sem ar") não aciona. "o quarto da minha mãe está sem ar" aciona.
 - M-13 segue aberto (`it.fails` mantido). B-27 a B-29 não foram tratados.
+
+## Dúvida pelo acervo (RAG) e PDF da triagem
+
+Branch `feat/aptidao-cenarios`, depois de trazer `origin/develop` (conflito só em `docs/backlog.md`; os dois conteúdos foram mantidos).
+
+### Dúvida no WhatsApp e no chat
+
+- O WF-02 chama `POST /chatbot/ferramentas/buscar-trechos` (1 trecho) e responde com o texto e "Fonte: título". Trecho com mais de 3000 caracteres é cortado.
+- Sem trecho, sem `OPENAI_API_KEY` (503) ou com erro na rota, vale o comportamento anterior (`find_guidance`).
+- A rota não é chamada em urgência, orientação clínica, trilha anônima, sem texto ou sem serviço reconhecido (`OUTROS`).
+- Quando o cidadão escolhe o serviço por número, a pergunta original não está guardada: a busca usa o nome do serviço.
+- A rota exige serviço. Pergunta sem serviço reconhecido continua pedindo o serviço.
+
+### PDF da triagem
+
+- `backend-python`: `POST /comprovante` (`comprovante.py`, `fpdf2`), com `Authorization: Bearer CHATBOT_API_TOKEN`. Gera em memória; nada vai a disco ou log. O logo foi copiado para `backend-python/assets/`.
+- Prazo: `PRAZO_ANALISE_DIAS_UTEIS` (padrão 15). Conta segunda a sexta e não considera feriados.
+- O NestJS envia o PDF depois do protocolo em texto (upload de mídia e mensagem `document`). Se falhar, o texto continua valendo; não há nova tentativa. Manifestação e denúncia não geram PDF.
+- Emojis e letras fora do latin-1 saem como "?" no PDF.
+- Novas variáveis no Compose: `PYTHON_API_URL` (backend-node), `CHATBOT_API_TOKEN` e `PRAZO_ANALISE_DIAS_UTEIS` (backend-python). Para o RAG na VPS, preencher `OPENAI_API_KEY` no `.env` da VPS. `deploy-vps.sh` não mudou.
+- Backend no host (sem Compose): definir `PYTHON_API_URL` e publicar a porta 8000 do Python.
+
+### Como testar
+
+1. Indexar no acervo um documento de um serviço e perguntar sobre ele: a resposta traz o trecho e a fonte.
+2. Concluir uma solicitação no WhatsApp: chega o protocolo e, em seguida, o PDF.
+
+### Pendências para o product-owner
+
+- O PDF leva nome e telefone e fica na conversa do WhatsApp.
+- O texto do cidadão passa a ser enviado à OpenAI na dúvida (já mascarado pelo WF-01).
+
+### Não verificado
+
+n8n real com o novo WF-02, OpenAI real, envio de mídia pela Meta, construção da imagem do `backend-python` e VPS.

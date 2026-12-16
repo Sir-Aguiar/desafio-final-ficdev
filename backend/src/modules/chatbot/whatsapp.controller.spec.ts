@@ -36,7 +36,10 @@ function montar() {
     {
       credenciais: async () => ({ phoneNumberId: '12345', token: 't' }),
     } as unknown as WhatsappCanalService,
-    { responder } as unknown as ConversaService,
+    {
+      responder,
+      retirarComprovante: async () => null,
+    } as unknown as ConversaService,
   );
   return { controller, responder };
 }
