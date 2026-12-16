@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { MenuGestor } from "@/components/gestor/MenuGestor";
 import { consultarWhatsApp } from "./acesso";
+import { ApagarConexao } from "./apagar-conexao";
 import { CadastroIntegradoMeta } from "./cadastro-meta";
 import { FormularioConexao } from "./formularios";
 
@@ -70,6 +71,9 @@ async function Canal() {
               conectado={!!status.sincronizadoEm}
               cadastroPendente={!!status.cadastroPendente}
             />
+          )}
+          {(status.cadastroPendente || status.sincronizadoEm) && (
+            <ApagarConexao />
           )}
         </>
       ) : (

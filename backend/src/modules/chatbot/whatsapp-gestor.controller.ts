@@ -29,6 +29,13 @@ export class WhatsappGestorController {
     return this.gestor.conectar();
   }
 
+  @Post('apagar')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  apagar() {
+    return this.gestor.apagar();
+  }
+
   @Post('cadastro-meta')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

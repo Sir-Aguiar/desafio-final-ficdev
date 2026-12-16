@@ -32,3 +32,8 @@ export async function finalizarCadastroMeta(dados: {
 }): Promise<Resultado> {
   return resultado(await chamarGestor("cadastro-meta", dados));
 }
+
+export async function apagarConexao(): Promise<Resultado> {
+  const retorno = await resultado(await chamarGestor("apagar"));
+  return retorno.erro ? retorno : { sucesso: "Conexão apagada." };
+}

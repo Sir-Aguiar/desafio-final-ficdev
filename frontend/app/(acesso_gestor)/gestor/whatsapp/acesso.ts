@@ -16,7 +16,7 @@ const esquemaStatus = z.object({
 });
 
 export async function chamarGestor(
-  operacao?: "conectar" | "cadastro-meta",
+  operacao?: "conectar" | "cadastro-meta" | "apagar",
   dados?: unknown,
 ) {
   const origem = process.env.WHATSAPP_GESTOR_API_URL;
