@@ -69,7 +69,7 @@ Salvar Secrets ou Variables não dispara o deploy por si só. Os dados são sinc
 
 Em `/gestor/whatsapp`, a tela mostra o Phone Number ID, o callback, as pendências e a última sincronização confirmada. O botão **Conectar WhatsApp** solicita o cadastro ao Biano usando os valores do servidor. Uma rota já sincronizada pode ser reenviada pelo botão **Sincronizar rota**.
 
-A API exige a sessão autenticada do gestor para consultar o canal ou alterar o roteamento. Enquanto o login real estiver em desenvolvimento, a operação permanece bloqueada.
+Durante a homologação, a tela e as operações de administração do WhatsApp estão acessíveis sem sessão de gestor. A proteção volta com a integração do login do painel.
 
 ### Cadastro Integrado da Meta
 

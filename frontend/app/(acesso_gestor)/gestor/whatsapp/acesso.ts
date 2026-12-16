@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import { z } from "zod";
 
 const caminho = "/gestor/whatsapp";
@@ -20,22 +19,16 @@ export async function chamarGestor(
   operacao?: "conectar" | "cadastro-meta",
   dados?: unknown,
 ) {
-  const recebidos = await headers();
   const origem = process.env.WHATSAPP_GESTOR_API_URL;
   if (!origem) return;
-  const encaminhar = new Headers();
-  for (const nome of ["cookie", "authorization"]) {
-    const valor = recebidos.get(nome);
-    if (valor) encaminhar.set(nome, valor);
-  }
-  if (dados !== undefined) encaminhar.set("content-type", "application/json");
   try {
     return await fetch(
       new URL(operacao ? `${caminho}/${operacao}` : caminho, origem),
       {
         method: operacao ? "POST" : "GET",
         body: dados === undefined ? undefined : JSON.stringify(dados),
-        headers: encaminhar,
+        headers:
+          dados === undefined ? undefined : { "content-type": "application/json" },
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(operacao ? 65_000 : 12_000),
@@ -48,9 +41,7 @@ export async function chamarGestor(
 
 export async function consultarWhatsApp() {
   const resposta = await chamarGestor();
-  const status = resposta?.status;
-  const dados = resposta?.ok
-    ? esquemaStatus.safeParse(await resposta.json().catch(() => null)).data
-    : undefined;
-  return { status, dados };
+  if (resposta?.ok) {
+    return esquemaStatus.safeParse(await resposta.json().catch(() => null)).data;
+  }
 }

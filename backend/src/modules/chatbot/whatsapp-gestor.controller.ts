@@ -6,12 +6,9 @@ import {
   HttpCode,
   Inject,
   Post,
-  UseGuards,
 } from '@nestjs/common';
-import { WhatsappGestorGuard } from './whatsapp-gestor.guard.js';
 import { WhatsappGestorService } from './whatsapp-gestor.service.js';
 
-@UseGuards(WhatsappGestorGuard)
 @Controller('gestor/whatsapp')
 export class WhatsappGestorController {
   constructor(

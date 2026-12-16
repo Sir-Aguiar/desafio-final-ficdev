@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { MenuGestor } from "@/components/gestor/MenuGestor";
 import { consultarWhatsApp } from "./acesso";
 import { CadastroIntegradoMeta } from "./cadastro-meta";
@@ -9,14 +9,8 @@ import { FormularioConexao } from "./formularios";
 export const metadata: Metadata = { title: "WhatsApp | Saúde Integrada MT" };
 
 async function Canal() {
-  const { status: http, dados: status } = await consultarWhatsApp();
-  if (http === 401) redirect("/login");
-  if (http === 403)
-    return (
-      <p role="alert" className="text-error">
-        Só gestores podem administrar o WhatsApp.
-      </p>
-    );
+  await connection();
+  const status = await consultarWhatsApp();
   return (
     <div className="flex flex-col gap-6">
       <h2 className="text-xl font-medium">Canal oficial</h2>
