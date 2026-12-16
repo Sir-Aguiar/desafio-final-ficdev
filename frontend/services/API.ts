@@ -1,4 +1,8 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
+import {
+  lerToken,
+  removerToken,
+} from "@/app/(acesso_gestor)/login/acesso";
 
 const rotasPublicas = ["/login"];
 
@@ -14,7 +18,7 @@ function endereco(config: InternalAxiosRequestConfig) {
 function anexarToken(config: InternalAxiosRequestConfig) {
   if (typeof window === "undefined") return config;
 
-  const token = localStorage.getItem("token");
+  const token = lerToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -27,7 +31,7 @@ function anexarToken(config: InternalAxiosRequestConfig) {
 }
 
 const API = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001",
+  baseURL: process.env.NEXT_PUBLIC_API_URL ?? "/api/node",
   headers: {
     "Content-Type": "application/json",
   },
@@ -60,13 +64,13 @@ API.interceptors.response.use(
 
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       if (typeof window !== "undefined") {
-        localStorage.removeItem("token");
+        removerToken();
         const publica = rotasPublicas.some((rota) =>
           window.location.pathname.startsWith(rota),
         );
         if (!publica) {
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- interceptor sem router; a navegação completa limpa o estado
-          window.location.href = "/login";
+          window.location.href = "/login?sessao=invalida";
         }
       }
     }
