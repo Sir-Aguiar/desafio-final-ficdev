@@ -40,6 +40,8 @@ As imagens deste projeto são Linux. Para Windows Server, use uma VM ou VPS Linu
    chmod 600 .env
    ```
 
+   Para o login do gestor, defina `JWT_SECRET` com um valor aleatório de pelo menos 32 caracteres e `JWT_EXPIRES_IN` com uma duração como `8h` no `.env` da VPS.
+
    O projeto Compose fixo é `ficdev-develop`. Se a VPS já hospedar a aplicação manualmente sob outro nome de projeto, confira seus volumes e portas antes do primeiro deploy automático. Projetos diferentes usam volumes nomeados diferentes.
 
 4. Autorize uma chave SSH dedicada. Adicione a chave pública ao `~/.ssh/authorized_keys` do usuário de deploy e armazene a chave privada no GitHub Actions. Confira a impressão digital da chave de host pelo console da VPS com `sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Compare-a com a chave coletada antes de salvar a linha de `known_hosts`.
