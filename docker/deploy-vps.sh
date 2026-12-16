@@ -105,6 +105,27 @@ if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-time
   ln -s "$release" "$release/current-link"
   mv -Tf "$release/current-link" "$root/current"
   echo "Deploy confirmado: $sha"
+
+  # Este script chega pela entrada padrão do SSH: todo comando que lê stdin
+  # precisa de redirecionamento, senão consome o restante do script.
+  psql_app() {
+    compose "$release" "$whatsapp_atual" exec -T postgres \
+      psql -X -q -U postgres -d ficdev_app -v ON_ERROR_STOP=1 "$@"
+  }
+  migracao="$release/backend/prisma/migrations/20261215230000_conteudo_processo/migration.sql"
+  falha_migracao="A stack está no ar, mas a migration ConteudoProcesso não foi aplicada. Registro pelo WhatsApp e painel ficam indisponíveis."
+  if ! existe=$(psql_app -Atc "SELECT to_regclass('operacao.\"ConteudoProcesso\"') IS NOT NULL" </dev/null); then
+    echo "$falha_migracao (falha ao consultar o banco)" >&2
+    exit 1
+  fi
+  if [[ "$existe" == f ]]; then
+    # O arquivo abre a própria transação: ou aplica tudo, ou nada.
+    if ! psql_app < "$migracao"; then
+      echo "$falha_migracao" >&2
+      exit 1
+    fi
+    echo "Migration ConteudoProcesso aplicada."
+  fi
   exit 0
 fi
 

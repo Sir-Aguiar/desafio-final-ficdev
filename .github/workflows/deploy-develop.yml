@@ -78,6 +78,9 @@ jobs:
           WA_N8N_WEBHOOK_URL: ${{ vars.DEV_WA_N8N_WEBHOOK_URL }}
           BIANO_ROUTE_ADMIN_URL: ${{ vars.DEV_BIANO_ROUTE_ADMIN_URL }}
           BIANO_ROUTE_ADMIN_SECRET: ${{ secrets.DEV_BIANO_ROUTE_ADMIN_SECRET }}
+          GESTOR_EMAIL: ${{ secrets.DEV_GESTOR_EMAIL }}
+          GESTOR_SENHA: ${{ secrets.DEV_GESTOR_SENHA }}
+          GESTOR_NOME: ${{ vars.DEV_GESTOR_NOME }}
         run: |
           latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')"
           if [[ "$latest" != "$GITHUB_SHA" ]]; then
@@ -116,3 +119,13 @@ jobs:
           ssh "${ssh_options[@]}" -- "$target" \
             "umask 077; cat > \"\$HOME/ficdev-develop/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
           ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh
+
+          if [[ -z "$GESTOR_EMAIL" && -z "$GESTOR_SENHA" ]]; then
+            exit 0
+          fi
+          : "${GESTOR_EMAIL:?Configure DEV_GESTOR_EMAIL}"
+          : "${GESTOR_SENHA:?Configure DEV_GESTOR_SENHA}"
+          # A senha segue só pela entrada padrão. Conta existente não muda.
+          printf '%s\n' "$GESTOR_EMAIL" "${GESTOR_NOME:-Gestor}" "$GESTOR_SENHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              'cd "$HOME/ficdev-develop/current" && docker compose --project-name ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml exec -T backend-node node dist/scripts/criar-gestor.js --stdin --manter-existente'

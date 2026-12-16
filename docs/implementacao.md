@@ -159,3 +159,29 @@ Com o guard global, acervo, catálogo e processos passam a exigir sessão. `/ges
 ### Verificação após o merge
 
 Backend: tipos, lint e build sem erros; 105 testes unitários, 15 e2e e 23 de integração. Frontend: tipos e build sem erros; lint com 0 erros e 2 avisos. Em banco descartável, o roteiro ponta a ponta passou com conta criada por `criar-gestor` e token de `/auth/login`, incluindo o bloqueio 429. As telas não foram testadas em navegador.
+
+## Deploy: migration e primeiro gestor automáticos
+
+**Substitui o que está acima sobre o deploy não aplicar a migration e sobre criar o primeiro gestor à mão.**
+
+- **Migration.** Depois de um `up` bem-sucedido, `docker/deploy-vps.sh` aplica `20261215230000_conteudo_processo/migration.sql` pelo `psql` do contêiner `postgres`, só se a tabela não existir. O arquivo roda em uma transação. Se falhar, o job fica vermelho com mensagem, a stack nova continua no ar e o próximo deploy tenta de novo. Vale só para essa migration.
+- O histórico do Prisma não registra essa aplicação. Antes de um `prisma migrate deploy` nessa base, rode `npx prisma migrate resolve --applied 20261215230000_conteudo_processo`.
+- **Gestor.** Se os secrets existirem, o workflow cria a conta depois do deploy. E-mail, nome e senha seguem pela entrada padrão do SSH: não vão para argumentos de comando nem arquivos. Conta já existente não é alterada, então o redeploy não troca senha. Sem os dois secrets, o deploy segue normal; com só um, o job falha depois de publicar.
+
+### Configurar (antes do push em `develop`)
+
+Cada comando de secret pede o valor no terminal, sem deixá-lo no histórico:
+
+```sh
+gh secret set DEV_GESTOR_EMAIL --repo Sir-Aguiar/desafio-final-ficdev
+gh secret set DEV_GESTOR_SENHA --repo Sir-Aguiar/desafio-final-ficdev
+gh variable set DEV_GESTOR_NOME --repo Sir-Aguiar/desafio-final-ficdev --body "Nome do Gestor"   # opcional
+```
+
+A senha precisa de pelo menos 12 caracteres, no máximo 72 bytes, sem espaço nas pontas nem quebra de linha. Senha inválida deixa o job vermelho, sem exibir o valor; a aplicação já está publicada.
+
+Para trocar a senha de uma conta existente, o secret não basta. Na VPS, rode `criar-gestor.js <e-mail> "<nome>"` (sem `--stdin`), como mostrado acima: ele gera uma senha nova. Se o e-mail do secret for o do gestor de demonstração (`ana@ses.mt.gov.br`) e ele já existir, a senha pública dele permanece: use outro e-mail.
+
+### Verificação
+
+Backend: tipos, lint e build sem erros, 110 testes unitários e 15 e2e. `bash -n` no script e leitura do YAML sem erros. Em PostgreSQL descartável (pg16, dados em memória): o trecho de migration do script, executado por `bash -s`, falhou sem deixar tabela, aplicou e não reaplicou; `criar-gestor --stdin` criou a conta, preservou o hash na repetição e recusou senha curta. A integração não foi repetida. Não testados: `docker compose exec` e SSH reais, o workflow no GitHub e a VPS.
