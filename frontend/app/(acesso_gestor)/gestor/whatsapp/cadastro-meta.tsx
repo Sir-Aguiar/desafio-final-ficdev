@@ -15,7 +15,11 @@ type Sdk = {
       config_id: string;
       response_type: "code";
       override_default_response_type: true;
-      extras: { setup: Record<string, never> };
+      extras: {
+        setup: Record<string, never>;
+        featureType?: "whatsapp_business_app_onboarding";
+        sessionInfoVersion?: "3";
+      };
     },
   ) => void;
 };
@@ -151,7 +155,7 @@ export function CadastroIntegradoMeta({
     };
   }, [continuar, encerrar]);
 
-  function abrir() {
+  function abrir(coexistencia: boolean) {
     const meta = sdk();
     if (!window.isSecureContext) {
       setResultado({
@@ -188,7 +192,13 @@ export function CadastroIntegradoMeta({
           config_id: configId,
           response_type: "code",
           override_default_response_type: true,
-          extras: { setup: {} },
+          extras: coexistencia
+            ? {
+                setup: {},
+                featureType: "whatsapp_business_app_onboarding",
+                sessionInfoVersion: "3",
+              }
+            : { setup: {} },
         },
       );
     } catch {
@@ -215,10 +225,18 @@ export function CadastroIntegradoMeta({
       <button
         type="button"
         disabled={!pronto || pendente}
-        onClick={abrir}
+        onClick={() => abrir(false)}
         className="inline-flex min-h-9 items-center rounded-control bg-primary px-4 font-medium text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-45"
       >
         {pendente ? "Aguardando conexão…" : "Conectar com a Meta"}
+      </button>
+      <button
+        type="button"
+        disabled={!pronto || pendente}
+        onClick={() => abrir(true)}
+        className="inline-flex min-h-9 items-center rounded-control border border-primary px-4 font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-45"
+      >
+        Conectar número que já uso
       </button>
       {resultado.erro && (
         <p role="alert" className="text-error">

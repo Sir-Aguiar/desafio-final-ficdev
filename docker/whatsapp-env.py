@@ -3,8 +3,34 @@
 import json
 import os
 import re
+import secrets
+import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
+
+REPO = "Sir-Aguiar/desafio-final-ficdev"
+RAIZ = Path(__file__).resolve().parent.parent
+# Só o que ainda falta para o botão "Conectar com a Meta".
+ARQUIVOS = {
+    "variable": (
+        RAIZ / ".env.whatsapp.actions.vars",
+        ("WA_META_APP_ID", "WA_META_CONFIG_ID", "WA_GRAPH_VERSION"),
+    ),
+    "secret": (
+        RAIZ / ".env.whatsapp.actions.secrets",
+        (
+            "WA_META_APP_SECRET",
+            "WA_META_STORAGE_KEY",
+            "WA_META_REGISTRATION_PIN",
+            "WA_TEST_NUMBERS",
+            "WA_PROXY_SHARED_SECRET",
+            "BIANO_ROUTE_ADMIN_SECRET",
+        ),
+    ),
+}
+# O PIN só é necessário para registrar um número novo na Cloud API.
+OPCIONAIS = ("WA_META_REGISTRATION_PIN",)
 
 CHAVES = (
     "WA_PHONE_NUMBER_ID",
@@ -60,15 +86,104 @@ def validar(nome, valor):
             raise ValueError(f"{nome}: URL inválida ou com credenciais, query ou fragmento.")
 
 
-try:
-    linhas = []
-    for nome in CHAVES:
-        valor = os.environ.get(nome, "")
-        if not valor:
+def ler(caminho):
+    if not caminho.exists():
+        sys.exit(f"{caminho.name} não existe. Rode com --init.")
+    valores = {}
+    for linha in caminho.read_text(encoding="utf-8").splitlines():
+        if linha.strip() and not linha.lstrip().startswith("#") and "=" in linha:
+            nome, valor = linha.split("=", 1)
+            valor = valor.strip()
+            if len(valor) > 1 and valor[0] == valor[-1] and valor[0] in "\"'":
+                valor = valor[1:-1]
+            valores[nome.strip()] = valor
+    return valores
+
+
+def init():
+    for caminho, nomes in ARQUIVOS.values():
+        atuais = ler(caminho) if caminho.exists() else {}
+        novas = []
+        for nome in nomes:
+            if nome not in atuais:
+                chave = secrets.token_hex(32) if nome == "WA_META_STORAGE_KEY" else ""
+                novas.append(f"{nome}={chave}\n")
+        caminho.touch(mode=0o600)
+        texto = caminho.read_text(encoding="utf-8")
+        if texto and not texto.endswith("\n"):
+            texto += "\n"
+        caminho.write_text(texto + "".join(novas), encoding="utf-8")
+        print(f"{caminho.name}: pronto")
+
+
+def check():
+    erros, preenchidos = [], []
+    for tipo, (caminho, nomes) in ARQUIVOS.items():
+        valores = ler(caminho)
+        for nome in nomes:
+            valor = valores.get(nome, "")
+            if not valor:
+                if nome not in OPCIONAIS:
+                    erros.append(f"{nome}: preencha em {caminho.name}.")
+                continue
+            try:
+                validar(nome, valor)
+                preenchidos.append((tipo, nome, valor))
+            except ValueError as erro:
+                erros.append(str(erro))
+    if erros:
+        sys.exit("\n".join(erros))
+    return preenchidos
+
+
+def gh(*args, entrada=None):
+    return subprocess.run(
+        ["gh", *args, "--repo", REPO],
+        input=entrada,
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+def upload():
+    preenchidos = check()
+    existentes = {linha.split("\t")[0] for linha in gh("secret", "list").splitlines()}
+    for tipo, nome, valor in preenchidos:
+        destino = f"DEV_{nome}"
+        # Trocar a chave de armazenamento tornaria ilegível o token já salvo.
+        if nome == "WA_META_STORAGE_KEY" and destino in existentes:
+            print(f"{destino}: já existe, mantido")
             continue
-        validar(nome, valor)
-        serializado = json.dumps(valor.replace("$", "$$"), ensure_ascii=False)
-        linhas.append(f"{nome}={serializado}")
-    sys.stdout.write("\n".join(linhas) + "\n")
-except ValueError as erro:
-    sys.exit(str(erro))
+        gh(tipo, "set", destino, entrada=valor)
+        print(f"{destino}: enviado como {tipo}")
+
+
+def gerar():
+    try:
+        linhas = []
+        for nome in CHAVES:
+            valor = os.environ.get(nome, "")
+            if not valor:
+                continue
+            validar(nome, valor)
+            serializado = json.dumps(valor.replace("$", "$$"), ensure_ascii=False)
+            linhas.append(f"{nome}={serializado}")
+        sys.stdout.write("\n".join(linhas) + "\n")
+    except ValueError as erro:
+        sys.exit(str(erro))
+
+
+if __name__ == "__main__":
+    comandos = {"--init": init, "--check": check, "--upload": upload}
+    if len(sys.argv) == 1:
+        gerar()
+    elif len(sys.argv) == 2 and sys.argv[1] in comandos:
+        try:
+            comandos[sys.argv[1]]()
+        except subprocess.CalledProcessError as erro:
+            sys.exit(f"gh falhou: {erro.stderr.strip()}")
+        if sys.argv[1] == "--check":
+            print("Configuração válida.")
+    else:
+        sys.exit("Uso: whatsapp-env.py [--init | --check | --upload]")
