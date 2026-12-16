@@ -214,3 +214,23 @@ Por decisão do usuário, o filtro por `WA_TEST_NUMBERS` foi removido. **Substit
 **Riscos abertos para o product-owner.** Qualquer pessoa pode iniciar registros, o que permite dados reais de cidadãos (inclusive de saúde) num protótipo e volume indevido no painel. Não há limite de mensagens ou de registros por remetente.
 
 Verificação: backend com tipos, lint e build sem erros, 113 testes unitários e 15 e2e; `bash -n`, YAML e `docker compose config` sem erros. A integração não foi repetida (schema e persistência não mudaram). Não testado com o WhatsApp real.
+
+## n8n montado automaticamente
+
+**O que roda.** `n8n-db-init` (Compose) aplica `n8n/schema.sql` e define a senha de `ficdev_chatbot`. Antes de o servidor subir, `n8n/setup.cjs` importa as três credenciais e os WF-01 a WF-05 (IDs preservados) e publica na ordem 05, 02, 03, 04, 01. Com `DEV_GESTOR_EMAIL` e `DEV_GESTOR_SENHA`, cria a conta owner. No deploy, o workflow testa o webhook com um `ORIENTAR` sintético.
+
+**Segredos.** Na VPS, `CHATBOT_API_TOKEN`, `WA_N8N_HEADER_KEY` e `CHATBOT_DB_PASSWORD` são gerados no `.env` se faltarem (como o `JWT_SECRET`). No ambiente local, preencha os três no `.env`.
+
+**O que é sobrescrito.**
+- A senha do papel `ficdev_chatbot` e as funções do `schema.sql`: a cada subida.
+- Credenciais e os cinco workflows: só quando os arquivos de `n8n/workflows` ou os segredos mudam, ou se algum workflow sumir. **Nesse caso, edições feitas no editor nesses cinco se perdem.** A primeira montagem também sobrescreve workflows importados à mão com os mesmos IDs.
+- Sem mudança no repositório, as edições são mantidas; um workflow despublicado volta a ser publicado.
+- Outros workflows e credenciais, e a conta owner já existente: nunca alterados.
+
+**Falhas.** A montagem não derruba a stack: o n8n sobe mesmo assim e o motivo fica no log do contêiner; o teste do webhook deixa o job vermelho. O n8n passa a demorar mais para ficar saudável, por isso o `--wait-timeout` do deploy subiu para 420 s.
+
+**Owner.** O n8n exige senha com 8 a 64 caracteres, um número e uma maiúscula. Fora disso, o owner não é criado (aviso no log) e o restante funciona. Sem owner, o editor (só em loopback) pede o cadastro no primeiro acesso.
+
+**O que a dúvida responde hoje.** A base `chatbot_hml.orientacoes` está vazia e nada foi inventado. Para uma pergunta sobre um serviço reconhecido: "A base de homologação ainda não tem um trecho vigente para esta pergunta. Consulte o canal oficial do serviço." Sem assunto reconhecido: pede para escolher o serviço numa lista. Ouvidoria: indica o Fale Cidadão. Cada teste do webhook grava um atendimento sintético.
+
+**Testado** com Compose descartável e n8n **2.42.5** (a imagem 3.5.6 não está na máquina): montagem em banco vazio, owner, webhook 200, recriação sem duplicar e reimportação após mudança, também o trecho que gera os segredos. A 2.42.5 não tem o nó Postgres 2.9 dos workflows; o webhook só respondeu com uma cópia de teste usando 2.7. **Não testados:** n8n 3.5.6, entrega do WF-05 ao backend, stack completa, workflow no GitHub e VPS.

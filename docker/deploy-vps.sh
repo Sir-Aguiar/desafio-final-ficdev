@@ -20,33 +20,36 @@ mkdir -p "$root/releases"
 exec 9>"$root/deploy.lock"
 flock -w 300 9
 
-# Use a leitura do Compose para respeitar a sintaxe e a precedência do .env.
-if [[ -z "${JWT_SECRET:-}" ]]; then
-  unset JWT_SECRET
-fi
-jwt_config=$(docker compose --project-name ficdev-develop --env-file "$root/.env" -f - config --format json <<'YAML'
+# Gera no .env os segredos internos que faltarem. Os existentes são preservados.
+# A leitura usa o Compose para respeitar a sintaxe e a precedência do .env.
+for segredo in JWT_SECRET CHATBOT_API_TOKEN WA_N8N_HEADER_KEY CHATBOT_DB_PASSWORD; do
+  if [[ -z "${!segredo:-}" ]]; then
+    unset "$segredo"
+  fi
+  config=$(docker compose --project-name ficdev-develop --env-file "$root/.env" -f - config --format json <<YAML
 services:
-  backend-node:
+  leitura:
     image: scratch
     environment:
-      JWT_SECRET: ${JWT_SECRET:-}
+      VALOR: \${$segredo:-}
 YAML
 )
-jwt_configurado=$(python3 -c '
+  configurado=$(python3 -c '
 import json
 import sys
 
-secret = json.load(sys.stdin)["services"]["backend-node"]["environment"]["JWT_SECRET"]
-print("sim" if secret and secret.strip() else "nao")
-' <<< "$jwt_config")
-unset jwt_config
+valor = json.load(sys.stdin)["services"]["leitura"]["environment"]["VALOR"]
+print("sim" if valor and valor.strip() else "nao")
+' <<< "$config")
+  unset config
 
-if [[ "$jwt_configurado" == nao ]]; then
-  jwt_secret_novo=$(openssl rand -hex 32)
-  chmod go-rwx "$root/.env"
-  printf '\nJWT_SECRET=%s\n' "$jwt_secret_novo" >> "$root/.env"
-  unset jwt_secret_novo
-fi
+  if [[ "$configurado" == nao ]]; then
+    novo=$(openssl rand -hex 32)
+    chmod go-rwx "$root/.env"
+    printf '\n%s=%s\n' "$segredo" "$novo" >> "$root/.env"
+    unset novo
+  fi
+done
 
 whatsapp_atual="$root/.env.whatsapp"
 whatsapp_enviado="$archive.whatsapp"
@@ -103,7 +106,7 @@ compose() {
 
 compose "$release" "$whatsapp_novo" config --quiet
 compose "$release" "$whatsapp_novo" build
-if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 240 --remove-orphans; then
+if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
     mv -Tf "$whatsapp_enviado" "$whatsapp_atual"
   fi
@@ -138,7 +141,7 @@ echo "A atualização falhou nos checks de inicialização." >&2
 if [[ -L "$root/current" ]]; then
   previous=$(readlink -f "$root/current")
   echo "Reaplicando a versão anterior: $previous" >&2
-  if ! compose "$previous" "$whatsapp_atual" up --detach --no-build --wait --wait-timeout 240 --remove-orphans; then
+  if ! compose "$previous" "$whatsapp_atual" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
     echo "A recuperação falhou. Confira o estado da stack na VPS." >&2
   fi
 fi

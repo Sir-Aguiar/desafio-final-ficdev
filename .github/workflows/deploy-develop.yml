@@ -126,3 +126,8 @@ jobs:
           printf '%s\n' "$GESTOR_EMAIL" "$GESTOR_NOME" "$GESTOR_SENHA" |
             ssh "${ssh_options[@]}" -- "$target" \
               'cd "$HOME/ficdev-develop/current" && docker compose --project-name ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml run --rm --no-deps -T backend-seed node dist-seed/prisma/seed.js --stdin'
+
+          # Conta owner do n8n e teste do webhook. Falha deixa o job vermelho.
+          printf '%s\n' "$GESTOR_EMAIL" "$GESTOR_NOME" "$GESTOR_SENHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              'cd "$HOME/ficdev-develop/current" && docker compose --project-name ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml exec -T n8n node /setup/setup.cjs verificar --stdin'

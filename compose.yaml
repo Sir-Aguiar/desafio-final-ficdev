@@ -180,9 +180,49 @@ services:
       start_period: 20s
       retries: 5
 
+  # Schema e papel do chatbot. Sempre termina com sucesso para não derrubar a
+  # stack: uma falha aparece no log e no teste do webhook.
+  n8n-db-init:
+    image: postgres:17.12-bookworm
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: ficdev_app
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Preencha POSTGRES_PASSWORD}
+      CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD:-}
+    entrypoint:
+      - bash
+      - -c
+      - |
+        if [ -z "$$CHATBOT_DB_PASSWORD" ]; then
+          echo "ERRO: defina CHATBOT_DB_PASSWORD para montar o n8n." >&2
+          exit 0
+        fi
+        {
+          cat /schema.sql
+          printf '%s\n' '\getenv senha CHATBOT_DB_PASSWORD' "ALTER ROLE ficdev_chatbot LOGIN PASSWORD :'senha';"
+        } | psql -X -q -v ON_ERROR_STOP=1 || echo "ERRO: não foi possível aplicar n8n/schema.sql." >&2
+    volumes:
+      - ./n8n/schema.sql:/schema.sql:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   n8n:
     image: docker.n8n.io/n8nio/n8n:3.5.6
     restart: unless-stopped
+    # Importa e publica os workflows antes de o servidor subir.
+    entrypoint:
+      - tini
+      - --
+      - /bin/sh
+      - -c
+      - |
+        timeout 240 node /setup/setup.cjs montar || echo "[setup] ERRO: n8n subiu sem a montagem completa." >&2
+        node /setup/setup.cjs dono &
+        exec /docker-entrypoint.sh
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
     environment:
@@ -204,19 +244,28 @@ services:
       N8N_SECURE_COOKIE: "false"
       N8N_EDITOR_BASE_URL: "http://localhost:${N8N_PORT:-5678}/"
       N8N_WEBHOOK_URL: "http://localhost:${N8N_PORT:-5678}/"
+      CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD:-}
+      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      WA_N8N_HEADER_KEY: ${WA_N8N_HEADER_KEY:-}
+      DEV_GESTOR_EMAIL: ${DEV_GESTOR_EMAIL:-}
+      DEV_GESTOR_NOME: ${DEV_GESTOR_NOME:-}
+      DEV_GESTOR_SENHA: ${DEV_GESTOR_SENHA:-}
     volumes:
       - n8n_data:/home/node/.n8n
+      - ./n8n:/setup:ro
     networks: [api, database, agent-redis]
     depends_on:
       postgres:
         condition: service_healthy
       redis-2:
         condition: service_healthy
+      n8n-db-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
       interval: 10s
       timeout: 5s
-      start_period: 60s
+      start_period: 300s
       retries: 12
 
   superset-db-init:

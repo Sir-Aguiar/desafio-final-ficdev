@@ -12,6 +12,8 @@ Os cinco arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compo
 
 ## Preparar a instância
 
+No Compose (local e VPS) a montagem abaixo é automática: `n8n-db-init` aplica o `schema.sql`, e `setup.cjs` cria as credenciais, importa e publica os cinco workflows. Preencha `CHATBOT_DB_PASSWORD`, `CHATBOT_API_TOKEN` e `WA_N8N_HEADER_KEY` no `.env`. Para conferir: `docker compose exec -T n8n node /setup/setup.cjs verificar`. Os passos manuais valem apenas para uma instância fora do Compose.
+
 1. Suba o Compose da raiz e conclua o primeiro acesso no editor do n8n.
 2. Aplique as [migrations do backend e o catálogo de demonstração](../backend/docs/arquitetura/operacao.md). Depois, aplique o schema na base `ficdev_app` com a conta administrativa e escolha uma senha própria para a credencial do papel `ficdev_chatbot`.
 
