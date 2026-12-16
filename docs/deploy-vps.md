@@ -63,11 +63,18 @@ Na seção **Settings → Secrets and variables → Actions**, cadastre os valor
 | --- | --- | --- |
 | Secret | `DEV_VPS_SSH_KEY` | Chave privada dedicada e pronta para autenticação sem interação. |
 | Secret | `DEV_VPS_KNOWN_HOSTS` | Linha da chave pública de host verificada, com o endereço e a porta usados no SSH. |
+| Secret | `OPENAI_API_KEY` | Chave da OpenAI, sem o prefixo `DEV_`. Opcional: sem ela, a busca no acervo responde 503 e a dúvida usa a base anterior. |
 | Variable | `DEV_VPS_USER` | Usuário Linux da VPS. |
 | Variable | `DEV_VPS_PORT` | Porta SSH, opcional. O padrão é 22. |
 | Variable | `DEV_VPS_HOST` | IPv4 ou nome DNS do destino. Configure por último para habilitar o job de deploy. |
 
 Preencha o host depois que o usuário, o `.env` e as chaves estiverem configurados. Até lá a pipeline executa somente a validação. Depois disso, o próximo push em `develop` aciona o deploy. O repositório recebe a chave de acesso à VPS. As senhas do banco, Redis e a chave do n8n ficam no `.env` da VPS. [Secrets do GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+
+### Chave da OpenAI
+
+O runner grava `OPENAI_API_KEY`, junto das variáveis do WhatsApp, em um arquivo que segue por SSH para a VPS. A chave vai pela entrada padrão, não em argumento de processo. Após um deploy confirmado, o arquivo fica em `~/ficdev-develop/.env.whatsapp`, com modo 600, e vale mais que o `.env`. O Compose recria `backend-node` e `backend-python` quando o valor muda. Se o deploy falhar, a versão anterior volta com o arquivo anterior.
+
+Com o secret vazio ou ausente, o arquivo novo não leva a variável e vale o `OPENAI_API_KEY` do `.env` da VPS, que o deploy não altera. Apagar o secret, portanto, não remove uma chave escrita no `.env`.
 
 ## Acesso pelo túnel SSH
 

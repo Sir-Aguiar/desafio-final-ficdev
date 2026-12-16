@@ -82,6 +82,8 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          # Segredo de repositório sem prefixo DEV_. Segue no mesmo arquivo do WhatsApp.
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           WA_PHONE_NUMBER_ID: ${{ vars.DEV_WA_PHONE_NUMBER_ID }}
           WA_META_ACCESS_TOKEN: ${{ secrets.DEV_WA_META_ACCESS_TOKEN }}
           WA_META_APP_ID: ${{ vars.DEV_WA_META_APP_ID }}

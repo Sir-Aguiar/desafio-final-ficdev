@@ -48,6 +48,8 @@ CHAVES = (
     "WA_N8N_WEBHOOK_URL",
     "BIANO_ROUTE_ADMIN_URL",
     "BIANO_ROUTE_ADMIN_SECRET",
+    # Não é do WhatsApp: usa o mesmo transporte até a VPS. Vazio não entra no arquivo.
+    "OPENAI_API_KEY",
 )
 
 

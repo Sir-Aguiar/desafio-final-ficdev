@@ -417,3 +417,7 @@ n8n real com o novo WF-02, OpenAI real, envio de mídia pela Meta, construção 
 - "estou sem respirar", "ele não está respirando", "ela não respira", "parou de respirar" e "não consegue respirar" orientam o 192. "Esse tecido não respira" e "não respira pelo nariz" não acionam.
 - "não respira" exige uma pessoa antes, ou estar no começo da mensagem. "sem respirar" aciona em qualquer frase.
 - M-13, M-16 e M-17 não foram tratados.
+
+## Deploy: `OPENAI_API_KEY`
+
+O workflow leva o secret `OPENAI_API_KEY` até a VPS no mesmo arquivo do WhatsApp. Substitui a orientação anterior de preencher o `.env` da VPS à mão. Detalhes em `docs/deploy-vps.md`. Testado localmente com valor falso; o workflow e a VPS não foram executados.
