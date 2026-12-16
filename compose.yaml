@@ -139,15 +139,14 @@ services:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
       WHATSAPP_GESTOR_API_URL: http://backend-node:3000
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
-    environment:
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088
       SUPERSET_PUBLIC_URL: ${SUPERSET_PUBLIC_URL:-http://localhost:8088}
       SUPERSET_SERVICE_USER: painel_servico
       SUPERSET_SERVICE_PASSWORD: ${SUPERSET_SERVICE_PASSWORD:-}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     networks: [api]
     depends_on:
       backend-node:

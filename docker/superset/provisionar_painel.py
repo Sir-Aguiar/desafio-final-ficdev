@@ -5,7 +5,8 @@ repetido: cria o que falta e atualiza o que já existe.
 
 - Papel "Painel incorporado": perfil de quem vê o painel dentro do sistema.
   Só leitura dos painéis e dos datasets da conexão analítica.
-- Papel "Painel serviço" e usuário de serviço: só emite token de convidado.
+- Papel "Painel serviço" e usuário de serviço: só emite token de convidado
+  (e lê o token CSRF necessário para esse pedido).
 - Configuração de incorporação dos 4 painéis, com identificador fixo e as
   origens autorizadas a mostrar o painel em iframe.
 """
@@ -56,7 +57,11 @@ def main() -> None:
 
         # Papel e usuário de serviço: só emitem token de convidado.
         servico = sm.find_role(PAPEL_SERVICO) or sm.add_role(PAPEL_SERVICO)
-        servico.permissions = [sm.add_permission_view_menu("can_grant_guest_token", "SecurityRestApi")]
+        # can_read em SecurityRestApi é exigida para obter o token CSRF antes do pedido.
+        servico.permissions = [
+            sm.add_permission_view_menu("can_grant_guest_token", "SecurityRestApi"),
+            sm.add_permission_view_menu("can_read", "SecurityRestApi"),
+        ]
         usuario = sm.find_user(username=USUARIO_SERVICO)
         if usuario is None:
             sm.add_user(USUARIO_SERVICO, "Painel", "Serviço",
