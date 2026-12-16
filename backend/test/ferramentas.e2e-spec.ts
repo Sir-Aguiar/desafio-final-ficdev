@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/infra/prisma/prisma.service.js';
 import { RedisService } from './../src/infra/redis/redis.service.js';
+import { RagService } from './../src/modules/rag/rag.service.js';
 
 process.env.REDIS_URL ??= 'redis://127.0.0.1:6379';
 process.env.DATABASE_URL ??= 'postgresql://localhost/teste';
@@ -14,6 +15,7 @@ process.env.CHATBOT_API_TOKEN = 't'.repeat(40);
 
 describe('Ferramentas do n8n (e2e)', () => {
   let app: INestApplication<App>;
+  const buscar = vi.fn();
 
   beforeAll(async () => {
     const modulo = await Test.createTestingModule({ imports: [AppModule] })
@@ -21,6 +23,8 @@ describe('Ferramentas do n8n (e2e)', () => {
       .useValue({})
       .overrideProvider(RedisService)
       .useValue({ client: {} })
+      .overrideProvider(RagService)
+      .useValue({ buscar })
       .compile();
     app = modulo.createNestApplication();
     await app.init();
@@ -28,17 +32,75 @@ describe('Ferramentas do n8n (e2e)', () => {
 
   afterAll(() => app.close());
 
-  it.each(['registrar', 'consultar'])('%s exige o token', async (nome) => {
-    const rota = `/chatbot/ferramentas/${nome}`;
-    await request(app.getHttpServer()).post(rota).expect(403);
-    await request(app.getHttpServer())
-      .post(rota)
-      .set('Authorization', 'Bearer errado')
-      .expect(403);
-    await request(app.getHttpServer())
-      .post(rota)
+  it.each(['registrar', 'consultar', 'buscar-trechos'])(
+    '%s exige o token',
+    async (nome) => {
+      const rota = `/chatbot/ferramentas/${nome}`;
+      await request(app.getHttpServer()).post(rota).expect(403);
+      await request(app.getHttpServer())
+        .post(rota)
+        .set('Authorization', 'Bearer errado')
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(rota)
+        .set('Authorization', `Bearer ${'t'.repeat(40)}`)
+        .send({ sessao: 'x' })
+        .expect(400);
+    },
+  );
+
+  it('devolve os trechos no contrato da busca', async () => {
+    const documentoId = '6f1c2b3a-1111-4222-8333-444455556666';
+    buscar.mockResolvedValue({
+      trechos: [
+        {
+          texto: 'Apresente a receita.',
+          titulo: 'Nota técnica',
+          documentoId,
+          nomeArquivo: 'nota.md',
+          indice: 0,
+          distancia: 0.21,
+        },
+      ],
+    });
+
+    const resposta = await request(app.getHttpServer())
+      .post('/chatbot/ferramentas/buscar-trechos')
       .set('Authorization', `Bearer ${'t'.repeat(40)}`)
-      .send({ sessao: 'x' })
+      .send({ pergunta: 'Como pedir insulina?', servicoCodigo: 'SES04' })
+      .expect(200);
+
+    expect(resposta.body).toEqual({
+      trechos: [
+        {
+          texto: 'Apresente a receita.',
+          titulo: 'Nota técnica',
+          documentoId,
+          nomeArquivo: 'nota.md',
+          indice: 0,
+          distancia: 0.21,
+        },
+      ],
+    });
+    expect(JSON.stringify(resposta.body)).not.toContain('embedding');
+    expect(buscar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pergunta: 'Como pedir insulina?',
+        servicoCodigo: 'SES04',
+        limite: 4,
+      }),
+    );
+  });
+
+  it.each([
+    { pergunta: '   ', servicoCodigo: 'SES04' },
+    { pergunta: 'insulina', servicoCodigo: 'SES04', limite: 50 },
+    { servicoCodigo: 'SES04' },
+  ])('recusa a busca inválida %j', async (corpo) => {
+    await request(app.getHttpServer())
+      .post('/chatbot/ferramentas/buscar-trechos')
+      .set('Authorization', `Bearer ${'t'.repeat(40)}`)
+      .send(corpo)
       .expect(400);
   });
 });
