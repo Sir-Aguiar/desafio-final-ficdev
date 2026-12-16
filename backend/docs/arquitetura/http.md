@@ -2,21 +2,20 @@
 
 ## Validação
 
-`AppModule` registra `ZodValidationPipe` como `APP_PIPE`, vindo de `nestjs-zod`. Nenhum handler chama `schema.parse` de novo.
+`AppModule` registra o `ZodValidationPipe` de `common/http/zod-validation.pipe.ts` como `APP_PIPE`. O pipe usa o schema do DTO criado com `createZodDto`.
 
-Falha de schema responde 400 com o formato do `nestjs-zod`, antes do service.
+Falhas de schema retornam 400 com a primeira mensagem de validação no envelope de `ApplicationError`.
 
 ## Autenticação
 
-O padrão da aplicação é rota autenticada. `JwtAuthGuard` e `RolesGuard` são `APP_GUARD`.
+O `JwtAuthGuard` é global e exige JWT de gestor por padrão.
 
-- Rota sem login: `@Public()` no handler ou no controller.
-- Rota com papel: `@Roles(Role.ADMIN)` com o enum do Prisma.
+- `@Public()` dispensa o JWT. Os controllers de integração continuam verificando as credenciais próprias do chatbot e do WhatsApp.
 - Usuário atual: `@CurrentUser() user: AuthUser`.
 
 ## Erros
 
-A exceção da aplicação é `ApplicationError`, em `common/errors/application.error.ts`. O Nest não traduz essa classe sozinho: `main.ts` registra `ApplicationErrorFilter` entre os filters globais, e esse filter é quem monta a resposta.
+A exceção da aplicação é `ApplicationError`, em `common/errors/application-error.ts`. O `AppModule` registra o `ApplicationErrorFilter` global para montar a resposta.
 
 ```ts
 export class ApplicationError extends Error {
@@ -79,9 +78,9 @@ A resposta de lista é:
 
 ## Swagger
 
-`main.ts` monta o documento com `cleanupOpenApiDoc` do `nestjs-zod`. A UI fica em `/api`.
+`main.ts` monta o documento com `SwaggerModule`. A UI fica em `/api`.
 
-Cada controller entra com `@ApiTags`. Operação autenticada declara `@ApiBearerAuth('bearer')`. O schema Zod gera o body e a query; não duplicar o contrato com `@ApiProperty`.
+Use `@ApiTags` no controller e `@ApiBearerAuth('bearer')` nas operações protegidas. O login gera o schema OpenAPI do corpo a partir do mesmo schema Zod que valida a requisição.
 
 ## Ambiente
 

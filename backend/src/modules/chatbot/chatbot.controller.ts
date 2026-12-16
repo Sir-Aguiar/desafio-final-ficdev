@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { ChatbotGuard } from './chatbot.guard.js';
 import { ChatbotService } from './chatbot.service.js';
 import {
@@ -33,6 +34,7 @@ function validar<T extends z.ZodType>(
   return parsed.data;
 }
 
+@Public()
 @Controller('v1')
 @UseGuards(ChatbotGuard)
 export class ChatbotController {

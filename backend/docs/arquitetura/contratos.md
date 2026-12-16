@@ -5,7 +5,7 @@ Todo dado que entra por HTTP tem um schema Zod e uma classe DTO no mesmo arquivo
 O schema é a fonte da regra de formato. A classe existe para o Nest e o Swagger.
 
 ```ts
-import { createZodDto } from 'nestjs-zod';
+import { createZodDto } from '../../../common/http/zod-validation.pipe.js';
 import { z } from 'zod';
 
 export const createExameSchema = z.object({
@@ -31,7 +31,7 @@ Um arquivo pode exportar mais de um par quando os contratos são da mesma opera�
 ## Formato do schema
 
 - Mensagem de erro em português, no segundo argumento do validador.
-- `z.object`, sem passthrough. Campo desconhecido é rejeitado.
+- Use `z.strictObject` quando o contrato exigir a rejeição de campos extras. O login usa `z.object` para descartá-los.
 - Atualização usa `.partial()` em cima do schema de criação, ou um schema próprio se os campos aceitos forem outros.
 - Query numérica usa `z.coerce.number()`. Query string chega como texto.
 - String opcional de busca: `trim` e transformar vazio em `undefined`.

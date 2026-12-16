@@ -64,6 +64,8 @@ services:
       PORT: "3000"
       DATABASE_URL: postgresql://ficdev_node@postgres:5432/ficdev_app
       CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      JWT_SECRET: ${JWT_SECRET:?Preencha JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:?Preencha JWT_EXPIRES_IN}
       WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
       WA_PROXY_SHARED_SECRET: ${WA_PROXY_SHARED_SECRET:-}
       WA_SESSION_SECRET: ${WA_SESSION_SECRET:-}

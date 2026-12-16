@@ -49,11 +49,11 @@ function RecuperarSenhaForm({
     reValidateMode: "onChange",
   });
 
-  async function confirmar(dados: RecuperarSenhaForm) {
+  async function confirmar() {
     setSucesso("");
     clearErrors("root");
     try {
-      await solicitarRecuperacao(dados);
+      await solicitarRecuperacao();
       setSucesso("Pedido aceito.");
     } catch (error) {
       const falha = mensagemDaFalha(error);

@@ -6,12 +6,33 @@ const opcional = <T extends z.ZodType>(schema: T) =>
     schema.optional(),
   );
 
+const segundosPorUnidade = { s: 1, m: 60, h: 3600, d: 86400 } as const;
+const duracaoJwt = z
+  .string()
+  .trim()
+  .transform((valor, ctx) => {
+    const partes = /^([1-9]\d*)(s|m|h|d)$/.exec(valor);
+    const erro = 'Informe a duração do JWT com unidade s, m, h ou d, como 8h.';
+    if (partes) {
+      const unidade = partes[2] as keyof typeof segundosPorUnidade;
+      const segundos = Number(partes[1]) * segundosPorUnidade[unidade];
+      if (Number.isSafeInteger(segundos)) return segundos;
+    }
+    ctx.addIssue({ code: 'custom', message: erro });
+    return z.NEVER;
+  });
+
 export const envSchema = z.object({
   DATABASE_URL: z.url({
     protocol: /^postgres(ql)?$/,
     error: 'Informe uma DATABASE_URL PostgreSQL válida.',
   }),
   CHATBOT_API_TOKEN: z.union([z.literal(''), z.string().min(32)]).default(''),
+  JWT_SECRET: z
+    .string('Informe JWT_SECRET.')
+    .trim()
+    .min(32, 'Use pelo menos 32 caracteres em JWT_SECRET.'),
+  JWT_EXPIRES_IN: duracaoJwt,
   WA_VERIFY_TOKEN: opcional(z.string().min(1)),
   WA_PROXY_SHARED_SECRET: opcional(z.string().min(1)),
   WA_SESSION_SECRET: opcional(z.string().min(32)),

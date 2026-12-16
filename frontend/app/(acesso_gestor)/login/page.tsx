@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { FormularioLogin } from "./formulario";
 
 export const metadata: Metadata = {
@@ -18,7 +19,9 @@ export default function LoginPage() {
         />
       </header>
       <main className="flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-8">
-        <FormularioLogin />
+        <Suspense fallback={<p role="status">Carregando formulário…</p>}>
+          <FormularioLogin />
+        </Suspense>
       </main>
     </div>
   );

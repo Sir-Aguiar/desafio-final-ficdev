@@ -36,6 +36,8 @@ Os dois projetos JavaScript usam `npm ci` com seus respectivos `package-lock.jso
    | `APP_PYTHON_DB_PASSWORD`     | Senha de `ficdev_python`, usada pelo backend Python em `ficdev_app`.              |
    | `N8N_DB_PASSWORD`            | Senha de `ficdev_n8n`, usada pelo n8n.                                            |
    | `REDIS_1_PASSWORD`           | Senha do Redis 1, repassada ao NestJS como `REDIS_PASSWORD`.                      |
+   | `JWT_SECRET`                | Segredo exclusivo do backend Node com pelo menos 32 caracteres.                |
+   | `JWT_EXPIRES_IN`            | Duração do token do gestor, como `8h`.                                          |
    | `REDIS_2_PASSWORD`           | Senha do Redis 2, usada na credencial Redis do n8n.                               |
    | `N8N_ENCRYPTION_KEY`         | Chave estável para as credenciais do n8n. Guarde uma cópia segura com os backups. |
    | `FRONTEND_PORT` e `N8N_PORT` | Portas locais do host. Os padrões são 3000 e 5678.                                |
@@ -133,7 +135,13 @@ npx prisma db seed
 npx prisma db seed
 ```
 
-O seed grava a massa em uma transação como `ficdev_app_owner`. IDs e datas fixos reproduzem os mesmos registros em uma base limpa. Os upserts preservam os registros existentes. A massa usa contas fictícias inativas e protocolos internos de demonstração, sem validade na SES.
+O seed grava a massa em uma transação como `ficdev_app_owner`. IDs e datas fixos reproduzem os mesmos registros em uma base limpa. Os upserts preservam os registros existentes. A massa inclui dois operadores fictícios inativos, um gestor de demonstração e protocolos internos sem validade na SES.
+
+### Login do gestor em desenvolvimento
+
+Preencha `JWT_SECRET` com um valor aleatório exclusivo de pelo menos 32 caracteres e configure `JWT_EXPIRES_IN` com uma duração como `8h` no arquivo de ambiente local. No Compose, use o `.env` da raiz. Ao executar o Nest diretamente, configure o ambiente em `backend/.env` e inicie o Next com `NODE_API_URL=http://localhost:3000` em uma porta diferente da API.
+
+Na base local de demonstração populada pelo seed, acesse `/login` com o e-mail `ana@ses.mt.gov.br` e a senha local `senha-local`. Use essa conta fictícia exclusivamente na base local descartável.
 
 A demonstração cobre as oito semanas iniciadas em 19/10/2026, no fuso `America/Cuiaba`. Use esse período nas consultas de abertura do painel. Os indicadores são calculados a partir dos registros operacionais. Consulte os [cenários e as verificações do KEV-02](backend/docs/arquitetura/operacao.md#seed-de-demonstração-do-kev-02).
 
