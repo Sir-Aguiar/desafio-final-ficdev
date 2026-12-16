@@ -65,7 +65,9 @@ export const ModelName = {
   PendenciaProcesso: 'PendenciaProcesso',
   VersaoRespostaProcesso: 'VersaoRespostaProcesso',
   RecebimentoChatbot: 'RecebimentoChatbot',
-  TrechoDocumento: 'TrechoDocumento'
+  TrechoDocumento: 'TrechoDocumento',
+  EventoAuditoria: 'EventoAuditoria',
+  RelatorioGerencial: 'RelatorioGerencial'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -152,6 +154,12 @@ export const ConteudoProcessoScalarFieldEnum = {
   tipo: 'tipo',
   municipio: 'municipio',
   relato: 'relato',
+  resultadoTriagem: 'resultadoTriagem',
+  classificacao: 'classificacao',
+  classificacaoSugerida: 'classificacaoSugerida',
+  historicoClassificacao: 'historicoClassificacao',
+  orgaoSugerido: 'orgaoSugerido',
+  encaminhamentos: 'encaminhamentos',
   textoResposta: 'textoResposta',
   versao: 'versao',
   medicamento: 'medicamento',
@@ -310,6 +318,43 @@ export const TrechoDocumentoScalarFieldEnum = {
 export type TrechoDocumentoScalarFieldEnum = (typeof TrechoDocumentoScalarFieldEnum)[keyof typeof TrechoDocumentoScalarFieldEnum]
 
 
+export const EventoAuditoriaScalarFieldEnum = {
+  id: 'id',
+  chave: 'chave',
+  ocorridoEm: 'ocorridoEm',
+  referenciaId: 'referenciaId',
+  referenciaTipo: 'referenciaTipo',
+  etapa: 'etapa',
+  executorTipo: 'executorTipo',
+  executorRef: 'executorRef',
+  resultado: 'resultado',
+  ferramenta: 'ferramenta',
+  duracaoMs: 'duracaoMs',
+  tentativa: 'tentativa',
+  fontes: 'fontes',
+  modelo: 'modelo',
+  codigoErro: 'codigoErro',
+  decisao: 'decisao'
+} as const
+
+export type EventoAuditoriaScalarFieldEnum = (typeof EventoAuditoriaScalarFieldEnum)[keyof typeof EventoAuditoriaScalarFieldEnum]
+
+
+export const RelatorioGerencialScalarFieldEnum = {
+  id: 'id',
+  chave: 'chave',
+  revisao: 'revisao',
+  situacao: 'situacao',
+  geradoEm: 'geradoEm',
+  pacote: 'pacote',
+  versoes: 'versoes',
+  decisoes: 'decisoes',
+  publicadaVersao: 'publicadaVersao'
+} as const
+
+export type RelatorioGerencialScalarFieldEnum = (typeof RelatorioGerencialScalarFieldEnum)[keyof typeof RelatorioGerencialScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -323,6 +368,14 @@ export const JsonNullValueInput = {
 } as const
 
 export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
+
+
+export const NullableJsonNullValueInput = {
+  DbNull: DbNull,
+  JsonNull: JsonNull
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
 
 
 export const QueryMode = {

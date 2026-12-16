@@ -152,6 +152,7 @@ aplicar_migracao 20261215230000_conteudo_processo 'operacao."ConteudoProcesso"'
 aplicar_migracao 20261216120000_recuperacao_senha 'operacao."RecuperacaoSenha"'
 # Só acrescenta colunas (ADD COLUMN IF NOT EXISTS): pode rodar a cada deploy.
 rodar_migracao 20261216120000_contato_triagem
+aplicar_migracao 20261217000000_revisao_auditoria 'operacao."EventoAuditoria"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
