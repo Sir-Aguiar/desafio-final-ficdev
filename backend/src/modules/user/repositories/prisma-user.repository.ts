@@ -3,6 +3,7 @@ import { ApplicationError } from '../../../common/errors/application-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { persistir } from '../../../infra/prisma/db.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import type { PaginationQuery } from '../../../common/pagination/pagination.types.js';
 import { UserRepository, type CadastroUser } from './user.repository.js';
 
 const selecaoUser = {
@@ -13,6 +14,14 @@ const selecaoUser = {
   versaoSessao: true,
   criadoEm: true,
   atualizadoEm: true,
+} satisfies Prisma.UserSelect;
+
+const selecaoConsulta = {
+  id: true,
+  nome: true,
+  email: true,
+  ativo: true,
+  criadoEm: true,
 } satisfies Prisma.UserSelect;
 
 function normalizarEmail(email: string): string {
@@ -77,6 +86,21 @@ export class PrismaUserRepository implements UserRepository {
         orderBy: [{ nome: 'asc' }, { id: 'asc' }],
       }),
     );
+  }
+
+  async consultarPagina({ page, limit }: PaginationQuery) {
+    const [usuarios, total] = await persistir(() =>
+      this.prisma.$transaction([
+        this.prisma.user.findMany({
+          select: selecaoConsulta,
+          orderBy: [{ nome: 'asc' }, { id: 'asc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.user.count(),
+      ]),
+    );
+    return { usuarios, total };
   }
 
   desativar(id: string) {

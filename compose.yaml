@@ -111,6 +111,9 @@ services:
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
       ACERVO_DIR: /var/lib/ficdev/acervo
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      RAG_DISTANCIA_MAXIMA: ${RAG_DISTANCIA_MAXIMA:-0.6}
     volumes:
       - acervo_data:/var/lib/ficdev/acervo
     networks: [api, database, python-redis]
@@ -182,7 +185,6 @@ services:
     environment:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
-      WHATSAPP_GESTOR_API_URL: http://backend-node:3000
       NODE_API_URL: http://backend-node:3000
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088

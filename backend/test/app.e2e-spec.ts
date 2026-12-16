@@ -17,6 +17,7 @@ import {
   mensagemRecuperacao,
 } from '../src/modules/auth/recuperacao-senha.service.js';
 import { compare } from 'bcrypt';
+import { WhatsappGestorService } from '../src/modules/chatbot/whatsapp-gestor.service.js';
 
 process.env.REDIS_URL ??= 'redis://127.0.0.1:6379';
 process.env.DATABASE_URL ??= 'postgresql://localhost/teste';
@@ -35,6 +36,13 @@ describe('AppController (e2e)', () => {
   };
   const buscar = vi.fn();
   const buscarCredenciais = vi.fn();
+  const consultarPagina = vi.fn();
+  const whatsapp = {
+    status: vi.fn(),
+    conectar: vi.fn(),
+    apagar: vi.fn(),
+    cadastrarMeta: vi.fn(),
+  };
   const pedidos = {
     registrar: vi.fn(),
     prepararEntrega: vi.fn(),
@@ -62,6 +70,9 @@ describe('AppController (e2e)', () => {
   beforeEach(async () => {
     buscar.mockReset().mockResolvedValue(gestor);
     buscarCredenciais.mockReset().mockResolvedValue({ ...gestor, senhaHash });
+    consultarPagina.mockReset().mockResolvedValue({ usuarios: [], total: 0 });
+    for (const operacao of Object.values(whatsapp))
+      operacao.mockReset().mockResolvedValue({ ok: true });
     email.habilitado = true;
     pedidos.registrar.mockReset().mockResolvedValue(undefined);
     pedidos.tokenValido.mockReset().mockResolvedValue(true);
@@ -82,7 +93,9 @@ describe('AppController (e2e)', () => {
       .overrideProvider(RecuperacaoSenhaConsumer)
       .useValue({})
       .overrideProvider(UserRepository)
-      .useValue({ buscar, buscarCredenciais })
+      .useValue({ buscar, buscarCredenciais, consultarPagina })
+      .overrideProvider(WhatsappGestorService)
+      .useValue(whatsapp)
       .overrideProvider(RedisService)
       .useValue({
         client: {
@@ -123,6 +136,115 @@ describe('AppController (e2e)', () => {
       .get('/acervo/documentos?ativo=invalido')
       .auth(token, { type: 'bearer' })
       .expect(400);
+  });
+
+  it('consulta usuários com paginação e expõe somente os campos públicos', async () => {
+    const usuario = {
+      ...gestor,
+      ativo: false,
+      criadoEm: new Date('2026-12-16T12:00:00Z'),
+      senhaHash: 'segredo',
+      recuperacaoSenha: { tokenHash: 'segredo' },
+    };
+    consultarPagina.mockResolvedValue({ usuarios: [usuario], total: 12 });
+    const token = await app.get(JwtService).signAsync({ id: gestor.id });
+    const res = await agente()
+      .get('/user?page=2&limit=10')
+      .auth(token, { type: 'bearer' })
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(consultarPagina).toHaveBeenCalledWith({ page: 2, limit: 10 });
+    expect(res.body).toEqual({
+      data: [
+        {
+          id: gestor.id,
+          nome: gestor.nome,
+          email: gestor.email,
+          ativo: false,
+          criadoEm: '2026-12-16T12:00:00.000Z',
+        },
+      ],
+      total: 12,
+      page: 2,
+      limit: 10,
+      totalPages: 2,
+    });
+  });
+
+  it('usa a paginação padrão e devolve uma lista vazia', async () => {
+    const token = await app.get(JwtService).signAsync({ id: gestor.id });
+    const res = await agente()
+      .get('/user')
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    expect(consultarPagina).toHaveBeenCalledWith({ page: 1, limit: 10 });
+    expect(res.body).toEqual({
+      data: [],
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    });
+  });
+
+  it.each([
+    'page=0',
+    'page=-1',
+    'page=abc',
+    'page=1.5',
+    'limit=101',
+    'limit=0',
+  ])('recusa paginação inválida: %s', async (query) => {
+    const token = await app.get(JwtService).signAsync({ id: gestor.id });
+    await agente()
+      .get(`/user?${query}`)
+      .auth(token, { type: 'bearer' })
+      .expect(400);
+    expect(consultarPagina).not.toHaveBeenCalled();
+  });
+
+  it('operadores diferentes têm o mesmo acesso à listagem e à configuração do WhatsApp', async () => {
+    const outro = {
+      ...gestor,
+      id: '11111111-1111-4111-8111-111111111111',
+      nome: 'Outro operador',
+    };
+    buscar.mockImplementation(async (id: string) =>
+      id === outro.id ? outro : gestor,
+    );
+    for (const operador of [gestor, outro]) {
+      const token = await app.get(JwtService).signAsync({ id: operador.id });
+      await agente().get('/user').auth(token, { type: 'bearer' }).expect(200);
+      await agente()
+        .get('/gestor/whatsapp')
+        .auth(token, { type: 'bearer' })
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+    }
+    expect(whatsapp.status).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['conectar', 'conectar'],
+    ['apagar', 'apagar'],
+    ['cadastro-meta', 'cadastrarMeta'],
+  ] as const)('permite %s no WhatsApp com sessão', async (rota, metodo) => {
+    const token = await app.get(JwtService).signAsync({ id: gestor.id });
+    const dados = {
+      code: 'codigo-de-teste',
+      phoneNumberId: '123456',
+      wabaId: '654321',
+      coexistente: false,
+    };
+    await agente()
+      .post(`/gestor/whatsapp/${rota}`)
+      .auth(token, { type: 'bearer' })
+      .send(dados)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    if (metodo === 'cadastrarMeta')
+      expect(whatsapp[metodo]).toHaveBeenCalledWith(dados);
+    else expect(whatsapp[metodo]).toHaveBeenCalledOnce();
   });
 
   it.each([

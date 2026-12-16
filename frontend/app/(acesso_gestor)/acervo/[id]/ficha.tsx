@@ -149,7 +149,11 @@ export function FichaDocumento() {
           <section className={cartao}>
             <h2 className="text-xl leading-6 font-medium">Trechos</h2>
             {trechos && trechos.data.length === 0 ? (
-              <p className="text-base">Nenhum trecho indexado.</p>
+              <p className="text-base">
+                {documento.indexado
+                  ? "Nenhum trecho indexado."
+                  : "A indexação ainda não terminou. Atualize a página em instantes."}
+              </p>
             ) : null}
             {trechos && trechos.data.length > 0 ? (
               <ol className="flex flex-col gap-4">

@@ -95,6 +95,8 @@ O n8n conecta a `ficdev_n8n` como dono dessa base e aplica as próprias migratio
 
 O NestJS lê `PORT`, `REDIS_URL` e `DATABASE_URL`. O Compose espera os healthchecks do Redis 1 e do PostgreSQL e fornece as credenciais de execução por `REDIS_PASSWORD` e `PGPASSWORD`. Para iniciar fora da stack, use `backend/.env.example` e endereços acessíveis ao host.
 
+Com o NestJS no host, os uploads do acervo ficam em `backend/storage/acervo`. Para o worker de ingestão do Python ler esses arquivos, suba-o com o override local: `docker compose -f compose.yaml -f compose.dev.yaml up -d --build backend-python`. Sem ele, os documentos ficam como "Ainda não indexado".
+
 O Prisma 7 conecta o NestJS a `ficdev_app` como `ficdev_node`. A primeira migration ativa o pgvector e cria as 11 tabelas de `operacao`. A imagem em `docker/postgres` usa PostgreSQL 17.12 Bookworm com a extensão pgvector 0.8.2. O deploy usa uma conexão administrativa para instalar a extensão e assume `ficdev_app_owner` para o DDL. A migration aplica os grants de execução. Consulte o [DER, a matriz de estados e os testes de integração](backend/docs/arquitetura/operacao.md).
 
 Para verificar o deploy pelo host, crie um projeto Compose descartável com nome próprio. Use um arquivo de override temporário com uma porta livre vinculada ao loopback e uma rede adicional para essa conexão. Por exemplo, com a porta 55432:

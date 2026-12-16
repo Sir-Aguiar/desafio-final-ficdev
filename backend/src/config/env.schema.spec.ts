@@ -67,6 +67,8 @@ describe('validateEnv', () => {
       REDIS_URL: 'redis://localhost:6379',
       ACERVO_DIR: 'storage/acervo',
       SMTP_REQUIRE_TLS: true,
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
 
@@ -89,6 +91,8 @@ describe('validateEnv', () => {
       REDIS_PASSWORD: 'teste:@/?%',
       ACERVO_DIR: 'storage/acervo',
       SMTP_REQUIRE_TLS: true,
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
 
@@ -119,4 +123,63 @@ describe('validateEnv', () => {
       ).toThrow(/DATABASE_URL/);
     },
   );
+
+  it('aceita a chave da OpenAI e a distância máxima da busca', () => {
+    expect(
+      validateEnv({
+        ...banco,
+        ...jwt,
+        REDIS_URL: 'redis://localhost:6379',
+        OPENAI_API_KEY: 'sk-teste',
+        OPENAI_BASE_URL: 'http://127.0.0.1:9/v1',
+        RAG_DISTANCIA_MAXIMA: '0.4',
+      }),
+    ).toMatchObject({
+      OPENAI_API_KEY: 'sk-teste',
+      OPENAI_BASE_URL: 'http://127.0.0.1:9/v1',
+      RAG_DISTANCIA_MAXIMA: 0.4,
+    });
+  });
+
+  it.each(['', undefined])(
+    'trata chave vazia como ausente e aplica os padrões da busca (%j)',
+    (OPENAI_API_KEY) => {
+      const env = validateEnv({
+        ...banco,
+        ...jwt,
+        REDIS_URL: 'redis://localhost:6379',
+        OPENAI_API_KEY,
+        OPENAI_BASE_URL: '',
+        RAG_DISTANCIA_MAXIMA: '',
+      });
+      expect(env.OPENAI_API_KEY).toBeUndefined();
+      expect(env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1');
+      expect(env.RAG_DISTANCIA_MAXIMA).toBe(0.6);
+    },
+  );
+
+  it.each(['-1', '2.1', 'abc', '1,5'])(
+    'rejeita a distância máxima %j',
+    (RAG_DISTANCIA_MAXIMA) => {
+      expect(() =>
+        validateEnv({
+          ...banco,
+          ...jwt,
+          REDIS_URL: 'redis://localhost:6379',
+          RAG_DISTANCIA_MAXIMA,
+        }),
+      ).toThrow(/RAG_DISTANCIA_MAXIMA/);
+    },
+  );
+
+  it('rejeita OPENAI_BASE_URL inválida', () => {
+    expect(() =>
+      validateEnv({
+        ...banco,
+        ...jwt,
+        REDIS_URL: 'redis://localhost:6379',
+        OPENAI_BASE_URL: 'ftp://openai.example',
+      }),
+    ).toThrow(/OPENAI_BASE_URL/);
+  });
 });

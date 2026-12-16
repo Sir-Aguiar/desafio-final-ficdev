@@ -30,6 +30,11 @@ describe('Painel sem sessão (e2e)', () => {
   const id = '00000000-0000-4000-8000-000000000000';
 
   it.each([
+    ['get', '/user'],
+    ['get', '/gestor/whatsapp'],
+    ['post', '/gestor/whatsapp/conectar'],
+    ['post', '/gestor/whatsapp/apagar'],
+    ['post', '/gestor/whatsapp/cadastro-meta'],
     ['get', '/painel/itens'],
     ['get', `/painel/itens/${id}`],
     ['put', `/painel/itens/${id}/texto`],

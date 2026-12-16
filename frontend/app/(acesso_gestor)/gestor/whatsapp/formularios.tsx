@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { sincronizar } from "./acoes";
+import { useState, useTransition } from "react";
+import { sincronizar, type Resultado } from "./acoes";
 
 const botao =
   "inline-flex min-h-9 items-center rounded-control bg-primary px-4 text-[15px] font-medium text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-45";
@@ -10,14 +10,27 @@ export function FormularioConexao({
   habilitado,
   conectado,
   cadastroPendente = false,
+  onConcluido,
 }: {
   habilitado: boolean;
   conectado: boolean;
   cadastroPendente?: boolean;
+  onConcluido: () => void;
 }) {
-  const [resultado, acao, pendente] = useActionState(sincronizar, {});
+  const [resultado, setResultado] = useState<Resultado>({});
+  const [pendente, iniciar] = useTransition();
   return (
-    <form action={acao} className="flex flex-col items-start gap-3">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        iniciar(async () => {
+          const retorno = await sincronizar();
+          setResultado(retorno);
+          if (!retorno.erro) onConcluido();
+        });
+      }}
+      className="flex flex-col items-start gap-3"
+    >
       {resultado.erro && (
         <p role="alert" className="text-error">
           {resultado.erro}

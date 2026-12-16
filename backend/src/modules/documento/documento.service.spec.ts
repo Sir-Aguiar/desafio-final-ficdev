@@ -49,9 +49,34 @@ describe('DocumentoService', () => {
       service.criar(dados, arquivo('virus.exe')),
     ).rejects.toMatchObject({
       status: 400,
-      message: 'Escolha um PDF, CSV, XLSX, TXT ou Markdown.',
+      message: 'Escolha um PDF, DOCX, CSV, XLSX, TXT ou Markdown.',
     });
     expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('aceita documento do Word', async () => {
+    const gravar = vi
+      .fn()
+      .mockResolvedValue({ chave: 'chave.docx', tamanho: 8 });
+    const criar = vi.fn().mockResolvedValue({
+      id: servicoId,
+      chaveArquivo: 'chave.docx',
+      nomeArquivo: 'orientacao.docx',
+      titulo: 'Manual',
+      tipo: 'MANUAL',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+    });
+    const service = serviceDe(
+      { gravar },
+      { buscar: vi.fn().mockResolvedValue({ id: servicoId }) },
+      { criar },
+    );
+
+    await expect(
+      service.criar(dados, arquivo('orientacao.docx')),
+    ).resolves.toMatchObject({ chaveArquivo: 'chave.docx' });
+    expect(gravar).toHaveBeenCalledWith(expect.any(Buffer), 'orientacao.docx');
   });
 
   it('não grava arquivo quando o serviço não existe', async () => {

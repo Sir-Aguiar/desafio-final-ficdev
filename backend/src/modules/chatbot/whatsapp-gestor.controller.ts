@@ -7,10 +7,11 @@ import {
   Inject,
   Post,
 } from '@nestjs/common';
-import { Public } from '../auth/guards/jwt-auth.guard.js';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { WhatsappGestorService } from './whatsapp-gestor.service.js';
 
-@Public()
+@ApiTags('Configuração do WhatsApp')
+@ApiBearerAuth('bearer')
 @Controller('gestor/whatsapp')
 export class WhatsappGestorController {
   constructor(
@@ -19,12 +20,14 @@ export class WhatsappGestorController {
   ) {}
 
   @Get()
+  @ApiOperation({ summary: 'Consulta a configuração do WhatsApp' })
   @Header('Cache-Control', 'no-store')
   status() {
     return this.gestor.status();
   }
 
   @Post('conectar')
+  @ApiOperation({ summary: 'Conecta ou sincroniza o WhatsApp' })
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   conectar() {
@@ -32,6 +35,7 @@ export class WhatsappGestorController {
   }
 
   @Post('apagar')
+  @ApiOperation({ summary: 'Apaga a conexão do WhatsApp' })
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   apagar() {
@@ -39,6 +43,7 @@ export class WhatsappGestorController {
   }
 
   @Post('cadastro-meta')
+  @ApiOperation({ summary: 'Conclui o cadastro integrado da Meta' })
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   cadastroMeta(@Body() dados: unknown) {

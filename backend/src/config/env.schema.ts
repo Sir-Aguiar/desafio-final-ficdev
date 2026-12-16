@@ -71,6 +71,30 @@ export const envSchema = z
       .trim()
       .min(1, 'Informe ACERVO_DIR.')
       .default('storage/acervo'),
+    OPENAI_API_KEY: opcional(z.string().min(1)),
+    OPENAI_BASE_URL: z.preprocess(
+      (valor) =>
+        valor === undefined || valor === ''
+          ? 'https://api.openai.com/v1'
+          : valor,
+      z.url({
+        protocol: /^https?$/,
+        error: 'Informe uma OPENAI_BASE_URL http(s) válida.',
+      }),
+    ),
+    RAG_DISTANCIA_MAXIMA: z.preprocess(
+      (valor) => (valor === undefined || valor === '' ? '0.6' : valor),
+      z
+        .string()
+        .trim()
+        .regex(/^\d+(?:\.\d+)?$/, 'Informe a distância máxima entre 0 e 2.')
+        .pipe(
+          z.coerce
+            .number<string>()
+            .min(0, 'Informe a distância máxima entre 0 e 2.')
+            .max(2, 'Informe a distância máxima entre 0 e 2.'),
+        ),
+    ),
   })
   .superRefine((env, ctx) => {
     const campos = ['SMTP_URL', 'MAIL_FROM', 'APP_PUBLIC_URL'] as const;

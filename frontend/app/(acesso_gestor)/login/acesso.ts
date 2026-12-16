@@ -1,7 +1,12 @@
+import { isAxiosError } from "axios";
 import { z } from "zod";
+import API from "@/services/API";
 import type { LoginForm } from "./schemas/login";
+import { gravarToken } from "./token";
 
-const chaveToken = "saudeIntegrada.accessToken";
+export { expiraEm, lerToken, removerToken } from "./token";
+
+const timeout = 10_000;
 const respostaLogin = z.object({ accessToken: z.string().min(1) });
 const respostaSessao = z.object({
   id: z.uuid(),
@@ -29,70 +34,54 @@ export function mensagemDaFalha(error: unknown) {
   return new FalhaAcesso("Não foi possível concluir. Tente de novo.");
 }
 
-export function lerToken() {
-  return sessionStorage.getItem(chaveToken) ?? localStorage.getItem(chaveToken);
-}
-
-export function removerToken() {
-  sessionStorage.removeItem(chaveToken);
-  localStorage.removeItem(chaveToken);
-}
-
-export function expiraEm(token: string): number {
-  const payload = token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
-  const { exp } = z
-    .object({ exp: z.number().int().positive() })
-    .parse(JSON.parse(atob(payload)));
-  return exp * 1000;
+function falhaDaResposta(error: unknown, fallback: string) {
+  if (error instanceof FalhaAcesso) return error;
+  if (isAxiosError(error) && error.response) {
+    const falha = respostaErro.safeParse(error.response.data);
+    if (falha.success) return new FalhaAcesso(falha.data.error.message);
+  }
+  return new FalhaAcesso(fallback);
 }
 
 export async function solicitarEntrada({ email, senha, lembrar }: LoginForm) {
-  const resposta = await fetch("/api/node/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, senha }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
-  const corpo: unknown = await resposta.json();
-  if (!resposta.ok) {
-    const falha = respostaErro.safeParse(corpo);
-    if (falha.success) throw new FalhaAcesso(falha.data.error.message);
-    throw new FalhaAcesso("Não foi possível entrar. Tente de novo.");
+  try {
+    const resposta = await API.post(
+      "/auth/login",
+      { email, senha },
+      { timeout },
+    );
+    const { accessToken } = respostaLogin.parse(resposta.data);
+    gravarToken(accessToken, lembrar);
+  } catch (error) {
+    throw falhaDaResposta(error, "Não foi possível entrar. Tente de novo.");
   }
-
-  const { accessToken } = respostaLogin.parse(corpo);
-  removerToken();
-  (lembrar ? localStorage : sessionStorage).setItem(chaveToken, accessToken);
 }
 
 export async function confirmarSessao(token: string, signal: AbortSignal) {
-  const resposta = await fetch("/api/node/auth/me", {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-  });
-  if (resposta.status === 401) return false;
-  if (!resposta.ok)
-    throw new FalhaAcesso("Não foi possível verificar a sessão.");
-  respostaSessao.parse(await resposta.json());
-  return true;
+  try {
+    const resposta = await API.get("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+      timeout,
+    });
+    respostaSessao.parse(resposta.data);
+    return true;
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 401) return false;
+    throw falhaDaResposta(
+      error,
+      "Não foi possível verificar a sessão.",
+    );
+  }
 }
 
 export async function solicitarRecuperacao({ email }: { email: string }) {
-  const resposta = await fetch("/api/node/auth/recuperar-senha", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!resposta.ok) {
-    const falha = respostaErro.safeParse(await resposta.json());
-    throw new FalhaAcesso(
-      falha.success
-        ? falha.data.error.message
-        : "Não foi possível solicitar a recuperação. Tente de novo.",
+  try {
+    await API.post("/auth/recuperar-senha", { email }, { timeout });
+  } catch (error) {
+    throw falhaDaResposta(
+      error,
+      "Não foi possível solicitar a recuperação. Tente de novo.",
     );
   }
 }

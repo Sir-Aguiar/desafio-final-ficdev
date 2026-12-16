@@ -61,10 +61,12 @@ export function CadastroIntegradoMeta({
   appId,
   configId,
   versao,
+  onConcluido,
 }: {
   appId: string;
   configId: string;
   versao: string;
+  onConcluido: () => void;
 }) {
   const tentativa = useRef<Tentativa | null>(null);
   const [pronto, setPronto] = useState(false);
@@ -94,14 +96,17 @@ export function CadastroIntegradoMeta({
       atual.enviando = true;
       void finalizarCadastroMeta({ code: atual.codigo, ...atual.dados })
         .then((retorno) => {
-          if (tentativa.current === atual) encerrar(retorno);
+          if (tentativa.current === atual) {
+            encerrar(retorno);
+            if (!retorno.erro) onConcluido();
+          }
         })
         .catch(() => {
           if (tentativa.current === atual)
             encerrar({ erro: "Consulte o estado do canal e tente novamente." });
         });
     },
-    [encerrar],
+    [encerrar, onConcluido],
   );
 
   useEffect(() => {

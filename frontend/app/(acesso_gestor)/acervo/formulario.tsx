@@ -6,7 +6,7 @@ import MenuItem from "@mui/material/MenuItem";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { RHFFileField, RHFRadioGroup, RHFSelect, RHFTextField } from "@/components/rhf";
+import { RHFFileField, RHFSelect, RHFTextField } from "@/components/rhf";
 import {
   listarServicos,
   listarTipos,
@@ -16,18 +16,12 @@ import {
 } from "./acesso";
 import {
   documentoSchema,
-  modelosEmbedding,
   valoresIniciais,
   type DocumentoForm,
 } from "./schemas/documento";
 
 const cartao =
   "flex w-full flex-col gap-4 rounded-control bg-paper p-6 shadow-[0px_2px_1px_-1px_#00000033,0px_1px_1px_0px_#00000024,0px_1px_3px_0px_#0000001f]";
-
-const opcoesDeModelo = modelosEmbedding.map((modelo) => ({
-  value: modelo,
-  label: modelo,
-}));
 
 export function FormularioDocumento() {
   const [tipos, setTipos] = useState<OpcaoAcervo[]>([]);
@@ -111,8 +105,8 @@ export function FormularioDocumento() {
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl leading-7">Incluir documento</h1>
         <p className="text-base leading-6 text-muted">
-          Envie um arquivo do acervo e informe o título, o tipo, o serviço e o
-          modelo de embedding.
+          Envie um arquivo do acervo e informe o título, o tipo e o serviço. A
+          indexação usa text-embedding-3-small.
         </p>
       </header>
 
@@ -142,13 +136,13 @@ export function FormularioDocumento() {
         <section className={cartao}>
           <h2 className="text-xl leading-6 font-medium">Arquivo</h2>
           <p className="text-xs leading-4 text-muted">
-            PDF, CSV, XLSX, TXT ou Markdown, até 25 MB.
+            PDF, DOCX, CSV, XLSX, TXT ou Markdown, até 25 MB.
           </p>
           <RHFFileField
             control={control}
             name="arquivo"
             label="Escolher arquivo"
-            accept=".pdf,.csv,.xlsx,.txt,.md,.markdown"
+            accept=".pdf,.docx,.csv,.xlsx,.txt,.md,.markdown"
             errors={errors}
             disabled={ocupado}
           />
@@ -238,27 +232,6 @@ export function FormularioDocumento() {
             helperText="Opcional. Separe as tags por vírgula."
             disabled={ocupado}
           />
-        </section>
-
-        <section className={cartao}>
-          <h2 id="modelo-embedding" className="text-xl leading-6 font-medium">
-            Modelo de embedding
-          </h2>
-          <p className="text-xs leading-4 text-muted">
-            Os dois modelos gravam vetores de 1536 dimensões.
-          </p>
-          <RHFRadioGroup
-            control={control}
-            name="modelo"
-            errors={errors}
-            options={opcoesDeModelo}
-            labelId="modelo-embedding"
-            disabled={ocupado}
-          />
-          <p className="text-xs leading-4 text-muted">
-            Padrão: text-embedding-3-small. O modelo large também sai em 1536
-            dimensões.
-          </p>
         </section>
 
         <div className="flex flex-wrap items-center justify-end gap-4">

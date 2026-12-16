@@ -183,7 +183,7 @@ Esta parte é proposta. Onde houver conflito, ela substitui a Parte 1 e o `docs/
 | `backend-python` | **Não há agente, modelo de linguagem de conversa nem busca por similaridade.** Há a ingestão do acervo, que gera embeddings com `OPENAI_API_KEY`, e a rota de saúde. |
 | n8n | Os workflows usam regras fixas, sem modelo de linguagem. A base de orientações está vazia: hoje a dúvida responde que não há trecho vigente. |
 | Arquivos (`infra/arquivos`) | Grava acervo em PDF, CSV, XLSX, TXT e Markdown, até 25 MB. Não aceita imagem, áudio nem vídeo. |
-| Ainda sem login | `/gestor/whatsapp`. |
+| Acesso interno atualizado | `/gestor/whatsapp` e as demais áreas internas exigem sessão conforme [KEV-05/06](kev-05-06.md). Todos os operadores compartilham as mesmas permissões. |
 
 ## 12. Reaproveitamento e lugar do agente
 

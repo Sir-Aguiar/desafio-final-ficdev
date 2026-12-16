@@ -1,18 +1,39 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BotaoSair } from "./BotaoSair";
 
 // Itens da área do gestor. Quando a tela de um item existir, marque `pronto: true`
 // para ele virar link. A ordem segue a barra do acervo.
 export const itensDoMenu = [
-  { chave: "solicitacoes", rotulo: "Solicitações", href: "/solicitacoes", pronto: false },
-  { chave: "manifestacoes", rotulo: "Manifestações", href: "/manifestacoes", pronto: true },
-  { chave: "informativos", rotulo: "Informativos", href: "/informativos", pronto: false },
-  { chave: "servicos", rotulo: "Serviços", href: "/servicos", pronto: false },
+  {
+    chave: "solicitacoes",
+    rotulo: "Solicitações",
+    href: "/solicitacoes",
+    pronto: false,
+  },
+  {
+    chave: "manifestacoes",
+    rotulo: "Manifestações",
+    href: "/manifestacoes",
+    pronto: true,
+  },
+  {
+    chave: "informativos",
+    rotulo: "Informativos",
+    href: "/informativos",
+    pronto: false,
+  },
+  { chave: "servicos", rotulo: "Serviços", href: "/servicos", pronto: true },
   { chave: "acervo", rotulo: "Acervo", href: "/acervo", pronto: true },
   { chave: "auditoria", rotulo: "Auditoria", href: "/auditoria", pronto: true },
-  { chave: "usuarios", rotulo: "Usuários", href: "/usuarios", pronto: false },
+  { chave: "usuarios", rotulo: "Usuários", href: "/usuarios", pronto: true },
   { chave: "painel", rotulo: "Painel", href: "/painel", pronto: true },
-  { chave: "whatsapp", rotulo: "WhatsApp", href: "/gestor/whatsapp", pronto: true },
+  {
+    chave: "whatsapp",
+    rotulo: "WhatsApp",
+    href: "/gestor/whatsapp",
+    pronto: true,
+  },
 ] as const;
 
 export type ChaveDoMenu = (typeof itensDoMenu)[number]["chave"];
@@ -29,7 +50,7 @@ const foco =
  */
 export function MenuGestor({ ativo }: { ativo: ChaveDoMenu }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-4 overflow-x-auto bg-primary px-4 text-white">
+    <header className="flex h-16 shrink-0 items-center gap-4 bg-primary px-4 text-white">
       <Link
         href="/painel"
         aria-label="Governo de Mato Grosso: ir para o início da área do gestor"
@@ -44,7 +65,10 @@ export function MenuGestor({ ativo }: { ativo: ChaveDoMenu }) {
           className="h-10 w-auto"
         />
       </Link>
-      <nav aria-label="Área do gestor" className="flex items-center gap-2">
+      <nav
+        aria-label="Área do gestor"
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-2"
+      >
         {itensDoMenu.map((destino) => {
           if (destino.chave === ativo) {
             return (
@@ -76,6 +100,7 @@ export function MenuGestor({ ativo }: { ativo: ChaveDoMenu }) {
           );
         })}
       </nav>
+      <BotaoSair />
     </header>
   );
 }

@@ -122,6 +122,8 @@ Indicadores calculados em consulta ao banco, com fórmulas, denominadores e trat
 
 ## 6. Responsável humano
 
+**Escopo atual do protótipo:** a matriz abaixo descreve a proposta inicial. Para a entrega atual, todos os operadores autenticados têm acesso compartilhado e as mesmas permissões; a consulta de usuários é somente leitura, sem administração ou desativação de contas. Aprovação humana identificada basta, sem revisão obrigatória por terceiros. Consulte [KEV-05 e KEV-06](kev-05-06.md).
+
 | Perfil | Pode |
 |---|---|
 | Servidor do setor | Analisar pedidos do seu setor, pedir complementação, redigir e revisar respostas individuais |
