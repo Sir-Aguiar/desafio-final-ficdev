@@ -195,8 +195,10 @@ export function FormularioDocumento() {
             name="descricao"
             label="Descrição"
             errors={errors}
-            helperText="Opcional."
+            helperText="Opcional. Diga do que trata o documento e quando usá-lo."
             disabled={ocupado}
+            multiline
+            minRows={3}
           />
           <RHFTextField
             control={control}

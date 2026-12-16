@@ -6,6 +6,7 @@ import { DocumentoService, type ArquivoRecebido } from './documento.service.js';
 import { DocumentoRepository } from './repositories/documento.repository.js';
 
 const servicoId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const gestorId = '3f2b8c1a-5d4e-4f6a-9b7c-2e1d0a9f8b7c';
 
 const dados = {
   titulo: 'Manual',
@@ -34,7 +35,7 @@ describe('DocumentoService', () => {
     const gravar = vi.fn();
     const service = serviceDe({ gravar });
 
-    await expect(service.criar(dados)).rejects.toMatchObject({
+    await expect(service.criar(dados, gestorId)).rejects.toMatchObject({
       status: 400,
       message: 'Escolha um arquivo.',
     });
@@ -46,7 +47,7 @@ describe('DocumentoService', () => {
     const service = serviceDe({ gravar });
 
     await expect(
-      service.criar(dados, arquivo('virus.exe')),
+      service.criar(dados, gestorId, arquivo('virus.exe')),
     ).rejects.toMatchObject({
       status: 400,
       message: 'Escolha um PDF, DOCX, CSV, XLSX, TXT ou Markdown.',
@@ -74,7 +75,7 @@ describe('DocumentoService', () => {
     );
 
     await expect(
-      service.criar(dados, arquivo('orientacao.docx')),
+      service.criar(dados, gestorId, arquivo('orientacao.docx')),
     ).resolves.toMatchObject({ chaveArquivo: 'chave.docx' });
     expect(gravar).toHaveBeenCalledWith(expect.any(Buffer), 'orientacao.docx');
   });
@@ -86,7 +87,7 @@ describe('DocumentoService', () => {
       { buscar: vi.fn().mockResolvedValue(null) },
     );
 
-    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+    await expect(service.criar(dados, gestorId, arquivo())).rejects.toMatchObject({
       status: 404,
       message: 'Serviço não encontrado.',
     });
@@ -105,7 +106,7 @@ describe('DocumentoService', () => {
       { criar },
     );
 
-    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+    await expect(service.criar(dados, gestorId, arquivo())).rejects.toMatchObject({
       status: 500,
       message: 'Falha de persistência.',
     });
@@ -140,10 +141,11 @@ describe('DocumentoService', () => {
       { publish },
     );
 
-    await expect(service.criar(dados, arquivo())).resolves.toEqual(documento);
+    await expect(service.criar(dados, gestorId, arquivo())).resolves.toEqual(documento);
     expect(criar).toHaveBeenCalledWith(
       expect.objectContaining({
         servicoId,
+        cadastradoPorId: gestorId,
         modeloEmbedding: 'text-embedding-3-small',
         chaveArquivo: 'chave.pdf',
         nomeArquivo: 'manual.pdf',
@@ -187,7 +189,7 @@ describe('DocumentoService', () => {
       { publish: vi.fn().mockRejectedValue(new Error('redis')) },
     );
 
-    await expect(service.criar(dados, arquivo())).rejects.toMatchObject({
+    await expect(service.criar(dados, gestorId, arquivo())).rejects.toMatchObject({
       status: 503,
       message: 'O documento foi salvo, mas a indexação não foi enfileirada.',
     });

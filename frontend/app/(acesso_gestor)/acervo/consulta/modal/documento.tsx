@@ -99,7 +99,9 @@ export function DocumentoModal({
         <DialogTitle sx={{ px: 3, pt: 3, pb: 1, fontSize: 24, fontWeight: 400 }}>
           Editar documento
         </DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, px: 3 }}>
+        <DialogContent
+          sx={{ display: "flex", flexDirection: "column", gap: 2, px: 3, "&&&": { pt: 1 } }}
+        >
           {errors.root?.message ? (
             <Alert severity="error">{errors.root.message}</Alert>
           ) : null}
@@ -144,8 +146,10 @@ export function DocumentoModal({
             name="descricao"
             label="Descrição"
             errors={errors}
-            helperText="Opcional."
+            helperText="Opcional. Diga do que trata o documento e quando usá-lo."
             disabled={isSubmitting}
+            multiline
+            minRows={3}
           />
           <RHFTextField
             control={control}
@@ -155,22 +159,24 @@ export function DocumentoModal({
             helperText="Opcional."
             disabled={isSubmitting}
           />
-          <RHFTextField
-            control={control}
-            name="inicioVigencia"
-            label="Início da vigência"
-            errors={errors}
-            helperText="Opcional. Use dia/mês/ano."
-            disabled={isSubmitting}
-          />
-          <RHFTextField
-            control={control}
-            name="fimVigencia"
-            label="Fim da vigência"
-            errors={errors}
-            helperText="Opcional. Use dia/mês/ano."
-            disabled={isSubmitting}
-          />
+          <div className="flex flex-col gap-4 sm:flex-row">
+            <RHFTextField
+              control={control}
+              name="inicioVigencia"
+              label="Início da vigência"
+              errors={errors}
+              helperText="Opcional. Use dia/mês/ano."
+              disabled={isSubmitting}
+            />
+            <RHFTextField
+              control={control}
+              name="fimVigencia"
+              label="Fim da vigência"
+              errors={errors}
+              helperText="Opcional. Use dia/mês/ano."
+              disabled={isSubmitting}
+            />
+          </div>
           <RHFTextField
             control={control}
             name="tags"

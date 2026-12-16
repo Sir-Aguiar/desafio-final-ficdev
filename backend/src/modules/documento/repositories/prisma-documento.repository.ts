@@ -35,6 +35,7 @@ const selecaoDocumento = {
 const selecaoGestao = {
   ...selecaoDocumento,
   servico: { select: { nome: true } },
+  cadastradoPor: { select: { nome: true } },
 } satisfies Prisma.DocumentoSelect;
 
 const selecaoTrecho = {
@@ -48,10 +49,11 @@ type LinhaGestao = Prisma.DocumentoGetPayload<{ select: typeof selecaoGestao }>;
 type Banco = Prisma.TransactionClient;
 
 function paraGestao(linha: LinhaGestao, trechos: number): DocumentoGestao {
-  const { servico, ...documento } = linha;
+  const { servico, cadastradoPor, ...documento } = linha;
   return {
     ...documento,
     servicoNome: servico.nome,
+    cadastradoPorNome: cadastradoPor?.nome ?? null,
     trechos,
     indexado: trechos > 0,
   };

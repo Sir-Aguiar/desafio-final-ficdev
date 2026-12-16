@@ -15,6 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { paginate } from '../../common/pagination/pagination.types.js';
 import { limiteArquivo } from '../../infra/arquivos/limites.js';
+import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { DocumentoService, type ArquivoRecebido } from './documento.service.js';
 import { CreateDocumentoDto } from './dto/create-documento.dto.js';
 import { DocumentoParamsDto } from './dto/documento-params.dto.js';
@@ -61,9 +62,10 @@ export class DocumentoController {
   })
   criar(
     @Body() dados: CreateDocumentoDto,
+    @CurrentUser() gestor: AuthUser,
     @UploadedFile() arquivo?: ArquivoRecebido,
   ) {
-    return this.documentoService.criar(dados, arquivo);
+    return this.documentoService.criar(dados, gestor.id, arquivo);
   }
 
   @Get('documentos/:id')

@@ -37,6 +37,7 @@ export type DocumentoListado = {
   tipo: string;
   servicoId: string;
   servicoNome: string;
+  cadastradoPorNome: string | null;
   descricao: string | null;
   autor: string | null;
   inicioVigencia: string | null;
@@ -186,6 +187,7 @@ export function documentoDaResposta(valor: unknown): DocumentoListado {
     tipo,
     servicoId,
     servicoNome,
+    cadastradoPorNome: texto(valor.cadastradoPorNome),
     descricao: textoOuNulo(valor.descricao),
     autor: textoOuNulo(valor.autor),
     inicioVigencia: textoOuNulo(valor.inicioVigencia),
