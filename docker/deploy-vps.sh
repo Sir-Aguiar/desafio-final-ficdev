@@ -106,6 +106,31 @@ compose() {
 
 compose "$release" "$whatsapp_novo" config --quiet
 compose "$release" "$whatsapp_novo" build
+
+# Prepare o banco antes de iniciar o backend, o seed e os workflows novos.
+compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 120 postgres
+psql_app() {
+  compose "$release" "$whatsapp_novo" exec -T postgres \
+    psql -X -q -U postgres -d ficdev_app -v ON_ERROR_STOP=1 "$@"
+}
+aplicar_migracao() {
+  local nome=$1 tabela=$2 existe
+  if ! existe=$(psql_app -Atc "SELECT to_regclass('operacao.\"$tabela\"') IS NOT NULL" </dev/null); then
+    echo "Não foi possível consultar a migration $nome." >&2
+    return 1
+  fi
+  if [[ "$existe" == f ]]; then
+    # Cada arquivo abre sua própria transação; uma falha impede a troca da aplicação.
+    if ! psql_app < "$release/backend/prisma/migrations/$nome/migration.sql"; then
+      echo "Não foi possível aplicar a migration $nome. A aplicação anterior foi preservada." >&2
+      return 1
+    fi
+    echo "Migration $tabela aplicada."
+  fi
+}
+aplicar_migracao 20261215230000_conteudo_processo ConteudoProcesso
+aplicar_migracao 20261216120000_recuperacao_senha RecuperacaoSenha
+
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
     mv -Tf "$whatsapp_enviado" "$whatsapp_atual"
@@ -114,26 +139,6 @@ if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-time
   mv -Tf "$release/current-link" "$root/current"
   echo "Deploy confirmado: $sha"
 
-  # Este script chega pela entrada padrão do SSH: todo comando que lê stdin
-  # precisa de redirecionamento, senão consome o restante do script.
-  psql_app() {
-    compose "$release" "$whatsapp_atual" exec -T postgres \
-      psql -X -q -U postgres -d ficdev_app -v ON_ERROR_STOP=1 "$@"
-  }
-  migracao="$release/backend/prisma/migrations/20261215230000_conteudo_processo/migration.sql"
-  falha_migracao="A stack está no ar, mas a migration ConteudoProcesso não foi aplicada. Registro pelo WhatsApp e painel ficam indisponíveis."
-  if ! existe=$(psql_app -Atc "SELECT to_regclass('operacao.\"ConteudoProcesso\"') IS NOT NULL" </dev/null); then
-    echo "$falha_migracao (falha ao consultar o banco)" >&2
-    exit 1
-  fi
-  if [[ "$existe" == f ]]; then
-    # O arquivo abre a própria transação: ou aplica tudo, ou nada.
-    if ! psql_app < "$migracao"; then
-      echo "$falha_migracao" >&2
-      exit 1
-    fi
-    echo "Migration ConteudoProcesso aplicada."
-  fi
   exit 0
 fi
 

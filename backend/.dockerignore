@@ -1,5 +1,7 @@
 .git
 node_modules
+.tmp
+.temp
 src/generated/prisma
 dist
 dist-seed

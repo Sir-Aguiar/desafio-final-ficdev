@@ -81,7 +81,7 @@ Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <htt
 
 ## Operação
 
-O deploy constrói a versão nova antes de atualizar os contêineres. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
+O deploy constrói a versão nova antes de atualizar os contêineres. Com o PostgreSQL disponível, aplica as migrations incrementais de `ConteudoProcesso` e recuperação de senha antes de iniciar a nova aplicação e o seed. Uma falha de migration impede a troca da aplicação. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
 
 Para conferir o estado na VPS, rode como o usuário de deploy:
 

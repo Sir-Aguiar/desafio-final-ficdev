@@ -72,9 +72,10 @@ describe('Operação no PostgreSQL', () => {
     const base = process.env.TEST_POSTGRES_ADMIN_URL;
     const node = process.env.TEST_POSTGRES_NODE_URL;
     const python = process.env.TEST_POSTGRES_PYTHON_URL;
-    if (!base || !node || !python)
+    const redis = process.env.TEST_REDIS_URL;
+    if (!base || !node || !python || !redis)
       throw new Error(
-        'Informe TEST_POSTGRES_ADMIN_URL, TEST_POSTGRES_NODE_URL e TEST_POSTGRES_PYTHON_URL do PostgreSQL descartável com o init do Compose.',
+        'Informe TEST_POSTGRES_ADMIN_URL, TEST_POSTGRES_NODE_URL, TEST_POSTGRES_PYTHON_URL e TEST_REDIS_URL da infraestrutura descartável com o init do Compose.',
       );
     nodeUrl = new URL(node);
     nodeUrl.pathname = '/' + nomeBanco;
@@ -108,7 +109,8 @@ describe('Operação no PostgreSQL', () => {
     dadosAdmin = new Client({ connectionString: url.href });
     await dadosAdmin.connect();
     process.env.DATABASE_URL = nodeUrl.href;
-    process.env.REDIS_URL = 'redis://localhost';
+    process.env.REDIS_URL = redis;
+    delete process.env.REDIS_PASSWORD;
     process.env.JWT_SECRET = 'segredo-exclusivo-dos-testes-de-integracao';
     process.env.JWT_EXPIRES_IN = '8h';
     modulo = await Test.createTestingModule({

@@ -4,7 +4,7 @@ O fluxo atende às contas locais de gestores. Cada link vale por 30 minutos a pa
 
 ## Configuração e publicação
 
-Execute `npm ci` no backend. Antes da nova aplicação, aplique `npx prisma migrate deploy` com a conexão administrativa da base correta (`DATABASE_URL` incluindo `?schema=public`). O script de deploy da VPS aplica a migration de `ConteudoProcesso`, mas não aplica automaticamente a migration do KEV-04. Esta adiciona uma tabela e uma coluna com valor padrão, preservando as senhas existentes.
+Execute `npm ci` no backend. Na VPS, o script de deploy aplica as migrations incrementais de `ConteudoProcesso` e do KEV-04 antes de iniciar a nova aplicação e o seed. Em uma instalação fora desse deploy, aplique `npx prisma migrate deploy` com a conexão administrativa da base correta (`DATABASE_URL` incluindo `?schema=public`). A migration do KEV-04 adiciona uma tabela e uma coluna com valor padrão, preservando as senhas existentes.
 
 Defina no `.env` da stack:
 
