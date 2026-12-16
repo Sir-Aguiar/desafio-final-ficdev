@@ -1,4 +1,91 @@
-# QA: E1, E1.1 e correções do ciclo 1
+# QA: Parte 3 (F-01 a F-07)
+
+Data: 16/12/2026. Branch `feat/aptidao-cenarios`, commit `3d41138` (é o `e079a40` refeito; a diferença é uma linha em `prisma-documento.repository.ts`).
+
+## Parecer: REPROVADO
+
+Um problema Alto aberto (A-4, critérios de F-06). Os demais critérios passaram.
+
+## Ambiente
+
+n8n **2.42.5** real com o `WF-06.json` sem alteração, backend compilado real, Redis 7.4.12, PostgreSQL 16 com pgvector, Graph API falsa. Banco montado no estado anterior (schema e seed de `e079a40~1`) e migrado pelo trecho do `deploy-vps.sh`. Só na cópia de teste: nó Postgres em 2.7 (WF-01, 02 e 05) e versão fixa do `vector` removida. **n8n 3.5.6 não verificado.** Nenhum `.env` lido, nenhuma imagem baixada.
+
+## Critérios
+
+| História | Verificação executada | Resultado |
+|---|---|---|
+| F-01 urgência | 37 frases na função compilada; `dor no peito` em 10 passos no n8n real | passou; ver M-12 |
+| F-02 M-9 | urgência com mensagem em andamento (município e confirmação) | passou: avisa que nada foi registrado, resposta antiga não sai, nada gravado (ver B-22) |
+| F-02 M-10 | `sim, pode usar`, `talvez`, `sim`; recusa com `não`; contingência | passou |
+| F-03 veredito | API e consulta pelo WhatsApp: sem veredito, sem justificativa, texto vazio, versão antiga, manifestação, troca de veredito, edição depois de liberar | passou; "nada pré-marcado" só por leitura |
+| F-04 consulta e exame | n8n real e contingência, 6 perguntas | passou |
+| F-05 TFD e transplante | idem | passou |
+| F-06 informação ou solicitação | 11 perguntas e frases de pedido no n8n real | **falhou** para consulta e exame (A-4) |
+| F-07 filtro por cenário | API devolve o cenário; `lista.tsx` por leitura | parcial: tela não vista em navegador |
+
+## Migration `20261217000000_veredito_triagem`
+
+Trecho real do `deploy-vps.sh` (de `rodar_migracao` até a última migration), duas vezes:
+
+- banco anterior com seed antigo e 24 processos: código 0 nas duas; os vínculos `SOLICITACOES{ABRIR}` de SES04, 05, 06 e 08 foram criados uma vez; colunas criadas; processos preservados;
+- banco vazio: código 0 nas duas.
+
+SSH, `compose exec`, PostgreSQL 17 e VPS não verificados.
+
+## Privacidade
+
+Passou: a lista não traz contato nem justificativa; sem sessão, 401; consulta de outro número não encontra; justificativa nunca aparece na consulta; logs sem nome, telefone ou justificativa; dump de `ficdev_n8n` após a limpeza sem nome, telefone ou justificativa (o único "Zz" é trecho de credencial cifrada).
+
+## Problemas abertos
+
+### Alto
+
+#### A-4. Dúvida sobre consulta ou exame não é respondida nem oferece a triagem
+
+Reprodução (n8n real): enviar `como faço um exame?`, `onde faço um exame?`, `o que preciso para consulta?`, `como marcar consulta com especialista?` ou `como funciona a regulação de exames?` (7 de 7 perguntas sobre os dois cenários). Depois responder `3`.
+
+Esperado (F-06): resposta com fonte ou aviso de que não há base e, em seguida, "Quer abrir a triagem de ...?". Obtido: lista de 9 serviços, sem oferta. Após `3`, o aviso de que não há base e "Posso ajudar em algo mais?"; um `sim` volta a "Como posso ajudar?". Medicamento, TFD e transplante oferecem.
+
+Causa provável (leitura): o WF-01 não reconhece "consulta" nem "exame" e pergunta o serviço; `conversa.service.ts` descarta a oferta do WF-06 quando recebe `pergunta`, e a escolha `3` não carrega o cenário. Só escrever por extenso o nome do serviço, até o WF-01 reconhecer, chega à oferta. Teste: `QA A-4`.
+
+### Médio
+
+#### M-11. "Quero consultar um médico" vira consulta de protocolo
+
+`quero consultar com um cardiologista`, `preciso consultar um médico` e `quero me consultar` respondem "Envie o número (começa com MT-)". Regra `\b(consultar|acompanhar|andamento)\b` do WF-06. A saída é `cancelar` e reescrever, e nada na mensagem indica isso. O critério literal de F-04 (`marcar uma consulta`) passa. Teste: `QA M-11`.
+
+#### M-12. Variações de sintoma grave não acionam a urgência
+
+`dores no peito`, `dor no meu peito`, `dor forte no meu peito`, `dor muito forte no peito`, `aperto no peito`, `estou sem ar`, `faltando ar` e `estou infartando` seguem como texto comum. F-01 pede só três frases, que passam. Decisão do product-owner.
+
+### Baixo
+
+| ID | Problema | Obtido |
+|---|---|---|
+| B-22 | Urgência atrás de uma dúvida lenta: depois dela ainda chega "Recebi sua mensagem. Já respondo." e a resposta não vem | reproduzido (6 s por chamada) |
+| B-23 | Histórico do item mostra "Aprovado" também para "não viável" | por leitura, `detalhe.tsx:282` |
+| B-24 | `preciso de fisioterapia` recebe "Como posso ajudar?" e não o aviso de que não abre o pedido | n8n real |
+| B-25 | `sim, tenho` não é aceito na indicação médica | repete a pergunta |
+| B-26 | Na contingência o cenário só aceita número | `consulta` repete a pergunta |
+
+Falsos positivos aceitos pelo backlog: `não tenho dor no peito` e `consulta por causa de falta de ar` acionam a urgência; `falta de ar-refrigeração` também. `falta de ar condicionado`, `falta de ar-condicionado`, `falta de armário` e `falta de arquivo` não acionam.
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| Backend `tsc --noEmit`, `npm run lint`, `build`, `build:seed` | sem erros |
+| Backend `npm test` | 166 passaram; com os testes novos do QA, 166 e 2 falhas esperadas |
+| Backend `npm run test:e2e` | 27 passaram |
+| Backend integração | não repetida |
+| Frontend `tsc --noEmit`, `npm run lint`, `npm run build` | sem erros; 2 avisos antigos de lint |
+| `setup.cjs verificar` | passou em 2.42.5 |
+
+Não verificados: n8n 3.5.6, telas em navegador, WhatsApp e Biano reais, workflow do GitHub e VPS.
+
+---
+
+# Histórico: E1, E1.1 e ciclo 1 (16/12/2026)
 
 Data: 16/12/2026. Branch `feat/atendimento-agentico-n8n`, árvore sem commit.
 

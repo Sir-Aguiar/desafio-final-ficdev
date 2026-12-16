@@ -343,3 +343,27 @@ WhatsApp: "quero marcar uma consulta", "sim", "sim", e responder até o resumo; 
 - "Dor no peito" ou "falta de ar" como motivo de um pedido interrompe a triagem (risco já registrado no backlog).
 - O reconhecimento é por palavras-chave; frases fora do previsto caem em "Não entendi".
 - A opção "Salvar texto" continua disponível antes do veredito.
+
+## Parte 3: correções do ciclo 1 do QA (A-4, M-11, M-12)
+
+### O que mudou
+
+- A-4: quando o WF-01 pergunta qual é o serviço, o cenário (consulta, exame etc.) continua guardado na conversa. Depois da escolha, o WF-06 responde e oferece a triagem. A primeira resposta continua sendo a pergunta do WF-01, sem a oferta.
+- M-11: "consultar" junto de médico, especialista ou "me consultar" é pedido de consulta. "quero consultar", protocolo, pedido, solicitação e andamento continuam consultando protocolo.
+- M-12: a urgência passa a cobrir "dores no peito", "dor no meu peito", "dor (muito) forte no peito", "aperto no peito", "estou sem ar", "faltando ar" e "infartando". "Sem ar condicionado", "a sala está sem ar" e "sem armário" não acionam.
+
+### Arquivos
+
+`n8n/workflows/WF-06.json`, `backend/src/modules/chatbot/conversa.ts`, `conversa.spec.ts`, `conversa.n8n.spec.ts`.
+
+### Como testar
+
+1. "como faço um exame?", escolher um serviço na lista: a resposta termina com "Quer abrir a triagem de exame?".
+2. "quero consultar com um cardiologista": "abrir um pedido de consulta".
+3. "estou infartando": orientação do 192.
+
+### Pendências
+
+- Para o product-owner: a lista de termos de urgência passou das três frases de F-01; falsos positivos como "não tenho dor no peito" continuam. Os itens B-22 a B-26 não foram tratados.
+- O WF-01 ainda não reconhece "consulta" nem "exame" por essas palavras, por isso pergunta o serviço.
+- Não verificado: n8n real (2.42.5 ou 3.5.6), WhatsApp e VPS.

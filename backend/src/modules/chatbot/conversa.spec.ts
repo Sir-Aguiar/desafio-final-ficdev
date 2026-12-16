@@ -111,3 +111,28 @@ describe('conversa do WhatsApp', () => {
     );
   });
 });
+
+describe('urgência: variações de sintoma grave (M-12)', () => {
+  it.each([
+    'dores no peito',
+    'dor no meu peito',
+    'dor forte no meu peito',
+    'dor muito forte no peito',
+    'aperto no peito',
+    'estou sem ar',
+    'faltando ar',
+    'estou infartando',
+  ])('orienta o 192 em "%s"', (frase) => {
+    expect(JSON.stringify(avancar(null, frase))).toContain('192');
+  });
+
+  it.each([
+    'estou sem ar condicionado',
+    'está faltando ar-condicionado',
+    'estou sem armário',
+    'a sala está sem ar',
+    'faltando arquivo',
+  ])('não trata "%s" como urgência', (frase) => {
+    expect(JSON.stringify(avancar(null, frase))).not.toContain('192');
+  });
+});

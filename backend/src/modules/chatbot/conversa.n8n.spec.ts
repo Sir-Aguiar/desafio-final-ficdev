@@ -515,3 +515,36 @@ describe('cenários da Parte 3', () => {
     expect(resposta).toContain('Não é agendamento');
   });
 });
+
+// QA da Parte 3 (docs/qa.md).
+describe('QA Parte 3: defeitos corrigidos', () => {
+  it('QA A-4: dúvida sobre exame com escolha na lista oferece a triagem', async () => {
+    const { conversar, duvida } = montar();
+    // O WF-01 não reconhece "exame" e devolve a lista de serviços.
+    duvida.mockResolvedValueOnce({ pergunta: 'Qual serviço? 3. Exames' });
+
+    const resposta = await conversar('como faço um exame?', '3');
+
+    expect(resposta).toContain('Quer abrir a triagem de exame');
+  });
+
+  it('QA M-11: "quero consultar um médico" não vira protocolo', async () => {
+    const { conversar } = montar();
+
+    const resposta = await conversar('quero consultar um médico');
+
+    expect(resposta).not.toContain('consultar um protocolo');
+  });
+
+  it.each([
+    'quero consultar com um cardiologista',
+    'preciso consultar um médico',
+    'quero me consultar',
+  ])('QA M-11: "%s" é pedido de consulta', async (frase) => {
+    const { conversar } = montar();
+
+    const resposta = await conversar(frase);
+
+    expect(resposta).toContain('abrir um pedido de consulta');
+  });
+});
