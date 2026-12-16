@@ -40,7 +40,7 @@ As imagens deste projeto são Linux. Para Windows Server, use uma VM ou VPS Linu
    chmod 600 .env
    ```
 
-   Para o login do gestor, defina `JWT_SECRET` com um valor aleatório de pelo menos 32 caracteres e `JWT_EXPIRES_IN` com uma duração como `8h` no `.env` da VPS.
+   O primeiro deploy gera `JWT_SECRET` e o guarda no `.env` da VPS se a variável estiver vazia ou ausente. Um segredo já configurado é preservado. A sessão do gestor dura `8h` por padrão. Defina `JWT_EXPIRES_IN` no `.env` para alterar essa duração.
 
    O projeto Compose fixo é `ficdev-develop`. Se a VPS já hospedar a aplicação manualmente sob outro nome de projeto, confira seus volumes e portas antes do primeiro deploy automático. Projetos diferentes usam volumes nomeados diferentes.
 

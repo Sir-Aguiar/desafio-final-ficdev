@@ -19,6 +19,35 @@ fi
 mkdir -p "$root/releases"
 exec 9>"$root/deploy.lock"
 flock -w 300 9
+
+# Use a leitura do Compose para respeitar a sintaxe e a precedência do .env.
+if [[ -z "${JWT_SECRET:-}" ]]; then
+  unset JWT_SECRET
+fi
+jwt_config=$(docker compose --project-name ficdev-develop --env-file "$root/.env" -f - config --format json <<'YAML'
+services:
+  backend-node:
+    image: scratch
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-}
+YAML
+)
+jwt_configurado=$(python3 -c '
+import json
+import sys
+
+secret = json.load(sys.stdin)["services"]["backend-node"]["environment"]["JWT_SECRET"]
+print("sim" if secret and secret.strip() else "nao")
+' <<< "$jwt_config")
+unset jwt_config
+
+if [[ "$jwt_configurado" == nao ]]; then
+  jwt_secret_novo=$(openssl rand -hex 32)
+  chmod go-rwx "$root/.env"
+  printf '\nJWT_SECRET=%s\n' "$jwt_secret_novo" >> "$root/.env"
+  unset jwt_secret_novo
+fi
+
 whatsapp_atual="$root/.env.whatsapp"
 whatsapp_enviado="$archive.whatsapp"
 whatsapp_novo="$whatsapp_atual"
@@ -43,8 +72,8 @@ compose_base() {
 }
 
 # Use a configuração resolvida para incluir todas as imagens locais dos perfis ativos.
-compose_base "$release" "$whatsapp_novo" config --format json |
-  python3 -c '
+compose_config=$(compose_base "$release" "$whatsapp_novo" config --format json)
+python3 -c '
 import json
 import sys
 
@@ -58,7 +87,8 @@ for name, service in services.items():
         print(f"  {name}:")
     if name in ("postgres", "redis-1"):
         print("    ports: !reset []")
-' "$sha" > "$release/compose.deploy.yaml"
+' "$sha" <<< "$compose_config" > "$release/compose.deploy.yaml"
+unset compose_config
 
 compose() {
   local directory=$1 whatsapp=$2
