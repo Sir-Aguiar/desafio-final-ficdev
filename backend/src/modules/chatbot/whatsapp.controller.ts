@@ -106,13 +106,9 @@ export class WhatsappController {
   ) {
     const segredo = this.env.get('WA_PROXY_SHARED_SECRET');
     const chaveSessao = this.env.get('WA_SESSION_SECRET');
-    const permitidos = this.env
-      .get('WA_TEST_NUMBERS')
-      ?.split(',')
-      .map((n) => n.trim());
     const hmlKey = this.env.get('WA_N8N_HEADER_KEY');
     const versao = this.env.get('WA_GRAPH_VERSION');
-    if (!segredo || !chaveSessao || !permitidos?.length || !hmlKey || !versao) {
+    if (!segredo || !chaveSessao || !hmlKey || !versao) {
       throw new ServiceUnavailableException(
         'Canal de homologação ainda não configurado.',
       );
@@ -145,11 +141,7 @@ export class WhatsappController {
         if (parsed.data.metadata.phone_number_id !== phoneId) continue;
         for (const msg of parsed.data.messages ?? []) {
           const texto = msg.type === 'text' ? msg.text?.body : undefined;
-          if (
-            (texto === undefined && !midias.has(msg.type)) ||
-            !permitidos.includes(msg.from)
-          )
-            continue;
+          if (texto === undefined && !midias.has(msg.type)) continue;
           const sessionId = uuidOpaco(
             chaveSessao,
             'sessao',

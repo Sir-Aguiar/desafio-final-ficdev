@@ -202,3 +202,15 @@ Backend: tipos, lint e build sem erros, 110 testes unitários e 15 e2e. `bash -n
 **Senha pública.** Numa VPS sem os secrets e sem gestor, vale `ana@ses.mt.gov.br` / `senha-local`, por decisão do usuário. Definir os secrets depois não altera essa conta: troque a senha com `criar-gestor` ou desative-a.
 
 Verificação: backend com tipos, lint e build sem erros, 110 testes unitários, 15 e2e e 23 de integração; `bash -n`, YAML e `docker compose config` sem erros. Em PostgreSQL descartável: sem schema, base vazia com e sem senha, repetição preservando catálogo e senha, e senha curta. O comportamento de `up --wait` e do perfil foi conferido com um Compose mínimo (2.40.3). Não testados: build da imagem do backend, a stack completa, o workflow e a VPS.
+
+## WhatsApp responde a qualquer número
+
+Por decisão do usuário, o filtro por `WA_TEST_NUMBERS` foi removido. **Substitui o que está acima, no backlog e nos requisitos sobre números de teste.**
+
+- A variável saiu do webhook, das pendências da tela do gestor, do `env.schema`, do `compose.yaml`, do workflow e do `docker/whatsapp-env.py`. Um valor antigo no `.env` da VPS ou o secret `DEV_WA_TEST_NUMBERS` são ignorados e podem ser apagados.
+- Continuam valendo: assinatura do proxy, `phone_number_id` do canal, só texto (mídia recebe aviso) e reentrega sem duplicar.
+- Sessão, coleta, trava e consulta por protocolo seguem isoladas por remetente (identificador derivado do canal e do telefone). Coberto por `whatsapp.controller.spec.ts`.
+
+**Riscos abertos para o product-owner.** Qualquer pessoa pode iniciar registros, o que permite dados reais de cidadãos (inclusive de saúde) num protótipo e volume indevido no painel. Não há limite de mensagens ou de registros por remetente.
+
+Verificação: backend com tipos, lint e build sem erros, 113 testes unitários e 15 e2e; `bash -n`, YAML e `docker compose config` sem erros. A integração não foi repetida (schema e persistência não mudaram). Não testado com o WhatsApp real.

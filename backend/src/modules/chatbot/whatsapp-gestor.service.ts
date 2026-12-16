@@ -46,7 +46,6 @@ export class WhatsappGestorService {
       BIANO_ROUTE_ADMIN_SECRET: segredo,
       WA_PROXY_SHARED_SECRET: this.env.get('WA_PROXY_SHARED_SECRET'),
       WA_SESSION_SECRET: this.env.get('WA_SESSION_SECRET'),
-      WA_TEST_NUMBERS: this.env.get('WA_TEST_NUMBERS'),
       WA_N8N_HEADER_KEY: this.env.get('WA_N8N_HEADER_KEY'),
       WA_GRAPH_VERSION: versao,
     };

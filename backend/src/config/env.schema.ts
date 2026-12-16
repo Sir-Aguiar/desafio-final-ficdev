@@ -37,7 +37,6 @@ export const envSchema = z.object({
   WA_PROXY_SHARED_SECRET: opcional(z.string().min(1)),
   WA_SESSION_SECRET: opcional(z.string().min(32)),
   WA_PHONE_NUMBER_ID: opcional(z.string().regex(/^\d{5,30}$/)),
-  WA_TEST_NUMBERS: opcional(z.string().regex(/^\d{8,15}(,\s*\d{8,15})*$/)),
   WA_N8N_HEADER_KEY: opcional(z.string().min(1)),
   WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
   WA_META_APP_ID: opcional(z.string().regex(/^\d{5,32}$/)),

@@ -41,6 +41,8 @@ O padrão vem de `delivery-caristeo/supabase/functions/_shared/bianoRoute.mjs` e
 
 Valide primeiro a assinatura e o retorno do callback com dados sintéticos. Só depois confirme a entrada e a saída no mesmo número de teste.
 
+O webhook responde a qualquer remetente que escrever para o número configurado. Use somente dados fictícios.
+
 ## Configuração pelo GitHub Actions
 
 No repositório, quem administra a configuração do ambiente pode usar **Settings → Secrets and variables → Actions**. Preencha as entradas do ambiente de desenvolvimento nas abas correspondentes.
@@ -55,7 +57,6 @@ No repositório, quem administra a configuração do ambiente pode usar **Settin
 | Secrets | Valor |
 | --- | --- |
 | `DEV_WA_META_ACCESS_TOKEN` | Token de envio da Meta |
-| `DEV_WA_TEST_NUMBERS` | Remetentes de teste, com DDI e DDD, separados por vírgula |
 | `DEV_WA_PROXY_SHARED_SECRET` | Segredo de assinatura dos callbacks do Biano |
 | `DEV_BIANO_ROUTE_ADMIN_SECRET` | Segredo da API administrativa do Biano |
 
@@ -75,7 +76,7 @@ Durante a homologação, a tela e as operações de administração do WhatsApp 
 
 No app da Meta, configure o Facebook Login for Business para WhatsApp Embedded Signup. Autorize a origem HTTPS do portal, `https://169.58.251.187`, caso a Meta aceite o IP nas configurações do app. Se ela exigir um hostname, cadastre um domínio HTTPS do portal. Consulte a [implementação do Cadastro Integrado](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/).
 
-Adicione as seguintes entradas em **Settings → Secrets and variables → Actions**, junto às configurações do Biano e dos remetentes de teste descritas acima.
+Adicione as seguintes entradas em **Settings → Secrets and variables → Actions**, junto às configurações do Biano descritas acima.
 
 | Aba | Nome | Valor |
 | --- | --- | --- |

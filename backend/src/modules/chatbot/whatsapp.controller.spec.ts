@@ -1,0 +1,120 @@
+import type { RawBodyRequest } from '@nestjs/common';
+import type { Request } from 'express';
+import type { EnvService } from '../../config/env.service.js';
+import type { RedisService } from '../../infra/redis/redis.service.js';
+import { assinaturaBiano } from './biano.js';
+import type { ConversaService } from './conversa.service.js';
+import type { WhatsappCanalService } from './whatsapp-canal.service.js';
+import { WhatsappController } from './whatsapp.controller.js';
+
+const variaveis: Record<string, string> = {
+  WA_PROXY_SHARED_SECRET: 'proxy',
+  WA_SESSION_SECRET: 's'.repeat(32),
+  WA_N8N_HEADER_KEY: 'chave',
+  WA_GRAPH_VERSION: 'v1.0',
+};
+
+function montar() {
+  const dados = new Map<string, string>();
+  const redis = {
+    client: {
+      set: async (chave: string, valor: string, ...op: unknown[]) => {
+        if (op.includes('NX') && dados.has(chave)) return null;
+        dados.set(chave, valor);
+        return 'OK';
+      },
+      get: async (chave: string) => dados.get(chave) ?? null,
+      del: async (chave: string) => Number(dados.delete(chave)),
+    },
+  };
+  const responder = vi.fn<(...args: unknown[]) => Promise<string>>(
+    async () => 'ok',
+  );
+  const controller = new WhatsappController(
+    { get: (nome: string) => variaveis[nome] } as unknown as EnvService,
+    redis as unknown as RedisService,
+    {
+      credenciais: async () => ({ phoneNumberId: '12345', token: 't' }),
+    } as unknown as WhatsappCanalService,
+    { responder } as unknown as ConversaService,
+  );
+  return { controller, responder };
+}
+
+function receber(
+  controller: WhatsappController,
+  mensagens: { id: string; from: string; type: string }[],
+  { phoneId = '12345', assinatura = '' } = {},
+) {
+  const corpo = {
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: phoneId },
+              messages: mensagens.map((m) => ({ ...m, text: { body: 'oi' } })),
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const rawBody = Buffer.from(JSON.stringify(corpo));
+  const ts = String(Math.floor(Date.now() / 1000));
+  return controller.receber(
+    { rawBody, body: corpo } as unknown as RawBodyRequest<Request>,
+    ts,
+    assinatura || assinaturaBiano(rawBody, ts, 'proxy'),
+  );
+}
+
+const texto = (id: string, from: string) => ({ id, from, type: 'text' });
+
+describe('webhook do WhatsApp', () => {
+  const enviar = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: true,
+  }));
+  beforeEach(() => {
+    enviar.mockClear();
+    vi.stubGlobal('fetch', enviar);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('responde a qualquer número, com uma sessão por remetente', async () => {
+    const { controller, responder } = montar();
+    await receber(controller, [
+      texto('a', '5565911111111'),
+      texto('b', '5511922222222'),
+      texto('c', '5565911111111'),
+    ]);
+    const sessoes = responder.mock.calls.map(([sessao]) => sessao);
+    expect(sessoes[0]).not.toBe(sessoes[1]);
+    expect(sessoes[2]).toBe(sessoes[0]);
+    expect(enviar).toHaveBeenCalledTimes(3);
+  });
+
+  it('não repete a reentrega e ignora outro número de destino e tipos sem suporte', async () => {
+    const { controller, responder } = montar();
+    await receber(controller, [texto('a', '5565911111111')]);
+    await receber(controller, [texto('a', '5565911111111')]);
+    await receber(controller, [texto('b', '5565911111111')], {
+      phoneId: '99999',
+    });
+    await receber(controller, [
+      { id: 'c', from: '5565911111111', type: 'reaction' },
+    ]);
+    expect(responder).toHaveBeenCalledOnce();
+  });
+
+  it('recusa assinatura inválida', async () => {
+    const { controller, responder } = montar();
+    await expect(
+      receber(controller, [texto('a', '5565911111111')], {
+        assinatura: '0'.repeat(64),
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(responder).not.toHaveBeenCalled();
+  });
+});

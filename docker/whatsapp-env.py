@@ -23,7 +23,6 @@ ARQUIVOS = {
             "WA_META_APP_SECRET",
             "WA_META_STORAGE_KEY",
             "WA_META_REGISTRATION_PIN",
-            "WA_TEST_NUMBERS",
             "WA_PROXY_SHARED_SECRET",
             "BIANO_ROUTE_ADMIN_SECRET",
         ),
@@ -34,7 +33,6 @@ OPCIONAIS = ("WA_META_REGISTRATION_PIN",)
 
 CHAVES = (
     "WA_PHONE_NUMBER_ID",
-    "WA_TEST_NUMBERS",
     "WA_META_ACCESS_TOKEN",
     "WA_META_APP_ID",
     "WA_META_CONFIG_ID",
@@ -62,7 +60,6 @@ def validar(nome, valor):
         "WA_META_CONFIG_ID": r"[0-9]{5,32}",
         "WA_META_STORAGE_KEY": r"[0-9a-fA-F]{64}",
         "WA_META_REGISTRATION_PIN": r"[0-9]{6}",
-        "WA_TEST_NUMBERS": r"[0-9]{8,15}(, *[0-9]{8,15})*",
         "WA_GRAPH_VERSION": r"v[0-9]{1,3}\.[0-9]{1,3}",
     }
     if nome in formatos and not re.fullmatch(formatos[nome], valor):

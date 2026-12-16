@@ -62,7 +62,6 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
           WA_PHONE_NUMBER_ID: ${{ vars.DEV_WA_PHONE_NUMBER_ID }}
-          WA_TEST_NUMBERS: ${{ secrets.DEV_WA_TEST_NUMBERS }}
           WA_META_ACCESS_TOKEN: ${{ secrets.DEV_WA_META_ACCESS_TOKEN }}
           WA_META_APP_ID: ${{ vars.DEV_WA_META_APP_ID }}
           WA_META_CONFIG_ID: ${{ vars.DEV_WA_META_CONFIG_ID }}
