@@ -3,63 +3,35 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { RHFCheckBox, RHFTextField } from "@/components/rhf";
-import {
-  mensagemDaFalha,
-  solicitarEntrada,
-  solicitarMtLogin,
-} from "./acesso";
-import { RecuperarSenhaModal } from "./modal/recuperar-senha";
+import { RHFTextField } from "@/components/rhf";
+import { solicitarEntrada } from "./acesso";
 import { loginSchema, type LoginForm } from "./schemas/login";
 
 export function FormularioLogin() {
-  const [recuperarAberto, setRecuperarAberto] = useState(false);
-  const [emailRecuperacao, setEmailRecuperacao] = useState("");
-  const [sucesso, setSucesso] = useState("");
-  const [mtCarregando, setMtCarregando] = useState(false);
-  const [mtErro, setMtErro] = useState("");
+  const router = useRouter();
   const {
     control,
     clearErrors,
-    getValues,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", senha: "", lembrar: false },
+    defaultValues: { email: "", senha: "" },
     reValidateMode: "onChange",
   });
 
-  const ocupado = isSubmitting || mtCarregando;
-
   async function entrar(dados: LoginForm) {
-    setSucesso("");
-    setMtErro("");
     clearErrors("root");
     try {
       await solicitarEntrada(dados);
-      setSucesso("Entrada aceita.");
-    } catch (error) {
-      const falha = mensagemDaFalha(error);
-      setError("root", { message: falha.message });
-      setError(falha.campo ?? "email", { message: falha.message });
-    }
-  }
-
-  async function entrarComMt() {
-    setSucesso("");
-    setMtErro("");
-    setMtCarregando(true);
-    try {
-      await solicitarMtLogin();
-      setSucesso("Consulta ao MT Login aceita.");
-    } catch (error) {
-      setMtErro(mensagemDaFalha(error).message);
-    } finally {
-      setMtCarregando(false);
+      router.push("/manifestacoes");
+    } catch (falha) {
+      setError("root", {
+        message: falha instanceof Error ? falha.message : "Falha ao entrar.",
+      });
     }
   }
 
@@ -68,7 +40,7 @@ export function FormularioLogin() {
       <header className="flex flex-col gap-2">
         <h1 className="text-xl leading-7 sm:text-2xl sm:leading-8">Entrar</h1>
         <p className="text-xs leading-4 text-muted">
-          Use seu e-mail e senha para acessar o acervo.
+          Use seu e-mail e senha para analisar pedidos e manifestações.
         </p>
       </header>
 
@@ -80,14 +52,13 @@ export function FormularioLogin() {
         {errors.root?.message ? (
           <Alert severity="error">{errors.root.message}</Alert>
         ) : null}
-        {sucesso ? <Alert severity="success">{sucesso}</Alert> : null}
         <RHFTextField
           control={control}
           name="email"
           label="E-mail"
           errors={errors}
           autoComplete="email"
-          disabled={ocupado}
+          disabled={isSubmitting}
         />
         <RHFTextField
           control={control}
@@ -96,56 +67,17 @@ export function FormularioLogin() {
           type="password"
           errors={errors}
           autoComplete="current-password"
-          disabled={ocupado}
+          disabled={isSubmitting}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <RHFCheckBox
-            control={control}
-            name="lembrar"
-            label="Lembrar de mim"
-            errors={errors}
-            disabled={ocupado}
-            formControlProps={{ fullWidth: false }}
-          />
-          <Button
-            type="button"
-            disabled={ocupado}
-            onClick={() => {
-              setEmailRecuperacao(getValues("email"));
-              setRecuperarAberto(true);
-            }}
-          >
-            Esqueci minha senha
-          </Button>
-        </div>
         <Button
           type="submit"
           variant="contained"
           fullWidth
           loading={isSubmitting}
-          disabled={mtCarregando}
         >
           Entrar
         </Button>
-        <p className="text-center text-xs text-muted">ou</p>
-        {mtErro ? <Alert severity="error">{mtErro}</Alert> : null}
-        <Button
-          type="button"
-          variant="outlined"
-          fullWidth
-          loading={mtCarregando}
-          disabled={isSubmitting}
-          onClick={entrarComMt}
-        >
-          Entrar com MT Login
-        </Button>
       </form>
-
-      <RecuperarSenhaModal
-        open={recuperarAberto}
-        email={emailRecuperacao}
-        onClose={() => setRecuperarAberto(false)}
-      />
     </section>
   );
 }

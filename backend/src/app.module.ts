@@ -12,6 +12,7 @@ import { ProcessoModule } from './modules/processo/processo.module.js';
 import { UserModule } from './modules/user/user.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
+import { ItemModule } from './modules/item/item.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { DocumentoModule } from './modules/documento/documento.module.js';
     UserModule,
     DocumentoModule,
     ChatbotModule,
+    ItemModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_PIPE, useClass: ZodValidationPipe }],

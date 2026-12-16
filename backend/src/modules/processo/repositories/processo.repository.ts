@@ -4,6 +4,7 @@ import type {
   Modalidade,
   MovimentacaoProcesso,
   PendenciaProcesso,
+  Prisma,
   Processo,
   Situacao,
   VersaoRespostaProcesso,
@@ -22,6 +23,12 @@ export type ProcessoComHistorico = Processo & {
   movimentacoes: MovimentacaoProcesso[];
   pendencias: PendenciaProcesso[];
 };
+
+/** Gravação que precisa valer ou falhar junto com a abertura. */
+export type ComplementoDaAbertura = (
+  tx: Prisma.TransactionClient,
+  processoId: string,
+) => Promise<unknown>;
 
 export type ProcessoNaRevisao = {
   processoId: string;
@@ -66,7 +73,10 @@ export type DecidirResposta = ProcessoNaRevisao & {
 export type PublicarResposta = ProcessoNaRevisao & { versaoId: string };
 
 export abstract class ProcessoRepository {
-  abstract abrir(dados: AbrirProcesso): Promise<ResultadoAbertura>;
+  abstract abrir(
+    dados: AbrirProcesso,
+    complementar?: ComplementoDaAbertura,
+  ): Promise<ResultadoAbertura>;
   abstract buscar(id: string): Promise<ProcessoComHistorico | null>;
   abstract buscarPorProtocolo(
     protocolo: string,

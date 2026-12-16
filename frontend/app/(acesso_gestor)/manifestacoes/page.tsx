@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { ListaDeManifestacoes } from "./lista";
+import { ListaDeItens } from "./lista";
 
 export const metadata: Metadata = {
-  title: "Manifestações",
+  title: "Pedidos e manifestações",
 };
 
 export default function ManifestacoesPage() {
-  return <ListaDeManifestacoes />;
+  return <ListaDeItens />;
 }

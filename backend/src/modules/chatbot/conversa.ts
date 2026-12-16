@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto';
+import {
+  tiposDeManifestacao,
+  tiposDeSolicitacao,
+  type Fluxo,
+} from '../item/item.js';
+
+export const LIMITE_TEXTO = 500;
+const LIMITE_MUNICIPIO = 80;
+const PRAZO_COLETA_MS = 24 * 60 * 60 * 1000;
+
+export type Conversa = {
+  passo:
+    | 'livre'
+    | 'menu'
+    | 'ciencia'
+    | 'tipo'
+    | 'municipio'
+    | 'texto'
+    | 'resumo'
+    | 'protocolo';
+  fluxo?: Fluxo;
+  tipo?: string;
+  municipio?: string;
+  texto?: string;
+  operacaoId?: string;
+  atualizadoEm: number;
+};
+
+export type Passo = { conversa: Conversa } & (
+  | { acao: 'responder'; resposta: string; urgente?: true }
+  | { acao: 'duvida' }
+  | { acao: 'registrar' }
+  | { acao: 'consultar'; protocolo: string }
+);
+
+export const MENU = `Como posso ajudar? Responda com o número.
+1. Tirar uma dúvida
+2. Fazer uma solicitação (medicamento de alto custo)
+3. Registrar uma manifestação
+4. Consultar um protocolo`;
+
+const CIENCIA = `Seus dados serão usados somente para analisar este registro. Isto é um protótipo: informe apenas dados fictícios.
+Você concorda em continuar?
+1. Concordo
+2. Não concordo`;
+
+const RISCO_A_VIDA =
+  'Você não está só. Ligue 188 (CVV) para conversar agora, de graça, a qualquer hora. Se houver perigo imediato, ligue 192 (SAMU).';
+const EMERGENCIA = 'Em caso de emergência, ligue 192 (saúde) ou 190 (polícia).';
+
+export const SOMENTE_TEXTO = 'Por enquanto só aceito mensagens de texto.';
+
+export function normalizar(texto: string) {
+  return texto
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+}
+
+// P-09: frases fixas, comparadas sem maiúsculas, acentos e pontuação.
+const riscoAVida =
+  /\b(me matar|me mato|quero morrer|vontade de morrer|tirar minha vida|tirar a minha vida|acabar com a minha vida|acabar com minha vida|me suicidar|suicidio|me machucar|me cortar)\b/;
+const emergencia =
+  /\b(ajuda urgente|e urgente|e uma urgencia|e uma emergencia|me ajuda urgente|com falta de ar(?! condicionado)|nao consigo respirar|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$/;
+
+function respostaDeUrgencia(texto: string) {
+  const frase = normalizar(texto)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (riscoAVida.test(frase)) return RISCO_A_VIDA;
+  if (emergencia.test(frase)) return EMERGENCIA;
+}
+
+const lista = (opcoes: readonly string[]) =>
+  opcoes.map((opcao, i) => `${i + 1}. ${opcao}`).join('\n');
+
+function pergunta({ passo, fluxo, tipo, municipio, texto }: Conversa): string {
+  const solicitacao = fluxo === 'solicitacao';
+  switch (passo) {
+    case 'menu':
+      return MENU;
+    case 'ciencia':
+      return CIENCIA;
+    case 'tipo':
+      return solicitacao
+        ? `Qual é o tipo do pedido?\n${lista(tiposDeSolicitacao)}`
+        : `Qual é o tipo de manifestação?\n${lista(tiposDeManifestacao)}`;
+    case 'municipio':
+      return 'Qual é o município?';
+    case 'texto':
+      return solicitacao
+        ? `Descreva o pedido em até ${LIMITE_TEXTO} caracteres.`
+        : `Escreva o relato em até ${LIMITE_TEXTO} caracteres.`;
+    case 'resumo':
+      return `Confira:
+Tipo: ${tipo}
+Município: ${municipio}
+${solicitacao ? 'Descrição' : 'Relato'}: ${texto}
+
+1. Confirmar
+2. Não registrar`;
+    case 'protocolo':
+      return 'Informe o protocolo (começa com MT-).';
+    default:
+      return MENU;
+  }
+}
+
+export function avancar(
+  atual: Conversa | null,
+  entrada: string,
+  agora = Date.now(),
+): Passo {
+  const vazia: Conversa = { passo: 'livre', atualizadoEm: agora };
+  const conversa: Conversa = { ...(atual ?? vazia), atualizadoEm: agora };
+  // O PostgreSQL recusa o caractere nulo.
+  const texto = entrada.replaceAll('\u0000', '').trim();
+  const comando = normalizar(texto);
+
+  const ir = (mudanca: Partial<Conversa>, prefixo = ''): Passo => {
+    const nova = { ...conversa, ...mudanca };
+    return {
+      conversa: nova,
+      acao: 'responder',
+      resposta: prefixo + pergunta(nova),
+    };
+  };
+  const encerrar = (resposta: string): Passo => ({
+    conversa: vazia,
+    acao: 'responder',
+    resposta,
+  });
+  const noMenu = (prefixo: string): Passo => ({
+    conversa: { passo: 'menu', atualizadoEm: agora },
+    acao: 'responder',
+    resposta: `${prefixo}\n\n${MENU}`,
+  });
+  const repetir = (exemplo = '1') =>
+    ir(
+      {},
+      `Não entendi. Responda com o número, por exemplo: ${exemplo}. Para desistir, envie "cancelar".\n\n`,
+    );
+
+  const coletando = !['livre', 'menu'].includes(conversa.passo);
+  // Antes de tudo: vale com ou sem coleta e nunca segue para o workflow.
+  const urgencia = respostaDeUrgencia(texto);
+  if (urgencia) {
+    const interrompida = coletando && conversa.passo !== 'protocolo';
+    return {
+      conversa: vazia,
+      acao: 'responder',
+      urgente: true,
+      resposta: interrompida
+        ? `${urgencia}\n\nA coleta foi interrompida e nada foi registrado.`
+        : urgencia,
+    };
+  }
+  if (atual && agora - atual.atualizadoEm > PRAZO_COLETA_MS) {
+    if (coletando)
+      return noMenu(
+        'A conversa anterior ficou mais de 24 horas sem resposta e os dados foram descartados.',
+      );
+    conversa.passo = 'livre';
+  }
+  if (comando === 'menu') {
+    return coletando
+      ? ir({}, 'Há uma coleta em andamento. Responda ou envie "cancelar".\n\n')
+      : ir({ passo: 'menu' });
+  }
+  if (comando === 'cancelar') {
+    return noMenu(
+      coletando
+        ? 'Coleta cancelada. Os dados foram descartados.'
+        : 'Não há coleta em andamento.',
+    );
+  }
+  switch (conversa.passo) {
+    case 'livre':
+      return { conversa: vazia, acao: 'duvida' };
+    case 'menu':
+      if (comando === '1') return encerrar('Escreva sua dúvida.');
+      if (comando === '2')
+        return ir({ passo: 'ciencia', fluxo: 'solicitacao' });
+      if (comando === '3')
+        return ir({ passo: 'ciencia', fluxo: 'manifestacao' });
+      if (comando === '4') return ir({ passo: 'protocolo' });
+      return { conversa: vazia, acao: 'duvida' };
+    case 'ciencia':
+      if (comando === '1') return ir({ passo: 'tipo' });
+      if (comando === '2') return noMenu('Certo. Nada foi coletado.');
+      return repetir();
+    case 'tipo': {
+      if (conversa.fluxo === 'manifestacao' && /\bdenuncia/.test(comando))
+        return encerrar(
+          'Denúncias não são recebidas por este canal. Use o Fale Cidadão, a ouvidoria oficial do Estado. Nada foi registrado.',
+        );
+      const tipos: readonly string[] =
+        conversa.fluxo === 'solicitacao'
+          ? tiposDeSolicitacao
+          : tiposDeManifestacao;
+      const tipo = /^\d$/.test(comando)
+        ? tipos[Number(comando) - 1]
+        : undefined;
+      return tipo ? ir({ passo: 'municipio', tipo }) : repetir();
+    }
+    case 'municipio':
+      if (!texto || Array.from(texto).length > LIMITE_MUNICIPIO)
+        return ir({}, 'Informe somente o nome do município.\n\n');
+      return ir({ passo: 'texto', municipio: texto });
+    case 'texto':
+      if (!texto) return ir({});
+      if (Array.from(texto).length > LIMITE_TEXTO)
+        return ir(
+          {},
+          `O texto passou de ${LIMITE_TEXTO} caracteres. Resuma e envie de novo.\n\n`,
+        );
+      return ir({ passo: 'resumo', texto, operacaoId: randomUUID() });
+    case 'resumo':
+      if (comando === '1') return { conversa, acao: 'registrar' };
+      if (comando === '2') return noMenu('Certo. Nada foi registrado.');
+      return repetir();
+    case 'protocolo':
+      return {
+        conversa: vazia,
+        acao: 'consultar',
+        protocolo: texto.toUpperCase(),
+      };
+  }
+}
+
+/** Resposta a áudio, foto ou arquivo: avisa e não avança. */
+export function avisoSomenteTexto(conversa: Conversa | null) {
+  return !conversa || conversa.passo === 'livre'
+    ? `${SOMENTE_TEXTO} Envie "menu" para ver as opções.`
+    : `${SOMENTE_TEXTO}\n\n${pergunta(conversa)}`;
+}

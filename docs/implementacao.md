@@ -1,0 +1,125 @@
+# Implementação: Solicitação e Manifestação pelo WhatsApp
+
+H-01 a H-08 implementadas. Nada foi commitado nem implantado.
+
+## Por história
+
+| História | O que foi feito |
+|---|---|
+| H-01 | Login com a tabela `User` (scrypt), sessão no Redis (8 h), cookie HttpOnly. Rotas `/painel/itens` exigem sessão. Botão Sair. Script de criação de conta. |
+| H-02 | Menu, ciência, cancelamento, urgência e aviso de "só texto" em `chatbot/conversa.ts`. |
+| H-03 | Coleta, resumo, confirmação e protocolo. Cria `Processo` e `ConteudoProcesso`. |
+| H-04 | `/manifestacoes` e detalhe com dados reais. A simulação foi removida. |
+| H-05 | Salvar texto, aprovar, pedir correção, reprovar, histórico de decisões e aviso de item alterado. |
+| H-06 | Consulta por protocolo, restrita ao número que abriu. |
+| H-07 | Fluxo SES01 com minuta, listado à parte das manifestações. |
+| H-08 | Coleta parada há mais de 24 h é descartada. O Redis apaga a chave em 48 h. |
+
+## Arquivos
+
+- Backend novo: `src/modules/item/`, `src/modules/chatbot/conversa*.ts`, `src/scripts/criar-servidor.ts`, `test/painel.e2e-spec.ts`, migration `20261215230000_conteudo_processo`.
+- Backend alterado: `whatsapp.controller.ts`, `chatbot.module.ts`, `app.module.ts`, `schema.prisma`, cliente Prisma gerado, `test/operacao.integration.ts`.
+- Frontend: `app/(acesso_gestor)/login/` e `app/(acesso_gestor)/manifestacoes/`. Removidos os modais e schemas simulados, a recuperação de senha e o MT Login.
+
+## Decisões técnicas
+
+- A coleta roda só no NestJS. Relato e descrição não passam pelo n8n. Só a dúvida vai ao workflow, como antes. Os WF-01 a WF-05 também estão configurados para não salvar execuções.
+- O ciclo usa o `ProcessoRepository` existente. Aprovar publica a versão (`RESPONDIDO`). Editar um item aprovado reabre o processo.
+- `ConteudoProcesso.versao` controla a concorrência entre servidores. A tabela fica fora das views analíticas.
+- Nenhuma variável de ambiente nova e nenhuma dependência nova.
+
+## Preparar o ambiente
+
+A falta destes passos não derruba o deploy (o healthcheck não usa as tabelas novas) e a dúvida continua funcionando. O registro e o painel só funcionam depois deles. Sem a migration, o WhatsApp não oferece menu, registro nem consulta: tudo segue como dúvida (ver a correção A-2 abaixo).
+
+1. **Migration.** O deploy não aplica migrations. Em desenvolvimento, na pasta `backend` com conexão administrativa: `npx prisma migrate deploy`. Na VPS, onde o PostgreSQL não publica porta e a imagem não tem o CLI do Prisma:
+
+   ```sh
+   cd "$HOME/ficdev-develop/current"
+   docker compose -p ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml \
+     exec -T postgres psql -U postgres -d ficdev_app -v ON_ERROR_STOP=1 \
+     < backend/prisma/migrations/20261215230000_conteudo_processo/migration.sql
+   ```
+
+   Aplicado assim, o histórico do Prisma não registra a migration. Antes de um `migrate deploy` futuro nessa base, rode `npx prisma migrate resolve --applied 20261215230000_conteudo_processo`.
+
+2. **Catálogo.** São necessários os vínculos SES01/Solicitações e SES09/Manifestações com a ação "Abrir" (o seed de demonstração os cria). A minuta lista os requisitos documentais ativos do SES01. O seed não cria requisitos: cadastre-os em `/servicos`.
+
+3. **Primeira conta** (repetir o comando para o mesmo e-mail gera uma senha nova):
+
+   ```sh
+   docker compose -p ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml \
+     exec backend-node node dist/scripts/criar-servidor.js servidor@exemplo.gov.br "Nome do Servidor"
+   ```
+
+   No ambiente local, use `docker compose exec backend-node ...`. A senha aparece uma única vez.
+
+4. Fora do Docker, o frontend precisa de `NODE_API_URL` (endereço do backend) para o proxy `/api/node`.
+
+## Testar manualmente
+
+1. De um número de teste: `menu`, `3`, `1`, tipo, município, relato, `1`. Guarde o protocolo.
+2. Repita com `menu`, `2` para a solicitação.
+3. Entre em `/login`, abra o item em `/manifestacoes`, escreva a resposta e aprove.
+4. No WhatsApp: `menu`, `4`, protocolo.
+
+## Verificação
+
+| Comando | Resultado |
+|---|---|
+| Backend `tsc --noEmit`, `npm run lint`, `npm run build` | sem erros |
+| Backend `npm test` | 79 testes passaram |
+| Backend `npm run test:e2e` | 5 testes passaram |
+| Backend `npm run test:integracao` | 22 testes passaram |
+| Frontend `tsc --noEmit`, `npm run build` | sem erros |
+| Frontend `npm run lint` | 0 erros, 2 avisos anteriores sobre `<img>` |
+| Frontend testes | o projeto não tem script de testes |
+
+Também foi executado um roteiro ponta a ponta com PostgreSQL e Redis descartáveis: registro dos dois fluxos (chamando o serviço de conversa), login, decisões, concorrência, consulta e logout por HTTP. Não foram testados o envio real pelo WhatsApp nem as telas em navegador.
+
+O teste de integração já esperava uma lista de tabelas sem `TrechoDocumento`. A lista foi atualizada com ela e com `ConteudoProcesso`.
+
+## Pendências (para o product-owner)
+
+- `/gestor/whatsapp`, `/acervo`, `/servicos`, `/painel` e suas rotas continuam **sem autenticação**. H-01 cobre só os itens. Recomendado tratar antes de expor o frontend publicamente.
+- O login não limita tentativas.
+- Município é texto livre; `municipioIbge` fica vazio e os indicadores por município não contam esses itens.
+- P-07 interrompe a coleta mesmo quando o termo aparece no relato em outro sentido (ex.: "setor de urgência").
+- A tela simulada de auditoria ainda tem links para manifestações fictícias, que agora não abrem.
+- O Redis usa AOF: dados de coletas apagadas permanecem no arquivo até a reescrita.
+
+## Correções do QA (ciclo 1)
+
+| ID | Correção |
+|---|---|
+| A-1 | O texto novo só é gravado depois que a aprovação é retirada. O item só aparece como "Aprovado", no painel e na consulta, se o texto exibido for igual ao publicado. |
+| A-2 | Resolvido no código: sem a tabela `ConteudoProcesso`, as mensagens de texto seguem como dúvida, como antes. O painel continua respondendo erro até a migration ser aplicada. Depois de aplicada, não é preciso reiniciar. |
+| M-1 | `Processo`, `Atendimento` e conteúdo são gravados na mesma transação (`ProcessoRepository.abrir` recebe um complemento). O caractere U+0000 é removido no WhatsApp e recusado (400) no painel. |
+| M-2 | Falha na consulta responde ao cidadão e permite reenviar o protocolo. |
+
+M-3 e M-4 não foram alterados (product-owner).
+
+O deploy não passou a aplicar migrations: não se sabe como as anteriores foram aplicadas na VPS. Sem o histórico do Prisma, `migrate deploy` tentaria recriar o schema e faria o deploy falhar.
+
+Nos testes de QA, `it.fails` virou `it` e os dublês de `ItemService` passaram a informar `disponivel`. As verificações não mudaram.
+
+Verificação após as correções: backend com tipos, lint e build sem erros, 91 testes unitários, 5 e2e e 22 de integração; frontend com tipos e build sem erros e lint com 0 erros. Em banco descartável, o roteiro ponta a ponta repetiu o resultado anterior, a falha de gravação não deixou processo órfão e, sem a tabela, `menu` foi tratado como dúvida.
+
+## P-09 e P-10
+
+Resolvem M-4 e M-3 e encerram as pendências acima sobre limite de login e sobre a lista P-07.
+
+- **P-09 (`chatbot/conversa.ts`).** Frases fixas do backlog, com resposta própria para risco à vida (CVV 188 e SAMU 192). Vale com e sem coleta, não chama o n8n e funciona mesmo sem a migration. "com falta de ar" não casa quando seguida de "condicionado", para atender o critério de aceite.
+- **P-10 (`item/sessao.service.ts`).** Contador por e-mail no Redis, incrementado antes de conferir a senha. A sexta tentativa recebe 429; o bloqueio dura 15 minutos a partir da quinta. Login correto zera a contagem. A tela mostra a mensagem de bloqueio.
+- **Teste de QA alterado.** Em `conversa.qa.spec.ts`, a lista de termos ainda seguia a P-07. Foi trocada por frases da P-09.
+- **Limite para o product-owner.** Como a comparação ignora acentos, "é urgente" também casa com "e urgente" (ex.: "demorado e urgente"). "urgência" solta não casa dentro de um relato.
+
+Para testar: no passo do relato, envie "quero me matar"; sem coleta, "é uma urgencia". No login, erre a senha 5 vezes e tente a correta.
+
+Verificação: backend com tipos, lint e build sem erros, 104 testes unitários e 5 e2e; frontend com tipos e build sem erros e lint com 0 erros. A integração não foi repetida (schema e persistência não mudaram). O limite foi testado com Redis simulado.
+
+## Correção do QA (ciclo 2): N-1
+
+Com coleta em andamento (qualquer passo além do menu), a mensagem não passa mais pela checagem do schema e nunca vai ao n8n. Se o banco falhar, a conversa segue: a confirmação e a consulta respondem pedindo para tentar de novo. A queda para a dúvida vale só sem coleta, quando a tabela não existe ou não pode ser verificada. O `it.fails` "QA N-1" virou `it`.
+
+Verificação: backend com tipos, lint e build sem erros, 105 testes unitários e 5 e2e; frontend com tipos e build sem erros e lint com 0 erros. A integração não foi repetida (schema e persistência não mudaram). N-2 e os itens Baixo seguem abertos.

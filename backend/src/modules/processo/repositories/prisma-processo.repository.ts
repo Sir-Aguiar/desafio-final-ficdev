@@ -10,6 +10,7 @@ import { atualizarPendencias } from '../pendencias.js';
 import {
   ProcessoRepository,
   type AbrirProcesso,
+  type ComplementoDaAbertura,
   type CriarVersaoResposta,
   type DecidirResposta,
   type MovimentarProcesso,
@@ -64,80 +65,86 @@ export class PrismaProcessoRepository implements ProcessoRepository {
     );
   }
 
-  abrir(dados: AbrirProcesso) {
+  abrir(dados: AbrirProcesso, complementar?: ComplementoDaAbertura) {
     return persistir(() =>
       this.prisma.$transaction(async (tx) => {
-        const where = { operacaoAberturaId: dados.operacaoId };
-        const anterior = await tx.processo.findUnique({ where });
-        if (anterior) return aberturaExistente(anterior, dados);
-
-        const { servicoCategoriaId, modalidade } = dados;
-        const vinculo = await this.catalogo.exigirAcaoHabilitada(
-          servicoCategoriaId,
-          'ABRIR',
-          tx,
-        );
-        if (
-          (vinculo.categoriaCodigo === 'MANIFESTACOES') !==
-          (modalidade != null)
-        ) {
-          throw new ApplicationError(
-            422,
-            'Informe modalidade apenas para manifestações.',
-          );
-        }
-        if (
-          dados.municipioIbge !== undefined &&
-          !/^\d{7}$/.test(dados.municipioIbge)
-        ) {
-          throw new ApplicationError(422, 'Código IBGE inválido.');
-        }
-        const anonima = modalidade === 'ANONIMA';
-        const id = randomUUID();
-        // ON CONFLICT DO NOTHING permite verificar a reentrega ou tentar outro
-        // protocolo dentro da mesma transação, inclusive sob concorrência.
-        for (let tentativa = 0; tentativa < 5; tentativa++) {
-          const protocolo = anonima ? null : gerarProtocolo();
-          const insercao = await tx.processo.createMany({
-            data: {
-              id,
-              ...where,
-              protocolo,
-              servicoCategoriaId,
-              modalidade,
-              municipioIbge: anonima ? null : dados.municipioIbge,
-            },
-            skipDuplicates: true,
-          });
-          if (!insercao.count) {
-            const concorrente = await tx.processo.findUnique({ where });
-            if (concorrente) return aberturaExistente(concorrente, dados);
-            continue;
-          }
-          const canal = anonima ? 'ANONIMO' : dados.canal;
-          await tx.atendimento.create({
-            data: {
-              servicoCategoriaId,
-              processoId: id,
-              canal,
-              acao: 'ABRIR',
-              desfecho: 'PROCESSO_ABERTO',
-            },
-          });
-          await tx.movimentacaoProcesso.create({
-            data: {
-              processoId: id,
-              revisao: 1,
-              evento: 'ABERTURA',
-              situacaoNova: 'RECEBIDO',
-              origem: canal,
-            },
-          });
-          return { id, protocolo };
-        }
-        throw new ApplicationError(409, 'Falha ao reservar protocolo único.');
+        const aberto = await this.abrirNa(tx, dados);
+        await complementar?.(tx, aberto.id);
+        return aberto;
       }),
     );
+  }
+
+  private async abrirNa(tx: Prisma.TransactionClient, dados: AbrirProcesso) {
+    const where = { operacaoAberturaId: dados.operacaoId };
+    const anterior = await tx.processo.findUnique({ where });
+    if (anterior) return aberturaExistente(anterior, dados);
+
+    const { servicoCategoriaId, modalidade } = dados;
+    const vinculo = await this.catalogo.exigirAcaoHabilitada(
+      servicoCategoriaId,
+      'ABRIR',
+      tx,
+    );
+    if (
+      (vinculo.categoriaCodigo === 'MANIFESTACOES') !==
+      (modalidade != null)
+    ) {
+      throw new ApplicationError(
+        422,
+        'Informe modalidade apenas para manifestações.',
+      );
+    }
+    if (
+      dados.municipioIbge !== undefined &&
+      !/^\d{7}$/.test(dados.municipioIbge)
+    ) {
+      throw new ApplicationError(422, 'Código IBGE inválido.');
+    }
+    const anonima = modalidade === 'ANONIMA';
+    const id = randomUUID();
+    // ON CONFLICT DO NOTHING permite verificar a reentrega ou tentar outro
+    // protocolo dentro da mesma transação, inclusive sob concorrência.
+    for (let tentativa = 0; tentativa < 5; tentativa++) {
+      const protocolo = anonima ? null : gerarProtocolo();
+      const insercao = await tx.processo.createMany({
+        data: {
+          id,
+          ...where,
+          protocolo,
+          servicoCategoriaId,
+          modalidade,
+          municipioIbge: anonima ? null : dados.municipioIbge,
+        },
+        skipDuplicates: true,
+      });
+      if (!insercao.count) {
+        const concorrente = await tx.processo.findUnique({ where });
+        if (concorrente) return aberturaExistente(concorrente, dados);
+        continue;
+      }
+      const canal = anonima ? 'ANONIMO' : dados.canal;
+      await tx.atendimento.create({
+        data: {
+          servicoCategoriaId,
+          processoId: id,
+          canal,
+          acao: 'ABRIR',
+          desfecho: 'PROCESSO_ABERTO',
+        },
+      });
+      await tx.movimentacaoProcesso.create({
+        data: {
+          processoId: id,
+          revisao: 1,
+          evento: 'ABERTURA',
+          situacaoNova: 'RECEBIDO',
+          origem: canal,
+        },
+      });
+      return { id, protocolo };
+    }
+    throw new ApplicationError(409, 'Falha ao reservar protocolo único.');
   }
 
   movimentar(dados: MovimentarProcesso) {

@@ -402,6 +402,7 @@ export const ModelName = {
   ServicoCategoria: 'ServicoCategoria',
   Atendimento: 'Atendimento',
   Processo: 'Processo',
+  ConteudoProcesso: 'ConteudoProcesso',
   MovimentacaoProcesso: 'MovimentacaoProcesso',
   User: 'User',
   Documento: 'Documento',
@@ -425,7 +426,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "movimentacaoProcesso" | "user" | "documento" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "documento" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -796,6 +797,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ProcessoCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ProcessoCountAggregateOutputType> | number
+        }
+      }
+    }
+    ConteudoProcesso: {
+      payload: Prisma.$ConteudoProcessoPayload<ExtArgs>
+      fields: Prisma.ConteudoProcessoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ConteudoProcessoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ConteudoProcessoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        findFirst: {
+          args: Prisma.ConteudoProcessoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ConteudoProcessoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        findMany: {
+          args: Prisma.ConteudoProcessoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>[]
+        }
+        create: {
+          args: Prisma.ConteudoProcessoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        createMany: {
+          args: Prisma.ConteudoProcessoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ConteudoProcessoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>[]
+        }
+        delete: {
+          args: Prisma.ConteudoProcessoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        update: {
+          args: Prisma.ConteudoProcessoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        deleteMany: {
+          args: Prisma.ConteudoProcessoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ConteudoProcessoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ConteudoProcessoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>[]
+        }
+        upsert: {
+          args: Prisma.ConteudoProcessoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ConteudoProcessoPayload>
+        }
+        aggregate: {
+          args: Prisma.ConteudoProcessoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateConteudoProcesso>
+        }
+        groupBy: {
+          args: Prisma.ConteudoProcessoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConteudoProcessoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ConteudoProcessoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ConteudoProcessoCountAggregateOutputType> | number
         }
       }
     }
@@ -1492,6 +1567,19 @@ export const ProcessoScalarFieldEnum = {
 export type ProcessoScalarFieldEnum = (typeof ProcessoScalarFieldEnum)[keyof typeof ProcessoScalarFieldEnum]
 
 
+export const ConteudoProcessoScalarFieldEnum = {
+  processoId: 'processoId',
+  sessaoRef: 'sessaoRef',
+  tipo: 'tipo',
+  municipio: 'municipio',
+  relato: 'relato',
+  textoResposta: 'textoResposta',
+  versao: 'versao'
+} as const
+
+export type ConteudoProcessoScalarFieldEnum = (typeof ConteudoProcessoScalarFieldEnum)[keyof typeof ConteudoProcessoScalarFieldEnum]
+
+
 export const MovimentacaoProcessoScalarFieldEnum = {
   id: 'id',
   processoId: 'processoId',
@@ -2031,6 +2119,7 @@ export type GlobalOmitConfig = {
   servicoCategoria?: Prisma.ServicoCategoriaOmit
   atendimento?: Prisma.AtendimentoOmit
   processo?: Prisma.ProcessoOmit
+  conteudoProcesso?: Prisma.ConteudoProcessoOmit
   movimentacaoProcesso?: Prisma.MovimentacaoProcessoOmit
   user?: Prisma.UserOmit
   documento?: Prisma.DocumentoOmit

@@ -173,6 +173,7 @@ describe('Operação no PostgreSQL', () => {
       [
         'Atendimento',
         'Categoria',
+        'ConteudoProcesso',
         'Documento',
         'MovimentacaoProcesso',
         'PendenciaProcesso',
@@ -181,6 +182,7 @@ describe('Operação no PostgreSQL', () => {
         'RequisitoDocumental',
         'Servico',
         'ServicoCategoria',
+        'TrechoDocumento',
         'User',
         'VersaoRespostaProcesso',
       ].sort(),

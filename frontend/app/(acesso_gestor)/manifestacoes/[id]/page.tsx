@@ -1,7 +1,7 @@
 import LinearProgress from "@mui/material/LinearProgress";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DetalheDaManifestacao } from "./detalhe";
+import { DetalheDoItem } from "./detalhe";
 
 export const metadata: Metadata = {
   title: "Manifestação",
@@ -19,7 +19,7 @@ export default function ManifestacaoPage({
       }
     >
       {params.then(({ id }) => (
-        <DetalheDaManifestacao id={id} />
+        <DetalheDoItem id={id} />
       ))}
     </Suspense>
   );

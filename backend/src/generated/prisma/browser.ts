@@ -43,6 +43,11 @@ export type Atendimento = Prisma.AtendimentoModel
  */
 export type Processo = Prisma.ProcessoModel
 /**
+ * Model ConteudoProcesso
+ * 
+ */
+export type ConteudoProcesso = Prisma.ConteudoProcessoModel
+/**
  * Model MovimentacaoProcesso
  * 
  */

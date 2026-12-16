@@ -1,33 +1,16 @@
 import type { LoginForm } from "./schemas/login";
-import type { RecuperarSenhaForm } from "./schemas/recuperar-senha";
 
-export class FalhaAcesso extends Error {
-  readonly campo?: "email" | "senha";
-
-  constructor(message: string, campo?: "email" | "senha") {
-    super(message);
-    this.name = "FalhaAcesso";
-    this.campo = campo;
+export async function solicitarEntrada(dados: LoginForm) {
+  const resposta = await fetch("/api/node/painel/sessao", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  if (resposta.status === 401) throw new Error("E-mail ou senha incorretos.");
+  if (resposta.status === 429) {
+    throw new Error("Muitas tentativas. Aguarde 15 minutos e tente de novo.");
   }
-}
-
-function esperar() {
-  return new Promise((resolve) => setTimeout(resolve, 700));
-}
-
-export function mensagemDaFalha(error: unknown) {
-  if (error instanceof FalhaAcesso) return error;
-  return new FalhaAcesso("Não foi possível concluir. Tente de novo.");
-}
-
-export async function solicitarEntrada(_dados: LoginForm) {
-  await esperar();
-}
-
-export async function solicitarRecuperacao(_dados: RecuperarSenhaForm) {
-  await esperar();
-}
-
-export async function solicitarMtLogin() {
-  await esperar();
+  if (!resposta.ok) {
+    throw new Error("Não foi possível concluir. Tente de novo.");
+  }
 }
