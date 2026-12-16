@@ -113,28 +113,45 @@ psql_app() {
   compose "$release" "$whatsapp_novo" exec -T postgres \
     psql -X -q -U postgres -d ficdev_app -v ON_ERROR_STOP=1 "$@"
 }
-aplicar_migracao() {
-  local nome=$1 tabela=$2 existe
-  if ! existe=$(psql_app -Atc "SELECT to_regclass('operacao.\"$tabela\"') IS NOT NULL" </dev/null); then
-    echo "Não foi possível consultar a migration $nome." >&2
+rodar_migracao() {
+  local nome=$1
+  # Cada arquivo abre sua própria transação; uma falha impede a troca da aplicação.
+  if ! psql_app < "$release/backend/prisma/migrations/$nome/migration.sql"; then
+    echo "Não foi possível aplicar a migration $nome. A aplicação anterior foi preservada." >&2
     return 1
   fi
-  if [[ "$existe" == f ]]; then
-    # Cada arquivo abre sua própria transação; uma falha impede a troca da aplicação.
-    if ! psql_app < "$release/backend/prisma/migrations/$nome/migration.sql"; then
-      echo "Não foi possível aplicar a migration $nome. A aplicação anterior foi preservada." >&2
-      return 1
-    fi
-    echo "Migration $tabela aplicada."
+}
+# Sem histórico do Prisma na VPS: cada migration é reconhecida pelo objeto que cria.
+falta() {
+  local objeto=$1 existe
+  if ! existe=$(psql_app -Atc "SELECT to_regclass('$objeto') IS NOT NULL" </dev/null); then
+    echo "Não foi possível consultar $objeto no banco." >&2
+    exit 1
+  fi
+  [[ "$existe" == f ]]
+}
+aplicar_migracao() {
+  local nome=$1 objeto=$2
+  if falta "$objeto"; then
+    rodar_migracao "$nome"
+    echo "Migration $nome aplicada."
   fi
 }
-aplicar_migracao 20261215230000_conteudo_processo ConteudoProcesso
-aplicar_migracao 20261216120000_recuperacao_senha RecuperacaoSenha
-# Só acrescenta colunas (ADD COLUMN IF NOT EXISTS): pode rodar a cada deploy.
-if ! psql_app < "$release/backend/prisma/migrations/20261216120000_contato_triagem/migration.sql"; then
-  echo "Não foi possível aplicar a migration contato_triagem. A aplicação anterior foi preservada." >&2
-  exit 1
+aplicar_migracao 20261214000000_init_operacao 'operacao."Servico"'
+aplicar_migracao 20261214193000_recebimento_chatbot 'operacao."RecebimentoChatbot"'
+aplicar_migracao 20261214200000_analitico_superset 'analitico.vw_atendimentos_semanais'
+if falta 'operacao."TrechoDocumento"'; then
+  # A tabela usa vector e halfvec. Só o superusuário cria ou atualiza a extensão.
+  psql_app -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public' \
+    -c 'ALTER EXTENSION vector UPDATE' </dev/null
+  aplicar_migracao 20261214210000_trechos_documento 'operacao."TrechoDocumento"'
 fi
+# Só concede permissão: pode rodar a cada deploy.
+rodar_migracao 20261215220500_requisito_escrita
+aplicar_migracao 20261215230000_conteudo_processo 'operacao."ConteudoProcesso"'
+aplicar_migracao 20261216120000_recuperacao_senha 'operacao."RecuperacaoSenha"'
+# Só acrescenta colunas (ADD COLUMN IF NOT EXISTS): pode rodar a cada deploy.
+rodar_migracao 20261216120000_contato_triagem
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
