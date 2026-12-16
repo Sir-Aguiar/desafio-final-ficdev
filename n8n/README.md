@@ -77,10 +77,72 @@ Insira trechos em `chatbot_hml.orientacoes` com termos de busca, texto aprovado,
 
 Siga o [roteiro de homologação e conexão com o Biano](whatsapp-biano.md). O WF-05 usa a URL HTTP interna `backend-node:3000` e uma fila PostgreSQL com reenvio. O transporte de homologação aceita referências opacas em vez de mídia ou identificação bruta.
 
+## Busca no acervo (RAG)
+
+O n8n não consulta o pgvector. A recuperação semântica fica no NestJS, na rota `POST /chatbot/ferramentas/buscar-trechos`, com a mesma credencial `Authorization: Bearer <CHATBOT_API_TOKEN>` das outras ferramentas. No Compose, a fachada responde em `http://backend-node:3000`. Pelo host, com o frontend no ar, use `http://localhost:3000/api/node`.
+
+```http
+POST /chatbot/ferramentas/buscar-trechos
+Authorization: Bearer <CHATBOT_API_TOKEN>
+Content-Type: application/json
+
+{ "pergunta": "Quais documentos preciso para pedir insulina?", "servicoCodigo": "SES04", "limite": 4 }
+```
+
+`limite` é opcional, de 1 a 8, e o padrão é 4. A pergunta aceita até 1000 caracteres.
+
+```json
+{
+  "trechos": [
+    {
+      "texto": "Para solicitar o medicamento, apresente a receita.",
+      "titulo": "Nota técnica de insulinas",
+      "documentoId": "6f1c2b3a-1111-4222-8333-444455556666",
+      "nomeArquivo": "nota-tecnica.md",
+      "indice": 0,
+      "distancia": 0.21
+    }
+  ]
+}
+```
+
+- 200 com `trechos: []` quando nenhum trecho passa do corte de distância (`RAG_DISTANCIA_MAXIMA`, padrão 0,6). Isso não é erro: responda que não há fonte oficial.
+- 400 para pergunta vazia, pergunta acima de 1000 caracteres ou limite fora de 1 a 8.
+- 403 sem o token ou com token errado.
+- 404 para código de serviço inexistente ou inativo.
+- 503 se a chave da OpenAI não estiver configurada ou se a consulta ao acervo falhar.
+
+A busca só considera trechos indexados com `text-embedding-3-small`, de documento ativo, do serviço informado e dentro da vigência (fuso `America/Cuiaba`), tanto no trecho quanto no documento. Documentos indexados com `text-embedding-3-large` ficam de fora. Não há URL pública da fonte: mostre o `titulo`.
+
+No WF-02, troque o nó **Buscar trechos homologados** por um HTTP Request para essa rota. Envie o `servico_codigo` já classificado e o texto da pergunta. Se `trechos` vier vazio, mantenha o desfecho de orientação sem fonte. O JSON atual do workflow continua na busca textual de `chatbot_hml.orientacoes` até essa troca.
+
+### Conferir localmente, com a OpenAI
+
+1. Preencha `OPENAI_API_KEY` e `CHATBOT_API_TOKEN` no `.env` e suba a stack: `docker compose -f compose.yaml -f compose.dev.yaml up -d --build`.
+2. Entre como gestor e envie um Markdown curto do serviço SES04 com modelo `text-embedding-3-small` em `POST /acervo/documentos` (pelo host, `http://localhost:3000/api/node/acervo/documentos`). O campo `servico` é o UUID; a lista está em `GET /acervo/servicos`.
+3. Espere `GET /acervo/documentos/:id/trechos` listar trechos. O worker Python consome a fila `ingestao:documentos`.
+4. Chame a busca com uma pergunta parafraseada e confira o trecho. Repita com um assunto ausente do arquivo e confira `trechos: []`.
+
+```sh
+curl -fsS http://localhost:3000/api/node/chatbot/ferramentas/buscar-trechos \
+  -H "Authorization: Bearer $CHATBOT_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"pergunta":"Quais documentos preciso para pedir insulina?","servicoCodigo":"SES04"}'
+```
+
+Para calibrar o corte e o fatiamento, monte um JSON com a pergunta, o código do serviço e o `documentoId` esperado. O script imprime o recall@k e as distâncias:
+
+```sh
+CHATBOT_API_TOKEN=... RAG_URL=http://localhost:3000/api/node/chatbot/ferramentas/buscar-trechos \
+  node backend/scripts/avaliar-rag.mjs casos.json
+```
+
+Os testes sem a OpenAI real estão em `backend/src/infra/openai/embedding.service.spec.ts`, `backend/src/modules/rag/rag.service.spec.ts`, `backend/test/ferramentas.e2e-spec.ts` e `backend/test/rag.integration.ts`. A integração sobe uma OpenAI falsa e um Postgres descartável com os mesmos `TEST_POSTGRES_*_URL` da suíte de operação.
+
 ## Integrações para a próxima etapa de homologação
 
 - **Entrada e memória.** Estender o adaptador de homologação para mídia, agrupamento de turnos e transferência humana. O adaptador atual valida a assinatura do Biano e deduplica textos de telefones de teste no Redis 1. O WF-01 atual trabalha com um evento por requisição. O Redis 2 da stack segue disponível ao agente. A partir do momento em que o cidadão escolher anonimato, o adaptador deve gerar identificadores independentes e tratar o expurgo de referências e metadados do canal.
-- **IA e base de conhecimento.** Homologar provedor, política de retenção, publicação de acervo e, para recuperação semântica, PGVector, embeddings e filtros de vigência/território. Os JSONs atuais usam regras de classificação e busca textual. Os testes de urgência são limitados aos eventos e sinais implementados.
+- **IA e base de conhecimento.** A recuperação semântica está em `POST /chatbot/ferramentas/buscar-trechos`, com pgvector, `text-embedding-3-small` e filtros de serviço, vigência e documento ativo. O WF-02 ainda usa a busca textual até o nó **Buscar trechos homologados** apontar para essa rota. Falta homologar provedor, retenção e publicação do acervo. Os testes de urgência são limitados aos eventos e sinais implementados.
 - **Documentos e evidências.** Implementar download autenticado de mídia, armazenamento restrito, integridade SHA-256, OCR ou visão, transcrição e política de retenção. A Ouvidoria deverá revisar pseudonimização de texto e mídias antes do trâmite. A SES-MT deverá homologar formulários e processo do TFD antes de ativar coleta.
 - **Integração institucional.** Confirmar os endpoints, autenticação e idempotência da fachada para `POST /v1/atendimentos`, `POST /v1/solicitacoes/minutas`, `POST /v1/ouvidoria/manifestacoes` e consulta autenticada de protocolo. O WF-05 entrega a uma fachada interna com recibos de homologação e encaminhamento para revisão. Formalização, deferimento, regulação e protocolo oficial seguem com as equipes competentes.
 - **Operação.** Definir retenção e expurgo programado das sessões e reentregas, canal de transbordo humano, observabilidade sem payload sensível e workflow operacional de erros. O Compose atual roda em modo regular. Alterar para filas e workers requer dimensionamento e armazenamento compatível com a edição do n8n. Usar dados sintéticos até a aprovação institucional de segurança e privacidade.

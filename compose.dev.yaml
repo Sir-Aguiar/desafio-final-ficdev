@@ -1,0 +1,6 @@
+# Uso local com o backend Node no host: o worker lê os PDFs que o Node grava em backend/storage/acervo.
+# docker compose -f compose.yaml -f compose.dev.yaml up -d --build backend-python
+services:
+  backend-python:
+    volumes:
+      - ./backend/storage/acervo:/var/lib/ficdev/acervo:ro
