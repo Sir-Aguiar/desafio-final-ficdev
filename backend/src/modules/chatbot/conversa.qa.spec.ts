@@ -4,6 +4,12 @@ import type { RedisService } from '../../infra/redis/redis.service.js';
 import type { ItemService } from '../item/item.service.js';
 import { avancar, avisoSomenteTexto, type Conversa } from './conversa.js';
 import { ConversaService } from './conversa.service.js';
+import type { Orquestrar } from './orquestracao.js';
+import { redisFalso } from '../../../test/redis-falso.js';
+
+const semN8n: Orquestrar = async () => {
+  throw new Error('fora do ar');
+};
 
 const noTexto: Conversa = {
   passo: 'texto',
@@ -39,18 +45,7 @@ describe('conversa (QA)', () => {
   });
 
   it('QA M-2: responde ao cidadão quando a consulta falha', async () => {
-    const dados = new Map<string, string>();
-    const redis = {
-      client: {
-        get: async (chave: string) => dados.get(chave) ?? null,
-        set: async (chave: string, valor: string) => {
-          dados.set(chave, valor);
-          return 'OK';
-        },
-        eval: async (_: string, __: number, chave: string) =>
-          dados.delete(chave),
-      },
-    };
+    const redis = redisFalso();
     const itens = {
       disponivel: async () => true,
       consultar: async () => {
@@ -62,28 +57,19 @@ describe('conversa (QA)', () => {
       itens as unknown as ItemService,
     );
     const duvida = async () => '';
-    await servico.responder('s', '1', 'menu', duvida);
-    await servico.responder('s', '2', '4', duvida);
+    await servico.responder('s', '1', 'menu', duvida, semN8n);
+    await servico.responder('s', '2', '4', duvida, semN8n);
     await expect(
-      servico.responder('s', '3', 'MT-ABC', duvida),
+      servico.responder('s', '3', 'MT-ABC', duvida, semN8n),
     ).resolves.toEqual(expect.any(String));
   });
 
   it('QA N-1: falha ao checar o schema não envia o relato à dúvida', async () => {
-    const dados = new Map<string, string>([
-      ['chatbot:wa:conversa:s', JSON.stringify({ conversa: noTexto })],
-    ]);
-    const redis = {
-      client: {
-        get: async (chave: string) => dados.get(chave) ?? null,
-        set: async (chave: string, valor: string) => {
-          dados.set(chave, valor);
-          return 'OK';
-        },
-        eval: async (_: string, __: number, chave: string) =>
-          dados.delete(chave),
-      },
-    };
+    const redis = redisFalso();
+    redis.dados.set(
+      'chatbot:wa:conversa:s',
+      JSON.stringify({ conversa: noTexto }),
+    );
     // `disponivel` devolve falso também quando o banco está fora.
     const itens = { disponivel: async () => false };
     const servico = new ConversaService(
@@ -91,7 +77,7 @@ describe('conversa (QA)', () => {
       itens as unknown as ItemService,
     );
     const duvida = vi.fn(async () => '');
-    await servico.responder('s', '1', 'relato ficticio', duvida);
+    await servico.responder('s', '1', 'relato ficticio', duvida, semN8n);
     expect(duvida).not.toHaveBeenCalled();
   });
 });

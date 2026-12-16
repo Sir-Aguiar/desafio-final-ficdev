@@ -20,6 +20,9 @@ export type ResumoDoItem = {
 
 export type Item = ResumoDoItem & {
   relato: string;
+  medicamento: string | null;
+  contatoNome: string | null;
+  contatoTelefone: string | null;
   textoResposta: string;
   versao: number;
   decisoes: {

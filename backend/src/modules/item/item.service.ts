@@ -13,6 +13,9 @@ export type NovoItem = {
   tipo: string;
   municipio: string;
   relato: string;
+  medicamento?: string;
+  contatoNome?: string;
+  contatoTelefone?: string;
 };
 
 export type Decisao = {
@@ -79,7 +82,9 @@ export class ItemService {
     if (this.schemaPronto) return true;
     try {
       const [linha] = await this.prisma.$queryRaw<{ pronto: boolean }[]>`
-        SELECT to_regclass('operacao."ConteudoProcesso"') IS NOT NULL AS pronto`;
+        SELECT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'operacao' AND table_name = 'ConteudoProcesso'
+            AND column_name = 'contatoTelefone') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -92,13 +97,6 @@ export class ItemService {
     const { codigo, categoria } = vinculos[novo.fluxo];
     const vinculo = await this.prisma.servicoCategoria.findFirst({
       where: { servico: { codigo }, categoriaCodigo: categoria },
-      include: {
-        servico: {
-          include: {
-            requisitos: { where: { ativo: true }, orderBy: { codigo: 'asc' } },
-          },
-        },
-      },
     });
     if (!vinculo)
       throw new ApplicationError(422, 'Serviço indisponível no catálogo.');
@@ -109,13 +107,16 @@ export class ItemService {
       tipo,
       municipio,
       relato,
+      medicamento: novo.medicamento,
+      contatoNome: novo.contatoNome,
+      contatoTelefone: novo.contatoTelefone,
       textoResposta:
         novo.fluxo === 'solicitacao'
           ? montarMinuta({
               tipo,
               municipio,
+              medicamento: novo.medicamento,
               descricao: relato,
-              documentos: vinculo.servico.requisitos,
             })
           : '',
     };
@@ -176,6 +177,10 @@ export class ItemService {
     return {
       ...resumir(item),
       relato: item.relato,
+      // Só no detalhe, para o servidor autenticado (P-27).
+      medicamento: item.medicamento,
+      contatoNome: item.contatoNome,
+      contatoTelefone: item.contatoTelefone,
       textoResposta: item.textoResposta,
       versao: item.versao,
       decisoes: versoes

@@ -1,8 +1,224 @@
-# QA: Solicitação e Manifestação pelo WhatsApp
+# QA: E1, E1.1 e correções do ciclo 1
+
+Data: 16/12/2026. Branch `feat/atendimento-agentico-n8n`, árvore sem commit.
+
+## Parecer: APROVADO
+
+Não há problema Crítico nem Alto aberto. A-3, M-6, M-7 e M-8 foram corrigidos. Ficam dois Médios novos (M-9 e M-10) e o B-16 está incompleto.
+
+Ressalva: o n8n 3.5.6 do Compose **não foi verificado**. Tudo abaixo rodou em 2.42.5. Conferir `setup.cjs verificar` e uma triagem completa no primeiro deploy.
+
+## Ambiente
+
+n8n 2.42.5 real com o `WF-06.json` sem alteração, backend compilado real, Redis 7.4.12, PostgreSQL 16 com pgvector 0.8.7, Graph API falsa. Só na cópia de teste: nó Postgres em 2.7 (WF-01, 02 e 05), versão fixa do `vector` removida da migration e URL do Redis da integração trocada. Nenhum `.env` lido, nenhuma imagem baixada.
+
+## Correções do ciclo 1
+
+| ID | Verificação executada | Resultado |
+|---|---|---|
+| A-3 | pergunta que pede serviço, respondida com `2`, `1`, `7`, nome do serviço; troca com "quero fazer uma reclamação" | **corrigido**: a escolha chega ao WF-01. "Regulação de consultas" por extenso devolve a lista de novo (B-21, do WF-01) |
+| M-6 | resposta do n8n perdida após gravar, duas vezes | **corrigido**: o protocolo é informado na hora e nada é negado. Ferramenta acima de 5 s: só por leitura |
+| M-7 | `socorro` atrás de chamada lenta (6 s por chamada) | **corrigido**: 200 em 2 ms (ver M-9) |
+| M-8 | mesma latência | **corrigido**: "Recebi sua mensagem. Já respondo." antes da resposta, que levou 12,2 s |
+| B-16 | leitura do `n8n/README.md` | **incompleto**: linhas 3, 28, 35 e 41 ainda dizem "cinco"; a do portal passou a dizer "seis", mas o portal não usa o WF-06 |
+
+## Critérios da E1.1
+
+| Critério | Como foi verificado | Resultado |
+|---|---|---|
+| Medicamento separado do motivo; "não sei" aceito | n8n real e contingência | passou |
+| Aviso de triagem no início e no protocolo | idem | passou |
+| Minuta sem lista de documentos | `textoResposta` no detalhe | passou |
+| Aviso de finalidade antes do contato | idem | passou |
+| Nome vazio, só números ou "não sei" repete | n8n real (`não sei`, `12345`); vazio nos testes unitários | passou (B-20) |
+| Mostra o número do WhatsApp; "sim" usa esse número | n8n real e contingência | passou (M-10) |
+| Outro número com 10 ou 11 dígitos; inválido repete | `123`, `65 98888-7777`, `+55 65 ...` | passou (B-19) |
+| Resumo com nome e telefone, cancelável | idem | passou |
+| Cancelado ou expirado apaga nome e telefone | "cancelar" e relógio real de 10 minutos (aviso enviado); Redis sem o nome nos dois casos | passou |
+| Detalhe mostra contato; lista não | API do painel | passou; tela no navegador não verificada |
+| Consulta por protocolo sem contato | item aguardando e aprovado | passou |
+| Sem sessão não lê | `GET /painel/itens/:id` | 401 |
+| Logs, indicadores e histórico do n8n sem nome e telefone | logs do backend e n8n; dump de `ficdev_n8n` cerca de 3 min depois; `ficdev_python` sem acesso à coluna | passou. O número do WhatsApp não é enviado ao n8n; nome e número digitado passam por ele e são apagados |
+| Sem IA externa | rede bloqueada no backend, fora Graph falsa e n8n | passou |
+| Item antigo mostra "não informado" | leitura de `detalhe.tsx` | não verificado em navegador |
+| Contingência coleta os mesmos dados e avisos | `docker stop` do n8n, do zero e no meio | passou |
+| Manifestação não pede contato; transplante só orienta | n8n real | passou |
+
+## Migration `20261216120000_contato_triagem`
+
+- O trecho real do `deploy-vps.sh` rodou duas vezes sobre o banco sem as colunas: aplicou, depois só `NOTICE ... already exists, skipping`, código 0.
+- `ficdev_node` pode inserir na coluna nova.
+- Antes da migration: o registro responde "No momento não consigo registrar".
+- SSH, `compose exec`, PostgreSQL 17 e VPS não verificados.
+
+## Problemas abertos
+
+### Médio
+
+#### M-9. Urgência atrás da trava não diz que nada foi registrado e a conversa antiga ainda responde
+
+Onde: `conversa.service.ts`, `responder`, atalho do M-7 (`avancar(null, texto)`).
+
+Reprodução (executada, 6 s por chamada): no passo do município enviar `Sinop` e, 0,5 s depois, `quero me matar`.
+
+Esperado (P-09): orientação, "A coleta foi interrompida e nada foi registrado" e nada mais da coleta. Obtido: só a orientação; 6 s depois chega "Conte o que aconteceu em até 500 caracteres.", mas a coleta já foi apagada. Se a mensagem em andamento for o `sim` da confirmação, chega depois "Não consegui registrar agora. Seus dados foram mantidos: responda sim para tentar de novo", o que é falso (nada ficou guardado; nada foi gravado). Teste: `QA M-9`.
+
+#### M-10. Depois de uma confirmação não entendida, o número do WhatsApp não pode mais ser aceito
+
+Onde: `WF-06.json`, passo `telefone` (`recusouNumero`), e `conversa.ts`, idem.
+
+Reprodução (n8n real e contingência): em "Posso usar o número ...?", responder `sim, pode usar` e depois `sim`.
+
+Esperado: perguntar de novo se pode usar o número. Obtido: "Informe o telefone com DDD" nas duas vezes. Só digitando o número ou cancelando a triagem inteira. Na contingência, `1` também é recusado. Teste: `QA M-10`.
+
+### Baixo
+
+| ID | Problema | Obtido |
+|---|---|---|
+| B-16 | README do n8n | ver acima |
+| B-17 | Primeira mensagem que é pergunta sem serviço perde o aviso de assistente virtual e dados fictícios | n8n real: vem só a lista de serviços |
+| B-18 | Responder `não` à lista de serviços repete a lista | só `cancelar`, `tchau` ou um pedido explícito saem |
+| B-19 | `+55 65 98888-7777` é recusado | repete o pedido de telefone (o critério pede 10 ou 11 dígitos) |
+| B-20 | `prefiro não informar` é aceito como nome | segue para o telefone |
+| B-21 | Nome do serviço "Regulação de consultas" devolve a lista | regra do WF-01, não alterado |
+| B-11 a B-15 | Do parecer anterior, não tratados | não reexaminados |
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| Backend `tsc --noEmit`, `npm run lint`, `build`, `build:seed` | sem erros |
+| Backend `npm test` | 137 passaram; com os testes novos do QA, 137 passaram e 2 falhas esperadas |
+| Backend `npm run test:e2e` | 17 passaram |
+| Backend integração | 22 passaram, 1 falhou só pela versão local do `vector` (0.8.7 em vez de 0.8.2) |
+| Frontend `tsc --noEmit`, `npm run lint` | sem erros; 2 avisos antigos |
+| Frontend `build` e telas | não verificados |
+| `setup.cjs montar` e `verificar` | passaram em 2.42.5 |
+
+Não verificados: n8n 3.5.6, WhatsApp e Biano reais, workflow do GitHub, VPS, stack completa do Compose. O upload do acervo não foi repetido (`compose.yaml` e acervo: ver parecer anterior).
+
+---
+
+# Histórico: parecer da E1 antes das correções (16/12/2026, REPROVADO)
+
+Data: 16/12/2026. Branch `feat/atendimento-agentico-n8n`, árvore sem commit.
+
+## Parecer: REPROVADO
+
+Há um defeito Alto aberto (A-3): a dúvida deixou de aceitar a escolha do serviço. A correção do `EACCES` no acervo passou e pode seguir separada.
+
+## Ambiente
+
+- n8n **2.42.5** real com o `WF-06.json` sem alteração, backend compilado real, Redis 7.4.12, PostgreSQL 16 com pgvector, Graph API falsa.
+- Só na cópia de teste: `typeVersion` do nó Postgres de 2.9 para 2.7 (WF-01, 02 e 05) e a versão fixa da extensão `vector` removida da migration.
+- **n8n 3.5.6 não verificado**: a imagem não está na máquina e não foi baixada.
+- Nenhum `.env` foi lido. Contêineres, volumes e redes do QA foram removidos.
+
+## Matriz da E1
+
+| Critério | Como foi verificado | Resultado |
+|---|---|---|
+| "oi" recebe aviso e "Como posso ajudar?", sem menu | webhook assinado até o WF-06 | passou |
+| Assunto reconhecido é confirmado antes de coletar | idem | passou |
+| Não reconhecido: pergunta do que se trata, sem lista | idem | passou; na primeira mensagem vem só "Como posso ajudar?" |
+| Uma pergunta por mensagem, resumo, confirmação | reclamação e renovação, conferidas no banco | passou |
+| Depois do protocolo pergunta se há algo mais; "não" despede | idem | passou |
+| Cobre as manifestações e SES01 | reclamação, elogio e renovação no n8n real | passou; sugestão, providências e inicial só nos testes unitários ou não verificados |
+| Cobre consulta por protocolo | próprio número, outro número, item aprovado no painel | passou |
+| Cobre dúvida como hoje | pergunta e resposta ao WF-01 | **falhou** (A-3) |
+| Transplante e denúncia só orientam | n8n real | passou |
+| 10 minutos encerra, avisa e apaga | relógio real: aviso após 621 s e 604 s | passou; sem aviso após urgência, "tchau" ou atendimento finalizado |
+| Limite de 30 mensagens, um aviso; urgência responde | n8n real | passou |
+| Limite de 3 registros por dia | n8n real | passou |
+| Histórico do n8n sem conteúdo | dump de `ficdev_n8n` cerca de 3 min depois; log do n8n e do backend | passou (relato, descrição, texto aprovado e telefone ausentes) |
+| Reentrega não duplica | mesmo `id` duas vezes | passou |
+| n8n fora ou travado: contingência P-12 | `docker stop` e `docker pause` | passou com ressalvas (M-6, B-11) |
+| Urgência sempre responde (P-09) | durante coleta, limitado, n8n parado | passou; **falha atrás de resposta lenta** (M-7) |
+| Avisa que recebeu quando passar de 8 s | latência injetada: 12,3 s sem aviso | **falhou** (M-8, já declarado pelo dev) |
+
+## Pontos pedidos
+
+| Ponto | Resultado |
+|---|---|
+| WF-06 com backend real | Ferramentas `registrar` e `consultar` chamadas pelo n8n com sucesso. Sem token ou token errado: 403. Sessão inválida: 400. Sem resumo: 409. Só em 2.42.5. |
+| `setup.cjs verificar` | `montar` e `verificar` passaram em 2.42.5, com a nova checagem da conversa. A falha da checagem (caso negativo) não foi provocada. O SSH e o `compose exec` do deploy não foram executados. |
+| Limpeza de execuções em todos os workflows | Execuções sem histórico foram apagadas. Um workflow de controle com `saveDataSuccessExecution: all` manteve a execução. Efeito observado: só antecipa a remoção definitiva do que o n8n já marcou para apagar. Resíduo em WAL do PostgreSQL não verificado. |
+| Upload no acervo (`acervo-init`) | Volume já criado, de `root`, com arquivo 0600: upload 500 `EACCES` antes; depois do serviço `acervo-init` do `compose.yaml`, upload 201 e download 200. Uid 10001 leu o arquivo novo e o antigo e não gravou. Rodar duas vezes não falha. `up --wait` com serviço que termina: ok em Compose mínimo 2.40.3. Imagem trocada por `postgres:16` no teste (a 17.12 não abre nesta máquina). `backend-python` real e ingestão não verificados. |
+
+## Problemas abertos
+
+### Alto
+
+#### A-3. Responder à pergunta da dúvida encerra o atendimento ou se perde
+
+Onde: `n8n/workflows/WF-06.json`, nó "Aplicar regras". Toda dúvida grava o passo `mais`, mesmo quando o WF-01 devolve uma pergunta. No passo `mais`, `2` casa com "não".
+
+Reprodução (n8n real): enviar `como faço para agendar consulta?`. A resposta pede "Digite o número ou o nome" com 9 serviços. Responder:
+
+| Resposta | Obtido |
+|---|---|
+| `2` | "Certo. Atendimento finalizado. Até logo!" |
+| `1` | "Como posso ajudar?" |
+| `7` ou `Regulação de consultas` | "Não entendi bem..." |
+| `Medicamentos de alto custo` | oferece abrir um pedido |
+
+Esperado: o WF-01 recebe a escolha, como antes (E1 cobre "dúvida como hoje"). Obtido: a escolha nunca chega ao WF-01. Teste: `QA A-3` em `conversa.n8n.spec.ts`.
+
+### Médio
+
+#### M-6. O cidadão ouve "nada foi registrado" sobre um item gravado
+
+Reprodução (executada): no resumo, responder `sim`; a ferramenta grava e a resposta do n8n se perde (simulado no `fetch` do backend). O cidadão recebe "Não entendi" com "1. Confirmar 2. Não registrar", sem aviso de instabilidade e sem protocolo. Responder `2`.
+
+Esperado: informar o protocolo, ou não negar o registro. Obtido: "Certo. Nada foi registrado." e o item `PERDA tres` no banco. Responder `1` ou `sim` devolve o protocolo sem duplicar. Pela leitura, o mesmo vale se a ferramenta passar dos 5 s do nó HTTP e o cidadão enviar "cancelar" (não executado). Teste: `QA M-6`.
+
+#### M-7. Urgência falha se a mensagem anterior ainda está em processamento
+
+Onde: `conversa.service.ts`, `comTrava` espera 8 s; a mensagem anterior pode levar até 16 s (WF-06 mais dúvida).
+
+Reprodução (executada, 6 s injetados em cada chamada ao n8n): enviar `como faço para pedir?` e, 0,5 s depois, `socorro`.
+
+Esperado: orientação 192/190. Obtido: HTTP 502 após 8 s, nada enviado. A orientação só chega se o Biano reentregar (não verificado). Exige n8n lento, mas envolve risco à vida: recomendo corrigir junto com A-3, respondendo a urgência antes da trava.
+
+#### M-8. Sem aviso de "recebi" acima de 8 s
+
+Critério geral da Parte 2 não atendido. Com 6 s por chamada, a dúvida levou 12,3 s sem aviso. A premissa do dev ("acima de 8 s vale a contingência") cobre cada chamada, não a soma.
+
+### Baixo
+
+| ID | Problema | Obtido |
+|---|---|---|
+| B-11 | Contingência no resumo não aceita `sim`, que a pergunta anterior pedia | "Não entendi. Responda com o número" (n8n parado) |
+| B-12 | Confirmações naturais recusadas: `sim, isso`, `sim por favor` (na ciência), `sim, pode registrar` | repete a pergunta |
+| B-13 | No passo do relato, `quero sair` vira o relato | resumo com "Relato: quero sair" |
+| B-14 | Limite de 3 registros só é informado depois de toda a coleta | n8n real |
+| B-15 | `meu pai caiu e não acorda` e `estou passando mal` não acionam urgência | "Como posso ajudar?". Limite conhecido das frases fixas; decisão do product-owner |
+| B-16 | `n8n/README.md` ainda diz "cinco workflows" | por leitura |
+
+Para o product-owner: N-1 foi reinterpretado (o relato agora passa pelo n8n). A limpeza foi verificada, mas o texto fica no banco do n8n por até alguns minutos.
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| Backend `tsc --noEmit`, `npm run lint`, `build`, `build:seed` | sem erros |
+| Backend `npm test` | 129 passaram; com os testes do QA, 129 passaram e 2 falhas esperadas |
+| Backend `npm run test:e2e` | 17 passaram |
+| Backend integração | não executada |
+| Frontend `tsc --noEmit`, `npm run lint` | sem erros; 2 avisos de lint (sem mudança no frontend) |
+| Frontend `build` e testes | build não executado; não há script de testes |
+
+Não verificados: n8n 3.5.6, WhatsApp e Biano reais, workflow do GitHub e VPS, stack completa do Compose.
+
+---
+
+# Histórico: parecer anterior (15/12/2026)
+
+Não revalidado nesta rodada. M-5, N-2 e os itens Baixo abaixo não foram reexaminados.
 
 Data: 15/12/2026. Branch `feat/whatsapp-solicitacao-manifestacao`.
 
-## Parecer: APROVADO
+### Parecer: APROVADO
 
 Revalidação da árvore mesclada com `origin/develop` (merge em andamento, sem commit), com o login JWT do `develop` e P-10 em `auth.service.ts`. Não há problema Crítico nem Alto introduzido por esta entrega.
 
@@ -12,7 +228,7 @@ Antes de publicar:
 - Não expor o frontend publicamente sem tratar o risco de `/gestor/whatsapp` (abaixo).
 - Não rodar o seed em base acessível a outras pessoas: ele cria um gestor com senha pública.
 
-## Resultado por tema
+### Resultado por tema
 
 | Tema | Verificação executada | Resultado |
 |---|---|---|
@@ -24,7 +240,7 @@ Antes de publicar:
 | A-1, M-2 | falha injetada | seguem corrigidos |
 | A-2 | tabela ausente | segue corrigido: tudo vira dúvida, nenhum `Processo`, urgência continua respondendo |
 
-## Deploy
+### Deploy
 
 `deploy-vps.sh` executado em uma HOME temporária, com o nome do projeto trocado para `qawa-deploy`.
 
@@ -42,11 +258,11 @@ Não verificado: n8n e `backend-python` em execução, rollback do script, e a c
 
 O `.env` fica com a linha vazia `JWT_SECRET=` e a gerada no fim; a última vale.
 
-## Problemas abertos
+### Problemas abertos
 
-### Médio
+#### Médio
 
-#### M-5. "Sair" não invalida o token
+##### M-5. "Sair" não invalida o token
 
 Onde: `frontend/.../manifestacoes/sair.tsx` só apaga o token do navegador. O backend não tem revogação.
 
@@ -56,7 +272,7 @@ Esperado (H-01): rotas protegidas voltam a ser recusadas. Obtido: 200 até expir
 
 É o desenho do login do `develop`, escolhido pelo usuário. Exige que o token tenha vazado antes. Com "Lembrar de mim", ele fica em `localStorage`. O product-owner deve ajustar o critério ou pedir revogação.
 
-### Baixo
+#### Baixo
 
 | ID | Problema | Reprodução | Esperado / obtido |
 |---|---|---|---|
@@ -72,13 +288,13 @@ Esperado (H-01): rotas protegidas voltam a ser recusadas. Obtido: 200 até expir
 | B-5 | Minuta sem documentos com o seed padrão | Rodada anterior | Cadastrar requisitos antes da demonstração |
 | B-6 | Links da auditoria simulada não abrem | `auditoria/acesso.ts` (por leitura) | Já consta nas pendências |
 
-### Riscos vindos do `develop` (não contam no parecer)
+#### Riscos vindos do `develop` (não contam no parecer)
 
 - **Alto se o frontend for público:** `/gestor/whatsapp` é `@Public`. Sem sessão, `GET` retorna 200 e `POST conectar` e `apagar` chegam ao serviço (503 aqui por falta de configuração).
 - O gestor de demonstração do seed (`ana@ses.mt.gov.br` / `senha-local`) entra onde o seed tiver sido executado (confirmado no banco descartável). Os vínculos de catálogo necessários são criados pelo mesmo seed: em base compartilhada, cadastre-os por outro meio ou troque a senha em seguida.
 - `/api/node/api-json` expõe a documentação da API sem sessão.
 
-## Comandos
+### Comandos
 
 | Comando | Resultado |
 |---|---|
@@ -91,11 +307,11 @@ Esperado (H-01): rotas protegidas voltam a ser recusadas. Obtido: 200 até expir
 | Frontend `npm run lint` | 0 erros, 2 avisos |
 | Frontend testes | o projeto não tem script de testes |
 
-## Como foi testado
+### Como foi testado
 
 PostgreSQL 17 com pgvector e Redis 7 descartáveis; backend compilado; `fetch` para Graph API e n8n substituído; frontend no deploy simulado, verificado no Chrome headless. Nenhum `.env` do repositório foi lido e nenhuma mensagem real saiu. Não houve commit, merge, push nem deploy, e o merge em andamento não foi tocado. Contêineres, volumes e imagens criados pelo QA foram removidos.
 
-## Matriz de critérios
+### Matriz de critérios
 
 "Passou" significa verificado por execução nesta rodada, sobre a árvore mesclada, salvo indicação.
 
@@ -144,6 +360,6 @@ PostgreSQL 17 com pgvector e Redis 7 descartáveis; backend compilado; `fetch` p
 | RNF-06 resposta em até 8 s | só ambiente local com serviços falsos | não verificável |
 | Envio real pelo WhatsApp, VPS | fora do permitido | não verificado |
 
-## Testes do QA no repositório
+### Testes do QA no repositório
 
 `backend/src/modules/chatbot/conversa.qa.spec.ts` e `backend/src/modules/item/item.service.qa.spec.ts`, incluídos nos 105. Não há `it.fails` pendente.

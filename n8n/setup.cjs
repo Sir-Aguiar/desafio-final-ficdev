@@ -12,7 +12,7 @@ const BASE = 'http://127.0.0.1:5678';
 const MARCA = path.join(os.homedir(), '.n8n', 'ficdev-setup.sha256');
 const ERRO = '/tmp/ficdev-setup.erro';
 // Sub-workflows primeiro, entrada por último.
-const ORDEM = ['005', '002', '003', '004', '001'].map((n) => `FicdevSesMtWF${n}`);
+const ORDEM = ['005', '002', '003', '004', '006', '001'].map((n) => `FicdevSesMtWF${n}`);
 const CREDENCIAIS = {
   banco: { id: 'FicdevCredPg0001', name: 'ficdev_chatbot', type: 'postgres' },
   webhook: { id: 'FicdevCredHd0001', name: 'ficdev webhook', type: 'httpHeaderAuth' },
@@ -160,11 +160,32 @@ async function verificar() {
     });
     const corpo = await resposta.json().catch(() => ({}));
     if (resposta.ok && String(corpo.desfecho).startsWith('ORIENTACAO'))
-      return console.log(`[setup] Webhook respondeu: ${corpo.desfecho}.`);
+      return verificarConversa(chave);
     ultimo = `HTTP ${resposta.status} ${corpo.desfecho ?? ''}`;
     await esperar(3000);
   }
   throw new Error(`O webhook não respondeu ao evento sintético (${ultimo}).`);
+}
+
+/** Uma saudação sintética: nada é registrado nem enviado. */
+async function verificarConversa(chave) {
+  const resposta = await fetch(`${BASE}/webhook/atendimento-mt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Saude-Hml-Key': chave },
+    body: JSON.stringify({
+      sessao: randomUUID(),
+      texto: 'oi',
+      conversa: null,
+      novo_id: randomUUID(),
+      tipos: { solicitacao: [], manifestacao: [] },
+      limite_texto: 500,
+      registro_disponivel: false,
+    }),
+  });
+  const corpo = await resposta.json().catch(() => ({}));
+  if (!resposta.ok || !String(corpo.resposta).includes('Como posso ajudar?'))
+    throw new Error(`A conversa não respondeu (HTTP ${resposta.status}).`);
+  console.log('[setup] Webhooks de orientação e conversa responderam.');
 }
 
 async function principal(modo) {

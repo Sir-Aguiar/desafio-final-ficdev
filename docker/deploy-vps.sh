@@ -130,6 +130,11 @@ aplicar_migracao() {
 }
 aplicar_migracao 20261215230000_conteudo_processo ConteudoProcesso
 aplicar_migracao 20261216120000_recuperacao_senha RecuperacaoSenha
+# Só acrescenta colunas (ADD COLUMN IF NOT EXISTS): pode rodar a cada deploy.
+if ! psql_app < "$release/backend/prisma/migrations/20261216120000_contato_triagem/migration.sql"; then
+  echo "Não foi possível aplicar a migration contato_triagem. A aplicação anterior foi preservada." >&2
+  exit 1
+fi
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

@@ -180,6 +180,9 @@ model ConteudoProcesso {
   relato        String
   textoResposta String   @default("")
   versao        Int      @default(1)
+  medicamento     String?
+  contatoNome     String?
+  contatoTelefone String?
   processo      Processo @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@schema("operacao")

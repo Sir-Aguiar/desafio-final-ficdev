@@ -108,9 +108,23 @@ export function DetalheDoItem({ id }: { id: string }) {
           <dt className="text-muted">Registrado em</dt>
           <dd>{formatarDataHora(item.abertoEm)}</dd>
           <dt className="text-muted">
-            {item.fluxo === "solicitacao" ? "Descrição" : "Relato"}
+            {item.fluxo === "solicitacao" ? "Motivo" : "Relato"}
           </dt>
           <dd className="break-words whitespace-pre-wrap">{item.relato}</dd>
+          {item.fluxo === "solicitacao" ? (
+            <>
+              <dt className="text-muted">Medicamento</dt>
+              <dd className="break-words">
+                {item.medicamento ?? "não informado"}
+              </dd>
+              <dt className="text-muted">Nome para contato</dt>
+              <dd className="break-words">
+                {item.contatoNome ?? "não informado"}
+              </dd>
+              <dt className="text-muted">Telefone para contato</dt>
+              <dd>{item.contatoTelefone ?? "não informado"}</dd>
+            </>
+          ) : null}
         </dl>
       </section>
 

@@ -8,6 +8,8 @@ import { ChatbotController } from './chatbot.controller.js';
 import { ChatbotGuard } from './chatbot.guard.js';
 import { ChatbotService } from './chatbot.service.js';
 import { ConversaService } from './conversa.service.js';
+import { FerramentasController } from './ferramentas.controller.js';
+import { InatividadeService } from './inatividade.service.js';
 import { ItemModule } from '../item/item.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
@@ -16,6 +18,7 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
   imports: [RedisModule, ItemModule],
   controllers: [
     ChatbotController,
+    FerramentasController,
     WhatsappController,
     WhatsappGestorController,
   ],
@@ -23,6 +26,7 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
     ChatbotGuard,
     ChatbotService,
     ConversaService,
+    InatividadeService,
     WhatsappGestorService,
     WhatsappCanalService,
     { provide: ChatbotRepository, useClass: PrismaChatbotRepository },

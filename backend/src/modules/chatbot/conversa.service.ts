@@ -7,23 +7,80 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
-import { ItemService } from '../item/item.service.js';
+import { ItemService, type NovoItem } from '../item/item.service.js';
 import { situacoes } from '../item/item.js';
 import {
   avancar,
+  AVISO_TRIAGEM,
   avisoSomenteTexto,
+  emColeta,
+  MENU,
   type Conversa,
   type Passo,
 } from './conversa.js';
+import {
+  dadosDoRegistro,
+  type Decisao,
+  type Orquestrar,
+} from './orquestracao.js';
 
 // 24 h de prazo mais 24 h para o Redis apagar o que foi abandonado.
 const VALIDADE_SEGUNDOS = 48 * 60 * 60;
 const AVISO_PROTOTIPO = 'Este não é um protocolo oficial da SES.';
 
+// P-14 e P-15.
+const INATIVIDADE_MS = 10 * 60 * 1000;
+const JANELA_SEGUNDOS = 10 * 60;
+const LIMITE_MENSAGENS = 30;
+const DIA_SEGUNDOS = 24 * 60 * 60;
+const LIMITE_REGISTROS = 3;
+const PRAZOS = 'chatbot:wa:prazos';
+
+const AVISO_LIMITE =
+  'Você enviou muitas mensagens. Aguarde alguns minutos para continuar. Em caso de emergência, ligue 192.';
+const ENCERRADO_POR_TEMPO =
+  'Encerrei o atendimento por falta de resposta. Os dados não confirmados foram apagados; o que já foi registrado continua.';
+const CONTINGENCIA = 'Estou com uma instabilidade. Responda pelo menu.';
+const SEM_DUVIDAS = 'Não consigo responder dúvidas agora. Tente mais tarde.';
+
+/** `pergunta`: o workflow de dúvida espera uma resposta. */
+export type Duvida = () => Promise<string | { pergunta: string }>;
+
 type Estado = {
   conversa: Conversa | null;
   ultima?: { id: string; resposta: string };
+  /** Quando há resposta pendente: prazo e para onde avisar o encerramento. */
+  expiraEm?: number;
+  destino?: string;
 };
+
+const chaveDoEstado = (sessaoRef: string) => `chatbot:wa:conversa:${sessaoRef}`;
+const chaveDaTrava = (sessaoRef: string) => `chatbot:wa:trava:${sessaoRef}`;
+const chaveDoRegistrado = (sessaoRef: string) =>
+  `chatbot:wa:registrado:${sessaoRef}`;
+const chaveDaUrgencia = (sessaoRef: string) =>
+  `chatbot:wa:urgencia:${sessaoRef}`;
+
+const mensagemDeRegistro = (protocolo: string, fluxo?: string) =>
+  `Registrado. Protocolo: ${protocolo}\nUm servidor vai analisar. ${AVISO_PROTOTIPO}${
+    fluxo === 'solicitacao' ? ` ${AVISO_TRIAGEM}` : ''
+  }`;
+
+/** Dados do item a partir do que está guardado, ou `null` se incompleto. */
+function novoItem(
+  sessaoRef: string,
+  conversa: Conversa | null,
+  destino?: string,
+): NovoItem | null {
+  const dados = dadosDoRegistro.safeParse(conversa);
+  if (!dados.success) return null;
+  const { texto, nome, telefone, medicamento, ...resto } = dados.data;
+  const base = { ...resto, sessaoRef, relato: texto };
+  if (resto.fluxo !== 'solicitacao') return base;
+  const contatoTelefone = telefone === 'whatsapp' ? destino : telefone;
+  if (!contatoTelefone) return null;
+  return { ...base, medicamento, contatoNome: nome, contatoTelefone };
+}
 
 @Injectable()
 export class ConversaService {
@@ -34,60 +91,89 @@ export class ConversaService {
     @Inject(ItemService) private readonly itens: ItemService,
   ) {}
 
-  /** `texto` nulo indica mídia. `duvida` mantém o atendimento pelo workflow. */
+  /**
+   * `texto` nulo indica mídia. O n8n conduz (`orquestrar`); o menu local é a
+   * contingência. Resposta vazia significa que nada deve ser enviado.
+   */
   async responder(
     sessaoRef: string,
     mensagemId: string,
     texto: string | null,
-    duvida: () => Promise<string>,
+    duvida: Duvida,
+    orquestrar: Orquestrar,
+    destino?: string,
   ): Promise<string> {
+    // M-7: a urgência não espera a mensagem anterior terminar.
+    if (texto !== null && (await this.ocupada(sessaoRef))) {
+      const urgencia = avancar(null, texto);
+      if (urgencia.acao === 'responder' && urgencia.urgente) {
+        await this.redis.client.set(
+          chaveDaUrgencia(sessaoRef),
+          mensagemId,
+          'EX',
+          60,
+        );
+        await this.redis.client.del(chaveDoEstado(sessaoRef));
+        await this.redis.client.zrem(PRAZOS, sessaoRef);
+        return urgencia.resposta;
+      }
+    }
     return this.comTrava(sessaoRef, async () => {
-      const chave = `chatbot:wa:conversa:${sessaoRef}`;
+      await this.redis.client.del(chaveDaUrgencia(sessaoRef));
+      const chave = chaveDoEstado(sessaoRef);
       const salvo = await this.redis.client.get(chave);
       const estado: Estado = salvo
         ? (JSON.parse(salvo) as Estado)
         : { conversa: null };
       // Reentrega: devolve a mesma resposta sem avançar outra vez.
       if (estado.ultima?.id === mensagemId) return estado.ultima.resposta;
-      if (texto === null) return avisoSomenteTexto(estado.conversa);
 
-      const passo = avancar(estado.conversa, texto);
-      // Sem o schema, tudo segue como dúvida, como antes desta entrega. Com
-      // coleta em andamento, o texto nunca vai ao workflow, haja o que houver.
-      const coletando = !['livre', 'menu'].includes(
-        estado.conversa?.passo ?? 'livre',
+      const venceu = !!estado.expiraEm && Date.now() > estado.expiraEm;
+      const atual = venceu ? null : estado.conversa;
+      // A urgência (P-09) vem antes do limite, do schema e do workflow.
+      // M-6: se o item já foi gravado, a coleta não vale mais.
+      const gravado = await this.jaRegistrado(sessaoRef, atual);
+      const fixo =
+        texto === null ? null : avancar(gravado ? null : atual, texto);
+      const urgente = fixo?.acao === 'responder' && fixo.urgente;
+      const mensagens = await this.contarMensagem(sessaoRef);
+      if (!urgente && mensagens > LIMITE_MENSAGENS)
+        return mensagens === LIMITE_MENSAGENS + 1 ? AVISO_LIMITE : '';
+
+      let { conversa, resposta } = urgente
+        ? { conversa: fixo.conversa, resposta: fixo.resposta }
+        : (gravado ??
+          (await this.conduzir(
+            sessaoRef,
+            atual,
+            texto,
+            duvida,
+            orquestrar,
+            destino,
+          )));
+      // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
+      if (!urgente && !gravado)
+        ({ conversa, resposta } = (await this.jaRegistrado(
+          sessaoRef,
+          atual,
+        )) ?? { conversa, resposta });
+      if (venceu && !urgente)
+        resposta = `${ENCERRADO_POR_TEMPO}\n\n${resposta}`;
+
+      resposta = resposta.replaceAll(
+        '[[telefone]]',
+        destino ?? 'deste WhatsApp',
       );
-      // A orientação de urgência não depende do schema.
-      const urgente = passo.acao === 'responder' && passo.urgente;
-      if (
-        !coletando &&
-        passo.acao !== 'duvida' &&
-        !urgente &&
-        !(await this.itens.disponivel())
-      )
-        return duvida();
-      let conversa = passo.conversa;
-      let resposta: string;
-      if (passo.acao === 'duvida') {
-        resposta = await duvida();
-        if (!salvo) return resposta;
-      } else if (passo.acao === 'registrar') {
-        ({ conversa, resposta } = await this.registrar(sessaoRef, passo));
-      } else if (passo.acao === 'consultar') {
-        try {
-          resposta = await this.consultar(sessaoRef, passo.protocolo);
-        } catch (erro) {
-          this.registrarFalha('consultar', erro);
-          conversa = { passo: 'protocolo', atualizadoEm: Date.now() };
-          resposta =
-            'Não consegui consultar agora. Envie o protocolo de novo ou "cancelar".';
-        }
-      } else {
-        resposta = passo.resposta;
-      }
+      // Uma urgência chegou enquanto esta mensagem era tratada: nada a guardar.
+      if (await this.redis.client.get(chaveDaUrgencia(sessaoRef)))
+        return resposta;
+
+      const aguarda = !!conversa && conversa.passo !== 'livre';
+      const expiraEm = Date.now() + INATIVIDADE_MS;
       const novo: Estado = {
         conversa,
         ultima: { id: mensagemId, resposta },
+        ...(aguarda && { expiraEm, destino }),
       };
       await this.redis.client.set(
         chave,
@@ -95,24 +181,209 @@ export class ConversaService {
         'EX',
         VALIDADE_SEGUNDOS,
       );
+      if (aguarda) await this.redis.client.zadd(PRAZOS, expiraEm, sessaoRef);
+      else await this.redis.client.zrem(PRAZOS, sessaoRef);
       return resposta;
     });
   }
 
-  private async registrar(sessaoRef: string, { conversa }: Passo) {
-    const { fluxo, tipo, municipio, texto, operacaoId } = conversa;
+  /** Finaliza quem passou 10 minutos sem responder (P-14). */
+  async encerrarInativos(
+    avisar: (destino: string, mensagem: string) => Promise<void>,
+  ) {
+    const vencidos = await this.redis.client.zrangebyscore(
+      PRAZOS,
+      0,
+      Date.now(),
+    );
+    for (const sessaoRef of vencidos) {
+      try {
+        await this.comTrava(sessaoRef, async () => {
+          // Outra mensagem pode ter renovado o prazo enquanto esperava.
+          const prazo = await this.redis.client.zscore(PRAZOS, sessaoRef);
+          if (!prazo || Number(prazo) > Date.now()) return;
+          const chave = chaveDoEstado(sessaoRef);
+          const salvo = await this.redis.client.get(chave);
+          await this.redis.client.del(chave);
+          await this.redis.client.zrem(PRAZOS, sessaoRef);
+          const destino = salvo && (JSON.parse(salvo) as Estado).destino;
+          if (destino) await avisar(destino, ENCERRADO_POR_TEMPO);
+        });
+      } catch (erro) {
+        this.registrarFalha('encerrar', erro);
+      }
+    }
+  }
+
+  /** Ferramenta do n8n: grava o resumo guardado, nunca o que o n8n mandar. */
+  async registrarConfirmado(sessaoRef: string) {
+    const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+    const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
+    const novo = novoItem(sessaoRef, estado?.conversa ?? null, estado?.destino);
+    return novo ? this.registrarComLimite(novo) : undefined;
+  }
+
+  /** Ferramenta do n8n e contingência: situação de um item do próprio número. */
+  async consultar(sessaoRef: string, protocolo: string) {
+    const item = await this.itens.consultar(protocolo, sessaoRef);
+    if (!item)
+      return 'Não encontrei um registro com esse protocolo para este número.';
+    const base = `Situação: ${item.situacao}.`;
+    if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;
+    if (
+      item.situacao === situacoes.CORRECAO ||
+      item.situacao === situacoes.REPROVADO
+    )
+      return `${base}\nPara continuar, abra um novo registro.`;
+    return base;
+  }
+
+  private async conduzir(
+    sessaoRef: string,
+    atual: Conversa | null,
+    texto: string | null,
+    duvida: Duvida,
+    orquestrar: Orquestrar,
+    destino?: string,
+  ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    let decisao: Decisao;
     try {
-      const protocolo = await this.itens.registrar({
-        sessaoRef,
-        operacaoId: operacaoId!,
-        fluxo: fluxo!,
-        tipo: tipo!,
-        municipio: municipio!,
-        relato: texto!,
+      decisao = await orquestrar({
+        conversa: atual,
+        registroDisponivel: await this.itens.disponivel(),
       });
+      // N-1: com coleta em andamento, o texto nunca vai ao workflow de dúvida.
+      if (decisao.acao === 'duvida' && emColeta(atual))
+        throw new Error('Ação recusada.');
+    } catch (erro) {
+      this.registrarFalha('conduzir', erro);
+      return this.contingencia(sessaoRef, atual, texto, destino);
+    }
+    const conversa = { ...decisao.conversa, atualizadoEm: Date.now() };
+    if (decisao.acao !== 'duvida')
+      return { conversa, resposta: decisao.resposta };
+    const orientacao = await duvida().catch(() => SEM_DUVIDAS);
+    // A-3: se o WF-01 perguntou algo, a próxima mensagem responde a ele.
+    if (typeof orientacao !== 'string')
       return {
-        conversa: { passo: 'livre', atualizadoEm: Date.now() } as Conversa,
-        resposta: `Registrado. Protocolo: ${protocolo}\nUm servidor vai analisar. ${AVISO_PROTOTIPO}\nPara consultar, envie "menu" e escolha a opção 4.`,
+        conversa: { ...conversa, passo: 'duvida' },
+        resposta: orientacao.pergunta,
+      };
+    return { conversa, resposta: `${orientacao}\n\n${decisao.resposta}` };
+  }
+
+  /** P-12: menu numerado enquanto o n8n está fora. Nada vai a workflow. */
+  private async contingencia(
+    sessaoRef: string,
+    atual: Conversa | null,
+    texto: string | null,
+    destino?: string,
+  ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    if (texto === null)
+      return { conversa: atual, resposta: avisoSomenteTexto(atual) };
+    const noMenu = (aviso: string) => ({
+      conversa: { passo: 'menu' as const, atualizadoEm: Date.now() },
+      resposta: `${aviso}\n\n${MENU}`,
+    });
+    const coletando = emColeta(atual);
+    if (!coletando && !(await this.itens.disponivel()))
+      return {
+        conversa: null,
+        resposta: 'Atendimento indisponível agora. Tente mais tarde.',
+      };
+    if (!coletando && atual?.passo !== 'menu') return noMenu(CONTINGENCIA);
+
+    const passo = avancar(atual, texto);
+    if (passo.acao === 'duvida' || (!coletando && texto.trim() === '1'))
+      return noMenu(SEM_DUVIDAS);
+    if (passo.acao === 'registrar')
+      return this.registrar(sessaoRef, passo, destino);
+    if (passo.acao === 'consultar') {
+      try {
+        return {
+          conversa: passo.conversa,
+          resposta: await this.consultar(sessaoRef, passo.protocolo),
+        };
+      } catch (erro) {
+        this.registrarFalha('consultar', erro);
+        return {
+          conversa: { passo: 'protocolo', atualizadoEm: Date.now() },
+          resposta:
+            'Não consegui consultar agora. Envie o protocolo de novo ou "cancelar".',
+        };
+      }
+    }
+    return { conversa: passo.conversa, resposta: passo.resposta };
+  }
+
+  private async jaRegistrado(sessaoRef: string, conversa: Conversa | null) {
+    if (!conversa?.operacaoId) return null;
+    const salvo = await this.redis.client.get(chaveDoRegistrado(sessaoRef));
+    if (!salvo) return null;
+    const feito = JSON.parse(salvo) as {
+      operacaoId: string;
+      protocolo: string;
+    };
+    if (feito.operacaoId !== conversa.operacaoId) return null;
+    return {
+      conversa: { passo: 'mais', atualizadoEm: Date.now() } as Conversa,
+      resposta: `${mensagemDeRegistro(feito.protocolo, conversa.fluxo)}\n\nPosso ajudar em algo mais?`,
+    };
+  }
+
+  private async ocupada(sessaoRef: string) {
+    return !!(await this.redis.client.get(chaveDaTrava(sessaoRef)));
+  }
+
+  private async contarMensagem(sessaoRef: string) {
+    const chave = `chatbot:wa:limite:mensagens:${sessaoRef}`;
+    const total = await this.redis.client.incr(chave);
+    if (total === 1) await this.redis.client.expire(chave, JANELA_SEGUNDOS);
+    return total;
+  }
+
+  /** `null` quando o número já fez os registros do dia (P-15). */
+  private async registrarComLimite(novo: NovoItem) {
+    const chave = `chatbot:wa:limite:registros:${novo.sessaoRef}`;
+    const feitos = await this.redis.client.smembers(chave);
+    // Repetir a mesma confirmação não conta de novo.
+    if (!feitos.includes(novo.operacaoId) && feitos.length >= LIMITE_REGISTROS)
+      return null;
+    const protocolo = await this.itens.registrar(novo);
+    await this.redis.client.set(
+      chaveDoRegistrado(novo.sessaoRef),
+      JSON.stringify({ operacaoId: novo.operacaoId, protocolo }),
+      'EX',
+      VALIDADE_SEGUNDOS,
+    );
+    await this.redis.client.sadd(chave, novo.operacaoId);
+    if (!feitos.length) await this.redis.client.expire(chave, DIA_SEGUNDOS);
+    return protocolo;
+  }
+
+  private async registrar(
+    sessaoRef: string,
+    { conversa }: Passo,
+    destino?: string,
+  ) {
+    const { fluxo } = conversa;
+    try {
+      const novo = novoItem(sessaoRef, conversa, destino);
+      if (!novo) throw new Error('Dados incompletos.');
+      const protocolo = await this.registrarComLimite(novo);
+      const conversaLivre: Conversa = {
+        passo: 'livre',
+        atualizadoEm: Date.now(),
+      };
+      if (!protocolo)
+        return {
+          conversa: conversaLivre,
+          resposta:
+            'Você atingiu o limite de registros por hoje. Nada foi registrado. Tente amanhã.',
+        };
+      return {
+        conversa: conversaLivre,
+        resposta: `${mensagemDeRegistro(protocolo, fluxo)}\nPara consultar, envie "menu" e escolha a opção 4.`,
       };
     } catch (erro) {
       this.registrarFalha('registrar', erro);
@@ -131,23 +402,9 @@ export class ConversaService {
     );
   }
 
-  private async consultar(sessaoRef: string, protocolo: string) {
-    const item = await this.itens.consultar(protocolo, sessaoRef);
-    if (!item)
-      return 'Não encontrei um registro com esse protocolo para este número.';
-    const base = `Situação: ${item.situacao}.`;
-    if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;
-    if (
-      item.situacao === situacoes.CORRECAO ||
-      item.situacao === situacoes.REPROVADO
-    )
-      return `${base}\nPara continuar, abra um novo registro: envie "menu".`;
-    return base;
-  }
-
   /** Mensagens seguidas do mesmo número são tratadas uma de cada vez. */
   private async comTrava<T>(sessaoRef: string, operacao: () => Promise<T>) {
-    const trava = `chatbot:wa:trava:${sessaoRef}`;
+    const trava = chaveDaTrava(sessaoRef);
     const dono = randomUUID();
     for (let tentativa = 0; ; tentativa++) {
       if (await this.redis.client.set(trava, dono, 'EX', 30, 'NX')) break;
