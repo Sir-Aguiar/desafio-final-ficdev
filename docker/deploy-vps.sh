@@ -82,7 +82,12 @@ print("services:")
 for name, service in services.items():
     if service.get("build"):
         print(f"  {name}:")
-        print(f"    image: ficdev-develop/{name}:{sys.argv[1]}")
+        # O seed usa a imagem do backend e só roda pelo `compose run` do workflow,
+        # depois das migrations e com o gestor definido nos secrets.
+        imagem = "backend-node" if name == "backend-seed" else name
+        print(f"    image: ficdev-develop/{imagem}:{sys.argv[1]}")
+        if name == "backend-seed":
+            print("    profiles: [manual]")
     elif name == "redis-1":
         print(f"  {name}:")
     if name in ("postgres", "redis-1"):

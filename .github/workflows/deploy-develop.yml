@@ -120,12 +120,10 @@ jobs:
             "umask 077; cat > \"\$HOME/ficdev-develop/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
           ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh
 
-          if [[ -z "$GESTOR_EMAIL" && -z "$GESTOR_SENHA" ]]; then
-            exit 0
+          if [[ -n "$GESTOR_EMAIL" && -z "$GESTOR_SENHA" ]]; then
+            echo "::warning::DEV_GESTOR_EMAIL é ignorado sem DEV_GESTOR_SENHA."
           fi
-          : "${GESTOR_EMAIL:?Configure DEV_GESTOR_EMAIL}"
-          : "${GESTOR_SENHA:?Configure DEV_GESTOR_SENHA}"
-          # A senha segue só pela entrada padrão. Conta existente não muda.
-          printf '%s\n' "$GESTOR_EMAIL" "${GESTOR_NOME:-Gestor}" "$GESTOR_SENHA" |
+          # Seed só em banco vazio. A senha segue pela entrada padrão.
+          printf '%s\n' "$GESTOR_EMAIL" "$GESTOR_NOME" "$GESTOR_SENHA" |
             ssh "${ssh_options[@]}" -- "$target" \
-              'cd "$HOME/ficdev-develop/current" && docker compose --project-name ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml exec -T backend-node node dist/scripts/criar-gestor.js --stdin --manter-existente'
+              'cd "$HOME/ficdev-develop/current" && docker compose --project-name ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml run --rm --no-deps -T backend-seed node dist-seed/prisma/seed.js --stdin'

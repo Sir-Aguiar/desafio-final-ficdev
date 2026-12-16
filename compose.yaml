@@ -102,6 +102,22 @@ services:
       start_period: 15s
       retries: 5
 
+  # Roda uma vez a cada subida: seed só em banco vazio e gestor inicial.
+  backend-seed:
+    build: ./backend
+    restart: "no"
+    command: ["node", "dist-seed/prisma/seed.js"]
+    environment:
+      DATABASE_URL: postgresql://ficdev_node@postgres:5432/ficdev_app
+      PGPASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
+      GESTOR_EMAIL: ${DEV_GESTOR_EMAIL:-}
+      GESTOR_NOME: ${DEV_GESTOR_NOME:-}
+      GESTOR_SENHA: ${DEV_GESTOR_SENHA:-}
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend-python:
     build: ./backend-python
     restart: unless-stopped
@@ -154,6 +170,10 @@ services:
     depends_on:
       backend-node:
         condition: service_healthy
+      # Permite `up --wait` com um serviço que termina; na VPS ele fica de fora.
+      backend-seed:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
       interval: 10s

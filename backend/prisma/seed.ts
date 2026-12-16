@@ -1,4 +1,6 @@
+import { text } from 'node:stream/consumers';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { hash } from 'bcrypt';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import type {
   CodigoCategoria,
@@ -13,6 +15,7 @@ import {
   semanas,
   servicos,
 } from './demo.js';
+import { lerEntrada } from '../src/scripts/entrada-gestor.js';
 
 const dataCadastro = { criadoEm: inicioDemo, atualizadoEm: inicioDemo };
 const orientacoes = servicos.filter((servico) => servico.vinculos.ORIENTACOES);
@@ -122,11 +125,65 @@ async function inserirProcesso(
   }
 }
 
-async function executarSeed(tx: Prisma.TransactionClient) {
-  await tx.$executeRaw`SET LOCAL ROLE ficdev_app_owner`;
+const emailGestorDemo = 'ana@ses.mt.gov.br';
+// Hash bcrypt de custo 10 da credencial fictícia de demonstração.
+const hashGestorDemo =
+  '$2b$10$NF8cyJmwK15YGBrTsFMSm.FRJEucDbKJwE5BzoCQX.Fz10DbMebYK';
+
+/** E-mail, nome e senha, por `--stdin` ou pelo ambiente. Sem senha: padrão. */
+async function lerGestor() {
+  const [email, nome, senha] = process.argv.includes('--stdin')
+    ? (await text(process.stdin)).replace(/\r?\n$/, '').split('\n')
+    : [
+        process.env.GESTOR_EMAIL,
+        process.env.GESTOR_NOME,
+        process.env.GESTOR_SENHA,
+      ];
+  if (!senha) return null;
+  return lerEntrada(
+    [email || emailGestorDemo, nome || 'Gestor', senha].join('\n'),
+  );
+}
+
+/** Nunca altera conta existente. A senha padrão só entra se não há gestor. */
+async function garantirGestor(
+  tx: Prisma.TransactionClient,
+  definido: Awaited<ReturnType<typeof lerGestor>>,
+) {
+  const email = definido?.email ?? emailGestorDemo;
+  if (await tx.user.findUnique({ where: { email } })) return;
+  if (!definido && (await tx.user.count({ where: { ativo: true } }))) return;
+  await tx.user.create({
+    data: {
+      id: idDemo(`usuario:${email}`),
+      nome: definido?.nome ?? 'Ana Gestora de Teste',
+      email,
+      senhaHash: definido ? await hash(definido.senha, 10) : hashGestorDemo,
+      ativo: true,
+      ...dataCadastro,
+    },
+  });
+  console.log('Gestor inicial criado.');
+}
+
+async function executarSeed(
+  tx: Prisma.TransactionClient,
+  gestor: Awaited<ReturnType<typeof lerGestor>>,
+) {
+  // Conexão administrativa reduz privilégios; `ficdev_node` já tem os grants.
+  const [papel] = await tx.$queryRaw<{ dono: boolean }[]>`
+    SELECT pg_has_role(current_user, 'ficdev_app_owner', 'member') AS dono`;
+  if (papel?.dono) await tx.$executeRaw`SET LOCAL ROLE ficdev_app_owner`;
   // Serializa o seed no mesmo banco antes dos upserts de catálogo e histórico.
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(20261214, 2)`;
 
+  // Catálogo presente: o seed já rodou e nada é recriado nem sobrescrito.
+  if (await tx.categoria.count()) {
+    await garantirGestor(tx, gestor);
+    console.log('Seed já aplicado: catálogo e dados mantidos.');
+    return;
+  }
+  await garantirGestor(tx, gestor);
   const vinculo = await inserirCatalogo(tx);
   const operadores = [
     { nome: 'Lia Figueira de Teste', email: 'lia.kev02@example.invalid' },
@@ -147,21 +204,6 @@ async function executarSeed(tx: Prisma.TransactionClient) {
     });
     responsaveis.push(id);
   }
-
-  const emailGestorDemo = 'ana@ses.mt.gov.br';
-  await tx.user.upsert({
-    where: { email: emailGestorDemo },
-    create: {
-      id: idDemo(`usuario:${emailGestorDemo}`),
-      nome: 'Ana Gestora de Teste',
-      email: emailGestorDemo,
-      // Hash bcrypt de custo 10 da credencial fictícia de demonstração.
-      senhaHash: '$2b$10$NF8cyJmwK15YGBrTsFMSm.FRJEucDbKJwE5BzoCQX.Fz10DbMebYK',
-      ativo: true,
-      ...dataCadastro,
-    },
-    update: {},
-  });
 
   for (const [semana, { solicitacoes, manifestacao }] of semanas.entries()) {
     const responsavel = responsaveis[semana % responsaveis.length];
@@ -217,12 +259,24 @@ if (!connectionString)
     'Defina DATABASE_URL para o PostgreSQL local de demonstração.',
   );
 
+const gestor = await lerGestor();
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }, { schema: 'operacao' }),
+  adapter: new PrismaPg(
+    { connectionString, password: process.env.PGPASSWORD },
+    { schema: 'operacao' },
+  ),
 });
 try {
-  await prisma.$transaction(executarSeed, { timeout: 60_000 });
-  console.log('Seed KEV-02 concluído.');
+  const [schema] = await prisma.$queryRaw<{ pronto: boolean }[]>`
+    SELECT to_regclass('operacao."User"') IS NOT NULL AS pronto`;
+  if (schema?.pronto) {
+    await prisma.$transaction((tx) => executarSeed(tx, gestor), {
+      timeout: 60_000,
+    });
+    console.log('Seed KEV-02 concluído.');
+  } else {
+    console.log('Seed adiado: aplique as migrations e suba a stack de novo.');
+  }
 } finally {
   await prisma.$disconnect();
 }

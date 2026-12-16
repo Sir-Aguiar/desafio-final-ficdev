@@ -2,6 +2,7 @@
 node_modules
 src/generated/prisma
 dist
+dist-seed
 .next
 coverage
 .env

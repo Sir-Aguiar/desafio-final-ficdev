@@ -16,6 +16,7 @@
     "pretest:integracao": "prisma generate",
     "test:integracao": "vitest run --config vitest.config.integracao.ts",
     "build": "nest build",
+    "build:seed": "tsc -p tsconfig.seed.json",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

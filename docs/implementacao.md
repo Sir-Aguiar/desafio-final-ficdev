@@ -185,3 +185,20 @@ Para trocar a senha de uma conta existente, o secret não basta. Na VPS, rode `c
 ### Verificação
 
 Backend: tipos, lint e build sem erros, 110 testes unitários e 15 e2e. `bash -n` no script e leitura do YAML sem erros. Em PostgreSQL descartável (pg16, dados em memória): o trecho de migration do script, executado por `bash -s`, falhou sem deixar tabela, aplicou e não reaplicou; `criar-gestor --stdin` criou a conta, preservou o hash na repetição e recusou senha curta. A integração não foi repetida. Não testados: `docker compose exec` e SSH reais, o workflow no GitHub e a VPS.
+
+## Seed inicial ao subir a stack
+
+**Substitui o que está acima sobre `criar-gestor --stdin` e `--manter-existente`** (removidos; `criar-gestor` voltou a gerar a senha e serve para trocá-la).
+
+- O serviço `backend-seed` do `compose.yaml` roda uma vez e termina. Usa a imagem do backend, que agora inclui o seed compilado (`dist-seed`, `npm run build:seed`).
+- **Catálogo vazio:** roda o seed completo. **Catálogo presente:** nada do seed é recriado nem sobrescrito.
+- **Gestor:** com `DEV_GESTOR_SENHA`, cria a conta (`DEV_GESTOR_EMAIL`, ou `ana@ses.mt.gov.br`) se ela não existir, mesmo em base já populada. Sem a senha, cria `ana@ses.mt.gov.br` / `senha-local` só se não houver gestor ativo. Conta existente nunca é alterada.
+- **Schema ausente:** o serviço avisa e termina sem erro. As migrations iniciais continuam manuais; depois delas, suba a stack de novo.
+- **Local:** `docker compose up` executa o seed; os valores vêm do `.env` (`$` na senha precisa de aspas simples). Uma senha inválida impede o frontend de subir.
+- **VPS:** o serviço fica fora do `up` (perfil no `compose.deploy.yaml`). O workflow o executa depois do deploy e da migration, passando os secrets pela entrada padrão. Falha deixa o job vermelho com a stack no ar. Os `gh secret set` acima continuam valendo.
+
+**Dados fictícios.** O seed não insere só catálogo e usuário: insere também dois operadores inativos, 24 processos e 48 atendimentos com movimentações, pendências e respostas. Eles aparecem nos indicadores, não na tela de pedidos.
+
+**Senha pública.** Numa VPS sem os secrets e sem gestor, vale `ana@ses.mt.gov.br` / `senha-local`, por decisão do usuário. Definir os secrets depois não altera essa conta: troque a senha com `criar-gestor` ou desative-a.
+
+Verificação: backend com tipos, lint e build sem erros, 110 testes unitários, 15 e2e e 23 de integração; `bash -n`, YAML e `docker compose config` sem erros. Em PostgreSQL descartável: sem schema, base vazia com e sem senha, repetição preservando catálogo e senha, e senha curta. O comportamento de `up --wait` e do perfil foi conferido com um Compose mínimo (2.40.3). Não testados: build da imagem do backend, a stack completa, o workflow e a VPS.
