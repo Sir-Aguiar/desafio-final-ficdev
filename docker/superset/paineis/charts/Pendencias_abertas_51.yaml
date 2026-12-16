@@ -1,0 +1,19 @@
+slice_name: "Pend\xEAncias abertas"
+description: "Pend\xEAncias abertas no per\xEDodo que ainda aguardam o cidad\xE3o."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 5__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: pendencias_abertas
+  adhoc_filters: []
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  y_axis_format: ',d'
+query_context: null
+cache_timeout: null
+uuid: ec2c4585-01ce-441d-93e8-00177ddf17b9
+version: 1.0.0
+dataset_uuid: 06498eb2-91ec-4c2a-81c6-e316a1dc3738

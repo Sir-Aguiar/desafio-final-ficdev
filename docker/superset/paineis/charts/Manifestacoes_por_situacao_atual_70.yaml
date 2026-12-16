@@ -1,0 +1,44 @@
+slice_name: "Manifesta\xE7\xF5es por situa\xE7\xE3o atual"
+description: "Manifesta\xE7\xF5es registradas no per\xEDodo, pela situa\xE7\xE3o em\
+  \ que est\xE3o hoje."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 3__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis:
+    expressionType: SQL
+    sqlExpression: "CASE situacao WHEN 'RECEBIDO' THEN 'Recebida' WHEN 'EM_TRIAGEM'\
+      \ THEN 'Em triagem' WHEN 'EM_ANALISE' THEN 'Em an\xE1lise' WHEN 'AGUARDANDO_COMPLEMENTO'\
+      \ THEN 'Aguardando complementa\xE7\xE3o' WHEN 'ERRO_PROCESSAMENTO' THEN 'Erro\
+      \ de processamento' WHEN 'EM_REVISAO' THEN 'Aguardando revis\xE3o' WHEN 'EM_CORRECAO'\
+      \ THEN 'Em corre\xE7\xE3o' WHEN 'APROVADO' THEN 'Aprovada' WHEN 'RESPONDIDO'\
+      \ THEN 'Respondida' WHEN 'ENCERRADO' THEN 'Encerrada' ELSE situacao END"
+    label: "Situa\xE7\xE3o"
+  metrics:
+  - processos
+  groupby: []
+  orientation: horizontal
+  x_axis_sort: processos
+  x_axis_sort_asc: false
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',.1~f'
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: e75500db-1d25-4cd3-8273-bba3c23a1fec
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

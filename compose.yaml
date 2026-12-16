@@ -139,6 +139,11 @@ services:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
       WHATSAPP_GESTOR_API_URL: http://backend-node:3000
+      # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
+      SUPERSET_INTERNAL_URL: http://superset:8088
+      SUPERSET_PUBLIC_URL: ${SUPERSET_PUBLIC_URL:-http://localhost:8088}
+      SUPERSET_SERVICE_USER: painel_servico
+      SUPERSET_SERVICE_PASSWORD: ${SUPERSET_SERVICE_PASSWORD:-}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
@@ -220,9 +225,15 @@ services:
       SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
       SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
       SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@localhost}
+      SUPERSET_READER_DB_PASSWORD: ${SUPERSET_READER_DB_PASSWORD:-}
+      SUPERSET_SERVICE_PASSWORD: ${SUPERSET_SERVICE_PASSWORD:-}
+      SUPERSET_GUEST_TOKEN_SECRET: ${SUPERSET_GUEST_TOKEN_SECRET:-}
+      SUPERSET_EMBED_ORIGINS: ${SUPERSET_EMBED_ORIGINS:-http://localhost:3000}
     volumes:
       - superset_home:/app/superset_home
       - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - ./docker/superset/paineis:/app/paineis:ro
+      - ./docker/superset/provisionar_painel.py:/app/provisionar_painel.py:ro
     networks: [database]
     depends_on:
       superset-db-init:
@@ -240,6 +251,13 @@ services:
           --email "$$SUPERSET_ADMIN_EMAIL" \
           --password "$$SUPERSET_ADMIN_PASSWORD" || true
         superset init
+        # Painéis do SIMT: importa, grava a senha da conexão analítica e prepara a incorporação.
+        python -c "import shutil; shutil.make_archive('/tmp/paineis', 'zip', root_dir='/app', base_dir='paineis')"
+        superset import-dashboards -p /tmp/paineis.zip -u "$$SUPERSET_ADMIN_USER"
+        superset set-database-uri \
+          --database_name "Saúde Integrada MT — Analítico" \
+          --uri "postgresql+psycopg2://ficdev_superset_reader:$${SUPERSET_READER_DB_PASSWORD:?Preencha SUPERSET_READER_DB_PASSWORD}@postgres:5432/ficdev_app"
+        python /app/provisionar_painel.py
 
   superset:
     profiles: [superset]
@@ -250,6 +268,8 @@ services:
     environment:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
       SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
+      SUPERSET_GUEST_TOKEN_SECRET: ${SUPERSET_GUEST_TOKEN_SECRET:-}
+      SUPERSET_EMBED_ORIGINS: ${SUPERSET_EMBED_ORIGINS:-http://localhost:3000}
     volumes:
       - superset_home:/app/superset_home
       - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro

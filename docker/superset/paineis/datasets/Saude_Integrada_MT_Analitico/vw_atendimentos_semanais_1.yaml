@@ -1,0 +1,196 @@
+table_name: vw_atendimentos_semanais
+main_dttm_col: semana
+currency_code_column: null
+description: null
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: ficdev_app
+schema: analitico
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4
+metrics:
+- metric_name: taxa_resolucao
+  verbose_name: "Resolu\xE7\xE3o no atendimento"
+  metric_type: null
+  expression: COALESCE(SUM(total_atendimentos) FILTER (WHERE desfecho IN ('ORIENTADO',
+    'DOCUMENTOS_CONFERIDOS')), 0)::numeric / NULLIF(SUM(total_atendimentos), 0)
+  description: null
+  d3format: .1%
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: count
+  verbose_name: COUNT(*)
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: atendimentos
+  verbose_name: Atendimentos
+  metric_type: null
+  expression: SUM(total_atendimentos)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: servico_nome
+  verbose_name: "Servi\xE7o"
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE servico_codigo WHEN 'SES01' THEN 'SES01 \u2013 Medicamentos de\
+    \ alto custo' WHEN 'SES02' THEN 'SES02 \u2013 Documenta\xE7\xE3o farmac\xEAutica'\
+    \ WHEN 'SES03' THEN 'SES03 \u2013 Confer\xEAncia documental' WHEN 'SES04' THEN\
+    \ 'SES04 \u2013 Regula\xE7\xE3o de consultas' WHEN 'SES05' THEN 'SES05 \u2013\
+    \ Regula\xE7\xE3o de exames' WHEN 'SES06' THEN 'SES06 \u2013 Tratamento Fora do\
+    \ Domic\xEDlio' WHEN 'SES07' THEN 'SES07 \u2013 Documenta\xE7\xE3o para TFD' WHEN\
+    \ 'SES08' THEN 'SES08 \u2013 Transplantes' WHEN 'SES09' THEN 'SES09 \u2013 Ouvidoria\
+    \ do SUS' WHEN 'SES10' THEN 'SES10 \u2013 Acompanhamento de manifesta\xE7\xE3\
+    o' ELSE servico_codigo END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: desfecho_nome
+  verbose_name: Desfecho
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: CASE desfecho WHEN 'ORIENTADO' THEN 'Orientado' WHEN 'DOCUMENTOS_CONFERIDOS'
+    THEN 'Documentos conferidos' WHEN 'PROCESSO_ABERTO' THEN 'Processo aberto' WHEN
+    'ACOMPANHAMENTO_LOCAL' THEN 'Acompanhamento local' WHEN 'ENCAMINHADO_CANAL_EXTERNO'
+    THEN 'Encaminhado a canal externo' ELSE desfecho END
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: canal_nome
+  verbose_name: Canal
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE canal WHEN 'PORTAL' THEN 'Portal' WHEN 'CHATBOT' THEN 'Atendimento\
+    \ virtual' WHEN 'HOMOLOGACAO' THEN 'Homologa\xE7\xE3o' WHEN 'ANONIMO' THEN 'An\xF4\
+    nimo' ELSE canal END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria_nome
+  verbose_name: Categoria
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE categoria WHEN 'ORIENTACOES' THEN 'Orienta\xE7\xF5es' WHEN 'SOLICITACOES'\
+    \ THEN 'Solicita\xE7\xF5es' WHEN 'MANIFESTACOES' THEN 'Manifesta\xE7\xF5es' ELSE\
+    \ categoria END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: servico_codigo
+  verbose_name: "C\xF3digo do servi\xE7o"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria
+  verbose_name: "C\xF3digo da categoria"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: canal
+  verbose_name: "C\xF3digo do canal"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: desfecho
+  verbose_name: "C\xF3digo do desfecho"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: semana
+  verbose_name: Semana
+  is_dttm: true
+  is_active: true
+  type: DATE
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: total_atendimentos
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: d59939eb-bc8f-479d-b513-7a6dcc615925

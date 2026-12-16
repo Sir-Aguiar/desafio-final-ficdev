@@ -139,6 +139,16 @@ A demonstração cobre as oito semanas iniciadas em 19/10/2026, no fuso `America
 
 Para usar os indicadores no Superset, siga o [guia de conexão e datasets do KEV-12](docs/superset-kev-12.md).
 
+### Painéis de indicadores no sistema
+
+Os painéis **Visão geral**, **Solicitações**, **Manifestações** e **Orientações** ficam versionados em `docker/superset/paineis/` e aparecem em iframe nas páginas do sistema (Painel, Solicitações, Manifestações e Informativos). A conexão analítica vai sem senha no repositório.
+
+1. No `.env`, além das variáveis do Superset, preencha `SUPERSET_GUEST_TOKEN_SECRET` e `SUPERSET_SERVICE_PASSWORD`, cada uma com `openssl rand -hex 32`, e mantenha `COMPOSE_PROFILES=superset`.
+2. Aplique as migrations e provisione o leitor analítico (`superset-db-init analitico`), como no guia do KEV-12.
+3. Suba a stack com `docker compose up -d --build --wait`. O serviço `superset-init` importa os painéis, grava a senha da conexão analítica e roda `docker/superset/provisionar_painel.py`, que cria o papel de convidado **Painel incorporado** (só leitura), o usuário de serviço `painel_servico` (só emite token de convidado) e a incorporação dos 4 painéis.
+
+O servidor do Next pede ao Superset, pela rede interna, um token de convidado válido para um único painel por 5 minutos (`/api/painel/token`). O navegador só recebe esse token. O Superset aceita ser mostrado em iframe apenas pelas origens de `SUPERSET_EMBED_ORIGINS` (padrão `http://localhost:3000`). Na VPS, defina essa variável e `SUPERSET_PUBLIC_URL` com os endereços públicos. Para alterar um painel, edite no Superset, exporte e substitua os arquivos de `docker/superset/paineis/`, removendo a senha da conexão.
+
 ### Volumes de PostgreSQL existentes
 
 A imagem do PostgreSQL roda `docker/postgres/10-databases.sh` automaticamente apenas quando inicializa um volume vazio. Para um volume existente, faça backup antes, confira a versão principal do cluster e revise possíveis conflitos com os nomes `ficdev_*`. O script cria apenas os bancos e papéis ausentes, mas reaplica senhas e permissões de conexão dos papéis gerenciados. Ele preserva a propriedade de bancos preexistentes. Se o n8n já existir com outro dono, revise a propriedade do schema e dos objetos com o administrador antes de conectar o serviço.

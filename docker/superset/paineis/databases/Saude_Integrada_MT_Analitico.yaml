@@ -1,0 +1,18 @@
+database_name: "Sa\xFAde Integrada MT \u2014 Anal\xEDtico"
+sqlalchemy_uri: postgresql+psycopg2://ficdev_superset_reader@postgres:5432/ficdev_app
+cache_timeout: null
+expose_in_sqllab: true
+allow_run_async: false
+allow_ctas: false
+allow_cvas: false
+allow_dml: false
+allow_file_upload: false
+extra:
+  metadata_params: {}
+  engine_params: {}
+  metadata_cache_timeout: {}
+  schemas_allowed_for_file_upload: []
+impersonate_user: false
+configuration_method: sqlalchemy_form
+uuid: d59939eb-bc8f-479d-b513-7a6dcc615925
+version: 1.0.0

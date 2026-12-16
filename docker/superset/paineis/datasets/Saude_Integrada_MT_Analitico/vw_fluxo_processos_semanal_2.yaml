@@ -1,0 +1,161 @@
+table_name: vw_fluxo_processos_semanal
+main_dttm_col: semana
+currency_code_column: null
+description: null
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: ficdev_app
+schema: analitico
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 88c68ac0-4db0-44d6-974e-c37338524290
+metrics:
+- metric_name: count
+  verbose_name: COUNT(*)
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: eventos
+  verbose_name: Eventos
+  metric_type: null
+  expression: SUM(total_eventos)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: servico_nome
+  verbose_name: "Servi\xE7o"
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE servico_codigo WHEN 'SES01' THEN 'SES01 \u2013 Medicamentos de\
+    \ alto custo' WHEN 'SES02' THEN 'SES02 \u2013 Documenta\xE7\xE3o farmac\xEAutica'\
+    \ WHEN 'SES03' THEN 'SES03 \u2013 Confer\xEAncia documental' WHEN 'SES04' THEN\
+    \ 'SES04 \u2013 Regula\xE7\xE3o de consultas' WHEN 'SES05' THEN 'SES05 \u2013\
+    \ Regula\xE7\xE3o de exames' WHEN 'SES06' THEN 'SES06 \u2013 Tratamento Fora do\
+    \ Domic\xEDlio' WHEN 'SES07' THEN 'SES07 \u2013 Documenta\xE7\xE3o para TFD' WHEN\
+    \ 'SES08' THEN 'SES08 \u2013 Transplantes' WHEN 'SES09' THEN 'SES09 \u2013 Ouvidoria\
+    \ do SUS' WHEN 'SES10' THEN 'SES10 \u2013 Acompanhamento de manifesta\xE7\xE3\
+    o' ELSE servico_codigo END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: evento_nome
+  verbose_name: Evento
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE evento WHEN 'ABERTURA' THEN 'Abertura' WHEN 'REABERTURA' THEN\
+    \ 'Reabertura' WHEN 'RECEBIDO' THEN 'Recebida' WHEN 'EM_TRIAGEM' THEN 'Em triagem'\
+    \ WHEN 'EM_ANALISE' THEN 'Em an\xE1lise' WHEN 'AGUARDANDO_COMPLEMENTO' THEN 'Aguardando\
+    \ complementa\xE7\xE3o' WHEN 'ERRO_PROCESSAMENTO' THEN 'Erro de processamento'\
+    \ WHEN 'EM_REVISAO' THEN 'Aguardando revis\xE3o' WHEN 'EM_CORRECAO' THEN 'Em corre\xE7\
+    \xE3o' WHEN 'APROVADO' THEN 'Aprovada' WHEN 'RESPONDIDO' THEN 'Respondida' WHEN\
+    \ 'ENCERRADO' THEN 'Encerrada' ELSE evento END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria_nome
+  verbose_name: Categoria
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE categoria WHEN 'ORIENTACOES' THEN 'Orienta\xE7\xF5es' WHEN 'SOLICITACOES'\
+    \ THEN 'Solicita\xE7\xF5es' WHEN 'MANIFESTACOES' THEN 'Manifesta\xE7\xF5es' ELSE\
+    \ categoria END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: servico_codigo
+  verbose_name: "C\xF3digo do servi\xE7o"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria
+  verbose_name: "C\xF3digo da categoria"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: evento
+  verbose_name: "C\xF3digo do evento"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: semana
+  verbose_name: Semana
+  is_dttm: true
+  is_active: true
+  type: DATE
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: total_eventos
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: d59939eb-bc8f-479d-b513-7a6dcc615925

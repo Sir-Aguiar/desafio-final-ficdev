@@ -1,0 +1,38 @@
+slice_name: "Decis\xF5es de revis\xE3o"
+description: "Vers\xF5es de resposta decididas no per\xEDodo, por decis\xE3o."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 7__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis:
+    expressionType: SQL
+    sqlExpression: "CASE decisao WHEN 'APROVADA' THEN 'Aprovada' WHEN 'REPROVADA'\
+      \ THEN 'Reprovada' WHEN 'CORRECAO_SOLICITADA' THEN 'Corre\xE7\xE3o solicitada'\
+      \ ELSE decisao END"
+    label: "Decis\xE3o"
+  metrics:
+  - decisoes
+  groupby: []
+  orientation: vertical
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: SMART_NUMBER
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: 2c2a5e69-3f38-457d-b424-80036a4f1b73
+version: 1.0.0
+dataset_uuid: 775e50ec-f292-455e-a344-e1a540a7caab

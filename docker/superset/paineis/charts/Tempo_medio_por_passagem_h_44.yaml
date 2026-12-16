@@ -1,0 +1,28 @@
+slice_name: "Tempo m\xE9dio por passagem (h)"
+description: "Soma das horas em cada setor \xF7 passagens conclu\xEDdas no per\xED\
+  odo."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 6__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: tempo_medio_h
+  y_axis_format: ',.1f'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+query_context: null
+cache_timeout: null
+uuid: d77f53ef-120a-4016-ac17-7384bc7f5fe5
+version: 1.0.0
+dataset_uuid: eabf9fa4-5d08-445d-b494-171a49ea8607

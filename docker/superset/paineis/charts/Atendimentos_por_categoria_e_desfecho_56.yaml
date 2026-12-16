@@ -1,0 +1,28 @@
+slice_name: Atendimentos por categoria e desfecho
+description: "Atendimentos registrados no per\xEDodo, por categoria e desfecho."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 1__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis: categoria_nome
+  metrics:
+  - atendimentos
+  groupby:
+  - desfecho_nome
+  stack: Stack
+  orientation: vertical
+  adhoc_filters: []
+  row_limit: 10000
+  show_legend: true
+  legendOrientation: top
+  show_value: true
+  y_axis_format: ',d'
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: 28b2b101-0228-4c8c-90b8-9d2f89817744
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

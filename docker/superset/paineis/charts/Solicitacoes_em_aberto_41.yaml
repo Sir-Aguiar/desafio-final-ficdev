@@ -1,0 +1,37 @@
+slice_name: "Solicita\xE7\xF5es em aberto"
+description: "Solicita\xE7\xF5es abertas no per\xEDodo que ainda n\xE3o foram respondidas\
+  \ nem encerradas, na situa\xE7\xE3o de hoje."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 3__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: processos
+  y_axis_format: SMART_NUMBER
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+  - expressionType: SIMPLE
+    subject: situacao
+    operator: NOT IN
+    comparator:
+    - RESPONDIDO
+    - ENCERRADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_e6e44df504
+query_context: null
+cache_timeout: null
+uuid: 95a7c5b2-b73f-428e-821a-565205592f04
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

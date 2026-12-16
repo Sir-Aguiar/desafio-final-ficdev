@@ -1,0 +1,146 @@
+table_name: vw_permanencia_setor_semanal
+main_dttm_col: semana_saida
+currency_code_column: null
+description: null
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: ficdev_app
+schema: analitico
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: eabf9fa4-5d08-445d-b494-171a49ea8607
+metrics:
+- metric_name: tempo_medio_h
+  verbose_name: "Tempo m\xE9dio por passagem (h)"
+  metric_type: null
+  expression: SUM(segundos_totais) / NULLIF(SUM(passagens_concluidas), 0) / 3600.0
+  description: null
+  d3format: ',.1f'
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: passagens
+  verbose_name: "Passagens conclu\xEDdas"
+  metric_type: null
+  expression: SUM(passagens_concluidas)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: count
+  verbose_name: COUNT(*)
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: setor_nome
+  verbose_name: Setor
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE setor WHEN 'ANALISE_CEAF' THEN 'An\xE1lise de medicamentos especializados'\
+    \ WHEN 'REVISAO_OUVIDORIA' THEN 'Revis\xE3o da Ouvidoria' WHEN 'SEM_SETOR' THEN\
+    \ 'Sem setor atribu\xEDdo' WHEN 'OUTROS_SETORES' THEN 'Outros setores' ELSE setor\
+    \ END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria_nome
+  verbose_name: Categoria
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE categoria WHEN 'ORIENTACOES' THEN 'Orienta\xE7\xF5es' WHEN 'SOLICITACOES'\
+    \ THEN 'Solicita\xE7\xF5es' WHEN 'MANIFESTACOES' THEN 'Manifesta\xE7\xF5es' ELSE\
+    \ categoria END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: semana_saida
+  verbose_name: "Semana de sa\xEDda"
+  is_dttm: true
+  is_active: true
+  type: DATE
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria
+  verbose_name: "C\xF3digo da categoria"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: setor
+  verbose_name: "C\xF3digo do setor"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: passagens_concluidas
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: segundos_totais
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: NUMERIC
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: d59939eb-bc8f-479d-b513-7a6dcc615925

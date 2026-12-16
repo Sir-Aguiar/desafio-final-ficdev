@@ -1,0 +1,33 @@
+slice_name: Desfecho dos atendimentos
+description: "Como terminaram os atendimentos do per\xEDodo."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 1__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis:
+    expressionType: SQL
+    sqlExpression: CASE desfecho WHEN 'ORIENTADO' THEN 'Orientado' WHEN 'DOCUMENTOS_CONFERIDOS'
+      THEN 'Documentos conferidos' WHEN 'PROCESSO_ABERTO' THEN 'Processo aberto' WHEN
+      'ACOMPANHAMENTO_LOCAL' THEN 'Acompanhamento local' WHEN 'ENCAMINHADO_CANAL_EXTERNO'
+      THEN 'Encaminhado a canal externo' ELSE desfecho END
+    label: Desfecho
+  metrics:
+  - atendimentos
+  groupby: []
+  orientation: horizontal
+  x_axis_sort: atendimentos
+  x_axis_sort_asc: false
+  adhoc_filters: []
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',.1~f'
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: a2f0f507-8acc-4226-817f-7501a5773b63
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

@@ -1,0 +1,44 @@
+slice_name: "Manifesta\xE7\xF5es por munic\xEDpio"
+description: "Manifesta\xE7\xF5es por munic\xEDpio do fato. An\xF4nimas e sem munic\xED\
+  pio aparecem como Sem munic\xEDpio informado."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 4__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis:
+    expressionType: SQL
+    sqlExpression: "CASE WHEN municipio_ibge IS NULL THEN 'Sem munic\xEDpio informado'\
+      \ WHEN municipio_ibge = '5103403' THEN 'Cuiab\xE1' WHEN municipio_ibge = '5107602'\
+      \ THEN 'Rondon\xF3polis' WHEN municipio_ibge = '5108402' THEN 'V\xE1rzea Grande'\
+      \ WHEN municipio_ibge = '5107909' THEN 'Sinop' WHEN municipio_ibge = '5107958'\
+      \ THEN 'Tangar\xE1 da Serra' ELSE municipio_ibge END"
+    label: "Munic\xEDpio"
+  metrics:
+  - processos
+  groupby: []
+  orientation: vertical
+  x_axis_sort: processos
+  x_axis_sort_asc: false
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',.1~f'
+  truncate_metric: true
+  xAxisLabelRotation: 45
+query_context: null
+cache_timeout: null
+uuid: 2005b9dd-5ed7-49c4-a73f-80200d39462c
+version: 1.0.0
+dataset_uuid: 9d58485e-0213-4b01-9dd4-8d49cb345c81

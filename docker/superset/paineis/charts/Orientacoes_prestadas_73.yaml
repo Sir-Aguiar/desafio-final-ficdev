@@ -1,0 +1,28 @@
+slice_name: "Orienta\xE7\xF5es prestadas"
+description: "Atendimentos encerrados s\xF3 com orienta\xE7\xE3o, sem abrir processo\
+  \ nem gerar protocolo."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 1__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: atendimentos
+  y_axis_format: ',d'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: desfecho
+    operator: IN
+    comparator:
+    - ORIENTADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_7d6fbe1f49
+query_context: null
+cache_timeout: null
+uuid: 80a4a40c-eeb6-4a54-acab-889a2fc00248
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

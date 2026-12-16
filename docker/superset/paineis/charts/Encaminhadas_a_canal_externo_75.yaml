@@ -1,0 +1,27 @@
+slice_name: Encaminhadas a canal externo
+description: Atendimentos orientados para outro canal.
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 1__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: atendimentos
+  y_axis_format: ',d'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: desfecho
+    operator: IN
+    comparator:
+    - ENCAMINHADO_CANAL_EXTERNO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_eb6b6c2b5b
+query_context: null
+cache_timeout: null
+uuid: 93db4db0-2f76-4bf3-8143-40a2ea34fdcd
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

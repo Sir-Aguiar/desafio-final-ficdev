@@ -1,0 +1,20 @@
+slice_name: "Atendimentos no per\xEDodo"
+description: "Todos os atendimentos registrados no per\xEDodo. \xC9 o denominador\
+  \ da resolu\xE7\xE3o no atendimento."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 1__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: atendimentos
+  y_axis_format: ',d'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters: []
+query_context: null
+cache_timeout: null
+uuid: a8c40c0b-b598-4f45-9a07-d536bf3ee400
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

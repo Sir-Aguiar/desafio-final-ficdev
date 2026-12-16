@@ -1,0 +1,28 @@
+slice_name: "Aberturas no per\xEDodo"
+description: "Processos abertos no per\xEDodo (solicita\xE7\xF5es e manifesta\xE7\xF5\
+  es)."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 2__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: eventos
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: evento
+    operator: IN
+    comparator:
+    - ABERTURA
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_254d0219bd
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  y_axis_format: ',d'
+query_context: null
+cache_timeout: null
+uuid: 1f588c67-30bb-42ec-bf01-f233946f1d74
+version: 1.0.0
+dataset_uuid: 88c68ac0-4db0-44d6-974e-c37338524290

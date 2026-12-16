@@ -1,0 +1,58 @@
+slice_name: "Pend\xEAncias documentais"
+description: "Pend\xEAncias de documento (ausente, ileg\xEDvel ou inv\xE1lido) abertas\
+  \ no per\xEDodo, por servi\xE7o e tipo."
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 5__table
+  viz_type: table
+  time_range: No filter
+  query_mode: aggregate
+  groupby:
+  - expressionType: SQL
+    sqlExpression: "CASE servico_codigo WHEN 'SES01' THEN 'SES01 \u2013 Medicamentos\
+      \ de alto custo' WHEN 'SES02' THEN 'SES02 \u2013 Documenta\xE7\xE3o farmac\xEA\
+      utica' WHEN 'SES03' THEN 'SES03 \u2013 Confer\xEAncia documental' WHEN 'SES04'\
+      \ THEN 'SES04 \u2013 Regula\xE7\xE3o de consultas' WHEN 'SES05' THEN 'SES05\
+      \ \u2013 Regula\xE7\xE3o de exames' WHEN 'SES06' THEN 'SES06 \u2013 Tratamento\
+      \ Fora do Domic\xEDlio' WHEN 'SES07' THEN 'SES07 \u2013 Documenta\xE7\xE3o para\
+      \ TFD' WHEN 'SES08' THEN 'SES08 \u2013 Transplantes' WHEN 'SES09' THEN 'SES09\
+      \ \u2013 Ouvidoria do SUS' WHEN 'SES10' THEN 'SES10 \u2013 Acompanhamento de\
+      \ manifesta\xE7\xE3o' ELSE servico_codigo END"
+    label: "Servi\xE7o"
+  - expressionType: SQL
+    sqlExpression: "CASE tipo WHEN 'DOCUMENTO_AUSENTE' THEN 'Documento ausente' WHEN\
+      \ 'DOCUMENTO_ILEGIVEL' THEN 'Documento ileg\xEDvel' WHEN 'DOCUMENTO_INVALIDO'\
+      \ THEN 'Documento inv\xE1lido' WHEN 'DADO_AUSENTE' THEN 'Informa\xE7\xE3o ausente'\
+      \ WHEN 'DADO_INCONSISTENTE' THEN 'Informa\xE7\xE3o inconsistente' ELSE tipo\
+      \ END"
+    label: "Tipo de pend\xEAncia"
+  metrics:
+  - pendencias
+  - pendencias_abertas
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+  - expressionType: SIMPLE
+    subject: documental
+    operator: ==
+    comparator: true
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_cc9a350337
+  row_limit: 1000
+  order_desc: true
+  show_totals: true
+  table_timestamp_format: '%d/%m/%Y'
+query_context: null
+cache_timeout: null
+uuid: ad7b47bb-626b-47b6-a365-734d05b7f875
+version: 1.0.0
+dataset_uuid: 06498eb2-91ec-4c2a-81c6-e316a1dc3738
