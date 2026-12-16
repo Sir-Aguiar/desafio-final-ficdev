@@ -1,27 +1,40 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
+import axios from "axios";
+import { z } from "zod";
 import { chamarGestor } from "./acesso";
 
 export type Resultado = { erro?: string; sucesso?: string };
 
-async function resultado(resposta: Response | undefined): Promise<Resultado> {
-  if (!resposta) return { erro: "A API do WhatsApp está indisponível." };
-  revalidatePath("/gestor/whatsapp");
-  if (!resposta.ok) {
-    const corpo = await resposta.json().catch(() => null);
+const erroApi = z.object({
+  message: z.string().optional(),
+  error: z.object({ message: z.string() }).optional(),
+});
+
+async function resultado(
+  operacao: () => Promise<unknown>,
+  sucesso: string,
+): Promise<Resultado> {
+  try {
+    await operacao();
+    return { sucesso };
+  } catch (falha) {
+    const corpo = erroApi.safeParse(
+      axios.isAxiosError(falha) ? falha.response?.data : undefined,
+    );
     return {
-      erro:
-        typeof corpo?.message === "string"
-          ? corpo.message
-          : "Não foi possível sincronizar a rota.",
+      erro: corpo.success
+        ? (corpo.data.error?.message ??
+          corpo.data.message ??
+          "Não foi possível concluir. Tente de novo.")
+        : "A API do WhatsApp está indisponível. Tente de novo.",
     };
   }
-  return { sucesso: "Rota confirmada pelo Biano." };
 }
 
 export async function sincronizar(): Promise<Resultado> {
-  return resultado(await chamarGestor("conectar"));
+  return resultado(
+    () => chamarGestor("conectar"),
+    "Rota confirmada pelo Biano.",
+  );
 }
 
 export async function finalizarCadastroMeta(dados: {
@@ -30,10 +43,12 @@ export async function finalizarCadastroMeta(dados: {
   wabaId: string;
   coexistente: boolean;
 }): Promise<Resultado> {
-  return resultado(await chamarGestor("cadastro-meta", dados));
+  return resultado(
+    () => chamarGestor("cadastro-meta", dados),
+    "Cadastro concluído.",
+  );
 }
 
 export async function apagarConexao(): Promise<Resultado> {
-  const retorno = await resultado(await chamarGestor("apagar"));
-  return retorno.erro ? retorno : { sucesso: "Conexão apagada." };
+  return resultado(() => chamarGestor("apagar"), "Conexão apagada.");
 }

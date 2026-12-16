@@ -1,4 +1,5 @@
 import { z } from "zod";
+import API from "@/services/API";
 
 const caminho = "/gestor/whatsapp";
 
@@ -15,33 +16,22 @@ const esquemaStatus = z.object({
   configuracaoManualPronta: z.boolean().optional(),
 });
 
+export type StatusWhatsApp = z.infer<typeof esquemaStatus>;
+
 export async function chamarGestor(
-  operacao?: "conectar" | "cadastro-meta" | "apagar",
+  operacao: "conectar" | "cadastro-meta" | "apagar",
   dados?: unknown,
 ) {
-  const origem = process.env.WHATSAPP_GESTOR_API_URL;
-  if (!origem) return;
-  try {
-    return await fetch(
-      new URL(operacao ? `${caminho}/${operacao}` : caminho, origem),
-      {
-        method: operacao ? "POST" : "GET",
-        body: dados === undefined ? undefined : JSON.stringify(dados),
-        headers:
-          dados === undefined ? undefined : { "content-type": "application/json" },
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.timeout(operacao ? 65_000 : 12_000),
-      },
-    );
-  } catch {
-    return;
-  }
+  return API.post<unknown>(`${caminho}/${operacao}`, dados, {
+    timeout: 65_000,
+  });
 }
 
-export async function consultarWhatsApp() {
-  const resposta = await chamarGestor();
-  if (resposta?.ok) {
-    return esquemaStatus.safeParse(await resposta.json().catch(() => null)).data;
-  }
+export async function consultarWhatsApp(signal: AbortSignal) {
+  const resposta = await API.get<unknown>(caminho, {
+    signal,
+    timeout: 12_000,
+    headers: { "Cache-Control": "no-store" },
+  });
+  return esquemaStatus.parse(resposta.data);
 }

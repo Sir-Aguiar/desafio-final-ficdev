@@ -182,7 +182,6 @@ services:
     environment:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
-      WHATSAPP_GESTOR_API_URL: http://backend-node:3000
       NODE_API_URL: http://backend-node:3000
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088

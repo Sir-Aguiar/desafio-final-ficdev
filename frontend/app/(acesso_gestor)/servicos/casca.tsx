@@ -7,22 +7,7 @@ import ListSubheader from "@mui/material/ListSubheader";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-
-const destinos = [
-  "Solicitações",
-  "Manifestações",
-  "Informativos",
-  "Serviços",
-  "Acervo",
-  "Auditoria",
-  "Usuários",
-  "Painel",
-] as const;
-
-const rotas = {
-  Serviços: "/servicos",
-  Acervo: "/acervo",
-} as const satisfies Partial<Record<(typeof destinos)[number], string>>;
+import { MenuGestor } from "@/components/gestor/MenuGestor";
 
 const textoDoItem = {
   primary: {
@@ -83,42 +68,7 @@ function ItensSecaoAtivos() {
 export function CascaServicos({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
-      <header className="flex h-16 shrink-0 items-center gap-4 overflow-x-auto bg-primary px-4 text-white">
-        <img
-          src="/gov_logos/_logo_govmt_horizontal.png"
-          alt="Governo de Mato Grosso"
-          width={148}
-          height={40}
-          className="h-10 w-auto shrink-0"
-        />
-        <nav aria-label="Painel" className="flex items-center gap-2">
-          {destinos.map((destino) => {
-            const href = rotas[destino as keyof typeof rotas];
-            if (!href) {
-              return (
-                <span
-                  key={destino}
-                  className="inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
-                >
-                  {destino}
-                </span>
-              );
-            }
-
-            const atual = destino === "Serviços";
-            return (
-              <Link
-                key={destino}
-                href={href}
-                aria-current={atual ? "page" : undefined}
-                className={`inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white${atual ? " bg-white/16" : ""}`}
-              >
-                {destino}
-              </Link>
-            );
-          })}
-        </nav>
-      </header>
+      <MenuGestor ativo="servicos" />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <aside className="w-full shrink-0 border-b border-black/12 bg-paper md:w-64 md:border-r md:border-b-0">
           <List
