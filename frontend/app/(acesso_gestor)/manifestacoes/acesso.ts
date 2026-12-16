@@ -1,3 +1,5 @@
+import { lerToken, removerToken } from "../login/acesso";
+
 export type Situacao =
   | "Aguardando análise"
   | "Aprovado"
@@ -34,11 +36,17 @@ export class SemSessao extends Error {}
 async function chamar(caminho: string, metodo = "GET", corpo?: object) {
   const resposta = await fetch(`/api/node/painel/${caminho}`, {
     method: metodo,
-    headers: corpo ? { "Content-Type": "application/json" } : undefined,
+    headers: {
+      Authorization: `Bearer ${lerToken()}`,
+      ...(corpo ? { "Content-Type": "application/json" } : {}),
+    },
     body: corpo ? JSON.stringify(corpo) : undefined,
     cache: "no-store",
   });
-  if (resposta.status === 401) throw new SemSessao();
+  if (resposta.status === 401) {
+    removerToken();
+    throw new SemSessao();
+  }
   if (!resposta.ok) {
     const falha = (await resposta.json().catch(() => null)) as {
       error?: { message?: string };
@@ -72,10 +80,6 @@ export async function decidirItem(
 ): Promise<Item> {
   const corpo = { versao: item.versao, ...dados };
   return (await chamar(`itens/${item.id}/decisao`, "POST", corpo)).json();
-}
-
-export async function sair() {
-  await chamar("sessao", "DELETE");
 }
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", {

@@ -1,106 +1,110 @@
 # QA: Solicitação e Manifestação pelo WhatsApp
 
-Data: 15/12/2026. Branch `feat/whatsapp-solicitacao-manifestacao`, mudanças não commitadas.
+Data: 15/12/2026. Branch `feat/whatsapp-solicitacao-manifestacao`.
 
 ## Parecer: APROVADO
 
-Revalidação sobre o estado final, com as correções de A-1, A-2, M-1 e M-2 e a entrega de P-09 e P-10. Não há problema Crítico nem Alto aberto.
+Revalidação da árvore mesclada com `origin/develop` (merge em andamento, sem commit), com o login JWT do `develop` e P-10 em `auth.service.ts`. Não há problema Crítico nem Alto introduzido por esta entrega.
 
-Condições e ressalvas:
+Antes de publicar:
 
-- A migration e o catálogo continuam sendo passos manuais. Sem eles, o registro e o painel não funcionam.
-- Há um problema Médio novo (N-1), trazido pela correção de A-2. Recomendo corrigir antes de usar com cidadãos.
-- O envio real pelo WhatsApp e a VPS não foram testados.
+- Aplicar a migration `20261215230000_conteudo_processo` e conferir o catálogo. O deploy não faz isso.
+- Não expor o frontend publicamente sem tratar o risco de `/gestor/whatsapp` (abaixo).
+- Não rodar o seed em base acessível a outras pessoas: ele cria um gestor com senha pública.
 
-## Revalidação
+## Resultado por tema
 
-| ID | Situação | Verificação executada |
+| Tema | Verificação executada | Resultado |
 |---|---|---|
-| A-1 | Corrigido | Falha injetada na reabertura: texto antigo, "Aprovado", cidadão recebe o mesmo texto. Falha na gravação final: texto antigo, "Aguardando análise". Repetir o salvamento funciona |
-| A-2 | Corrigido | Sem a migration, `menu`, `3`, `4`, protocolo e `cancelar` seguem como dúvida e nenhum `Processo` é criado. Depois da migration, o menu volta sem reiniciar. O painel segue com erro até a migration |
-| M-1 | Corrigido | Falha no `INSERT` do conteúdo: `Processo`, `Atendimento`, movimentação e conteúdo sem alteração. Depois, confirmar em paralelo criou um item só. Texto com U+0000 registra; no painel retorna 400 |
-| M-2 | Corrigido | Falha na consulta: o cidadão recebe aviso e o reenvio do protocolo funciona |
-| M-3 | Corrigido (P-10) | Ver matriz |
-| M-4 | Corrigido (P-09) | Ver matriz |
+| Autorização | 33 rotas chamadas sem token | `/painel/itens`, `/catalogo`, `/acervo` e `/auth/me` retornam 401. Sem JWT: `/`, `/auth/login`, webhook (assinatura), `/v1` (guard próprio, 503 sem token configurado) e `/gestor/whatsapp` |
+| JWT | HTTP | adulterado e `alg: none` 401; conta desativada 401; validade de 8 h |
+| P-10 | HTTP, Redis e Chrome | 6ª tentativa 429, TTL 900 s, respostas idênticas para e-mail inexistente, variação de maiúsculas e espaços no mesmo contador, 30 em paralelo = 5 x 401 e 25 x 429, mensagem na tela |
+| Conversa e dúvida | webhook real, Graph e n8n falsos | registro, reentrega (um item), consulta, urgência P-09 e dúvida sem regressão |
+| N-1 | reinício e banco fora no meio da coleta, nos passos de relato e protocolo | **corrigido**: nada vai ao n8n; o cidadão é avisado e os dados são mantidos |
+| A-1, M-2 | falha injetada | seguem corrigidos |
+| A-2 | tabela ausente | segue corrigido: tudo vira dúvida, nenhum `Processo`, urgência continua respondendo |
 
-B-1 a B-6 não foram retestados e seguem abertos.
+## Deploy
+
+`deploy-vps.sh` executado em uma HOME temporária, com o nome do projeto trocado para `qawa-deploy`.
+
+| Passo | Resultado |
+|---|---|
+| Geração do `JWT_SECRET` | gerado; `.env` com permissão 600; uma segunda execução dessa parte não altera o arquivo |
+| Build das quatro imagens do projeto (`postgres`, `backend-node`, `backend-python`, `frontend`) | ok |
+| `up` completo pelo script | **não concluído**: faltou disco nesta máquina ao baixar a imagem do n8n |
+| `up` manual de `postgres`, `redis-1`, `backend-node`, `frontend` | os quatro ficaram saudáveis, com o banco sem migrations |
+| Estado da VPS (migrations antigas) | login 200; `/painel/itens` 500; anônimo 401 |
+| `criar-gestor.js` dentro do contêiner | conta criada e login aceito (bcrypt funciona na imagem) |
+| Migration nova pelo `psql` documentado | `/painel/itens` 200 sem reiniciar |
+
+Não verificado: n8n e `backend-python` em execução, rollback do script, e a conversa do WhatsApp dentro da stack do deploy (sem credenciais).
+
+O `.env` fica com a linha vazia `JWT_SECRET=` e a gerada no fim; a última vale.
 
 ## Problemas abertos
 
 ### Médio
 
-#### N-1. Relato vai para o n8n quando a checagem do schema falha (regressão da correção de A-2)
+#### M-5. "Sair" não invalida o token
 
-Onde: `item.service.ts`, `disponivel()` devolve `false` também quando o banco está fora. `conversa.service.ts`, `responder`, chama então `duvida()` com o texto do cidadão. O resultado positivo só fica em memória, então a janela reabre a cada reinício do backend.
+Onde: `frontend/.../manifestacoes/sair.tsx` só apaga o token do navegador. O backend não tem revogação.
 
-Reprodução (executada duas vezes):
+Reprodução (executada): entrar, guardar o `accessToken`, clicar em "Sair", chamar `GET /painel/itens` com o token.
 
-1. De um número de teste: `3`, `1`, `1`, `Sinop`. A coleta fica no passo do relato.
-2. Reiniciar o backend (como em um deploy).
-3. Deixar o banco indisponível: `ALTER ROLE ficdev_node NOLOGIN` e encerrar as conexões.
-4. Enviar o relato.
+Esperado (H-01): rotas protegidas voltam a ser recusadas. Obtido: 200 até expirar (8 h).
 
-Esperado: o relato não sai do backend; o cidadão recebe o resumo ou um aviso para tentar de novo (RNF-05).
-
-Obtido: o relato é enviado ao webhook do n8n como `ORIENTAR`, e o cidadão recebe uma resposta do acervo. Sem o reinício (controle), o fluxo se comporta bem.
-
-Por que Médio: exige reinício, banco fora e coleta em andamento ao mesmo tempo. Os cinco workflows estão configurados para não salvar execuções (por leitura). Não verifiquei se algum campo derivado do texto é persistido por eles. Contraria a decisão de que o relato não passa pelo n8n.
-
-Sugestão: só cair para a dúvida quando a consulta confirmar que a tabela não existe, ou quando não houver coleta em andamento.
-
-Teste: `conversa.qa.spec.ts`, `it.fails` "QA N-1".
+É o desenho do login do `develop`, escolhido pelo usuário. Exige que o token tenha vazado antes. Com "Lembrar de mim", ele fica em `localStorage`. O product-owner deve ajustar o critério ou pedir revogação.
 
 ### Baixo
 
 | ID | Problema | Reprodução | Esperado / obtido |
 |---|---|---|---|
-| N-2 | Aprovar e salvar ao mesmo tempo aceita os dois | 30 rodadas de decisão e salvamento concorrentes | CB-08: o segundo é avisado / em parte das rodadas os dois recebem 200; em 6 o painel mostrou "Aguardando análise" com o `Processo` em `RESPONDIDO`. Nenhuma rodada mostrou "Aprovado" com texto diferente do publicado. O indicador pode contar como respondido |
-| B-7 | Limites das frases fixas de P-09 (conforme o backlog; decisão do product-owner) | `estou com muita falta de ar`; `vão me cortar o remédio` | O primeiro vira relato, sem orientação. O segundo recebe a mensagem do CVV e perde a coleta |
-| B-8 | Terceiro pode bloquear a conta de um servidor | 5 senhas erradas com o e-mail dele | É o comportamento pedido em P-10. Não há limite por origem |
-| B-1 | `cancelar.` com ponto não cancela | No passo do relato, enviar `cancelar.` | Cancelar / vira o relato |
-| B-2 | Opção com rótulo é recusada | Enviar `1. Reclamação` | Aceitar ou dar outro exemplo / "Não entendi" |
-| B-3 | Trocar a senha não encerra sessões | Logar, rodar `criar-servidor` para o mesmo e-mail, usar o cookie antigo | 401 / 200 por até 8 h |
-| B-4 | Item reprovado pode ser aprovado depois | Reprovar e depois aprovar o mesmo item | Confirmar com o product-owner (P-03) |
-| B-5 | Minuta sem documentos com o seed padrão | Registrar solicitação logo após o seed | Cadastrar os requisitos antes da demonstração |
-| B-6 | Links da auditoria simulada não abrem (por leitura) | `auditoria/acesso.ts:101` | Já consta nas pendências |
+| N-2 | Aprovar e salvar ao mesmo tempo aceita os dois | 25 rodadas concorrentes | CB-08 / em 24 os dois recebem 200. Nenhuma mostrou "Aprovado" com texto diferente do publicado |
+| B-7 | Limites das frases de P-09 | `estou com muita falta de ar`; `vão me cortar o remédio` | Vira relato; o segundo recebe a mensagem do CVV. Conforme o backlog |
+| B-8 | Terceiro pode bloquear a conta de um gestor | 5 senhas erradas | Pedido em P-10. Sem limite por origem |
+| B-9 | Login leva a `/acervo`, não à fila de manifestações | Entrar | Vem do `develop` |
+| B-10 | "Entrar com MT Login" e "Esqueci minha senha" são simulados | Tela de login (por leitura) | Informam sucesso sem fazer nada. Vêm do `develop`; P-05 excluía recuperação |
+| B-1 | `cancelar.` com ponto não cancela | Passo do relato (rodada anterior) | Vira o relato |
+| B-2 | Opção com rótulo é recusada | `1. Reclamação` (rodada anterior) | "Não entendi" |
+| B-3 | Trocar a senha não encerra sessões | `criar-gestor` com o mesmo e-mail (por leitura) | Token antigo segue válido |
+| B-4 | Item reprovado pode ser aprovado depois | Rodada anterior | Confirmar com o product-owner |
+| B-5 | Minuta sem documentos com o seed padrão | Rodada anterior | Cadastrar requisitos antes da demonstração |
+| B-6 | Links da auditoria simulada não abrem | `auditoria/acesso.ts` (por leitura) | Já consta nas pendências |
 
-### Risco pré-existente, fora deste diff (não conta no parecer)
+### Riscos vindos do `develop` (não contam no parecer)
 
-`/gestor/whatsapp`, `/acervo` e `/catalogo` seguem sem autenticação, e o rewrite `/api/node/:path*` os expõe pelo frontend. `GET /api/node/gestor/whatsapp` sem sessão retornou 200 na primeira rodada. A gravidade é alta se o frontend for público. Recomendo tratar antes de expor.
+- **Alto se o frontend for público:** `/gestor/whatsapp` é `@Public`. Sem sessão, `GET` retorna 200 e `POST conectar` e `apagar` chegam ao serviço (503 aqui por falta de configuração).
+- O gestor de demonstração do seed (`ana@ses.mt.gov.br` / `senha-local`) entra onde o seed tiver sido executado (confirmado no banco descartável). Os vínculos de catálogo necessários são criados pelo mesmo seed: em base compartilhada, cadastre-os por outro meio ou troque a senha em seguida.
+- `/api/node/api-json` expõe a documentação da API sem sessão.
 
-## Como foi testado
-
-- Backend compilado (`dist/main.js`) com PostgreSQL 17 e pgvector 0.8.2 e Redis 7 em contêineres próprios (`qawa-*`), removidos ao final.
-- Webhook real, com assinatura válida. `fetch` para a Graph API e o n8n foi substituído por um falso. Nenhuma mensagem real saiu.
-- Frontend com `next build` e `next start`, verificado por HTTP e no Chrome headless.
-- Builds e comandos rodaram em uma cópia sem arquivos `.env`. Nenhum `.env` foi lido pelo QA.
-- Não houve commit, push nem deploy. Código de produção não foi alterado.
-
-## Comandos (estado final)
+## Comandos
 
 | Comando | Resultado |
 |---|---|
-| Backend `prisma generate` | ok; cliente gerado idêntico ao do repositório |
-| Backend `tsc --noEmit` | sem erros |
-| Backend `npm run lint` | sem erros |
-| Backend `npm test` | 104 passaram; com o teste de N-1, mais 1 falha esperada |
-| Backend `npm run test:e2e` | 5 passaram |
-| Backend `npm run build` | ok |
-| Backend integração | 22 passaram (na cópia, com a URL do Redis apontada para o contêiner do QA) |
-| Frontend `tsc --noEmit`, `npm run build` | sem erros |
-| Frontend `npm run lint` | 0 erros, 2 avisos de `<img>` |
+| Backend `prisma generate` | ok; cliente gerado idêntico |
+| Backend `tsc --noEmit`, `npm run lint`, `npm run build` | sem erros |
+| Backend `npm test` | 105 passaram |
+| Backend `npm run test:e2e` | 15 passaram |
+| Backend integração | 23 passaram (na cópia, com a URL do Redis apontada para o contêiner do QA) |
+| Frontend `next build`, `tsc --noEmit` | sem erros |
+| Frontend `npm run lint` | 0 erros, 2 avisos |
 | Frontend testes | o projeto não tem script de testes |
+
+## Como foi testado
+
+PostgreSQL 17 com pgvector e Redis 7 descartáveis; backend compilado; `fetch` para Graph API e n8n substituído; frontend no deploy simulado, verificado no Chrome headless. Nenhum `.env` do repositório foi lido e nenhuma mensagem real saiu. Não houve commit, merge, push nem deploy, e o merge em andamento não foi tocado. Contêineres, volumes e imagens criados pelo QA foram removidos.
 
 ## Matriz de critérios
 
-"Passou" significa verificado por execução. As linhas de teclado, listagem, persistência, mídia, denúncia e conexão do WhatsApp vêm da primeira rodada; o código delas não mudou nas correções.
+"Passou" significa verificado por execução nesta rodada, sobre a árvore mesclada, salvo indicação.
 
 | Critério | Como foi verificado | Resultado |
 |---|---|---|
-| H-01 tela sem sessão vai ao login | Chrome em `/manifestacoes` | passou |
-| H-01 rota sem autenticação dá 401 | e2e e HTTP nas rotas de itens | passou |
-| H-01 login correto e incorreto, mesma mensagem | HTTP, e-mail certo e inexistente | passou |
-| H-01 sair | HTTP (204, depois 401) e botão no Chrome, inclusive "voltar" | passou |
+| H-01 tela sem sessão vai ao login | Chrome em `/manifestacoes` no deploy simulado; token falso | passou |
+| H-01 rota sem autenticação dá 401 | varredura anônima das 33 rotas; e2e; JWT adulterado e `alg: none` | passou |
+| H-01 login correto e incorreto, mesma mensagem | `/auth/login` por HTTP e pelo proxy | passou (vai para `/acervo`, ver B-9) |
+| H-01 sair recusa telas e rotas | Chrome e HTTP | telas: passou. Rotas: **falhou**, o token antigo continua aceito (M-5) |
 | H-02 menu, ciência, cancelar, opção inválida | webhook | passou (ver B-1, B-2) |
 | H-02 texto livre é dúvida | webhook com n8n falso | passou |
 | H-02 mídia | `audio` no webhook | passou (`location` e `interactive` são ignorados) |
@@ -117,12 +121,12 @@ Teste: `conversa.qa.spec.ts`, `it.fails` "QA N-1".
 | H-03 denúncia | webhook | passou |
 | H-03 não confirmar não cria item | teste unitário existente | passou |
 | H-03 reentrega | mesma `id` em série e em paralelo | passou |
-| H-03 falha mantém os passos, sem item órfão | webhook com falha injetada por trigger | passou |
-| H-03 relato fora de logs, views e n8n | log do backend, corpo enviado ao n8n, `view_column_usage` | passou no caminho normal; o relato chega ao n8n no caso N-1. Histórico de um n8n real não verificado |
+| H-03 falha mantém os passos, sem item órfão | banco fora na confirmação; integração. A injeção por trigger é da rodada anterior (código não alterado) | passou |
+| H-03 relato fora de logs e n8n | log do backend, corpo enviado ao n8n | passou. Histórico de um n8n real não verificado |
 | H-04 lista e detalhe com o conteúdo enviado | HTTP e Chrome | passou |
-| H-04 persiste após reiniciar | reinício do backend | passou |
-| H-04 sem dados fictícios em memória | Chrome e leitura | passou |
-| H-04 teclado | login, lista e detalhe só com Tab e Enter | passou; leitor de tela não verificado |
+| H-04 persiste após reiniciar | reinício do backend no deploy simulado (status 200) | passou |
+| H-04 sem dados fictícios em memória | Chrome | passou |
+| H-04 teclado | lista, detalhe e Aprovar com Tab e Enter | passou; leitor de tela não verificado |
 | H-05 aprovar, registrar autor, data e versão | HTTP e banco | passou |
 | H-05 vazio e sem justificativa recusados | HTTP (422) | passou |
 | H-05 editar aprovado retira a aprovação | HTTP, com falha injetada nas duas etapas | passou |
@@ -134,15 +138,12 @@ Teste: `conversa.qa.spec.ts`, `it.fails` "QA N-1".
 | CB-07 falha no envio após registrar | Graph falsa com 500 | passou: item no painel, reentrega não duplica |
 | CA-07 reentrega | webhook | passou |
 | CA-08 dúvida como antes | webhook, antes e depois da migration | passou com n8n falso |
-| Webhook: assinatura e verify token | HTTP sem assinatura (401) e token errado (403) | passou |
-| Conexão do WhatsApp | diff não toca `whatsapp-gestor` nem `whatsapp-canal`; `GET /gestor/whatsapp` 200 direto e pelo frontend | passou na leitura de status; conectar com a Meta não verificado |
-| Portal `/atendimento` | build e HTTP 200 | parcial: conversa do portal não verificada |
+| Webhook: assinatura e verify token | varredura (401 sem assinatura, 403 sem token) | passou |
+| Conexão do WhatsApp | merge só acrescenta `@Public` em `whatsapp-gestor`; `GET /gestor/whatsapp` 200 e tela abre | passou na leitura; conectar com a Meta não verificado |
+| Portal `/atendimento` | build | parcial: conversa do portal não verificada |
 | RNF-06 resposta em até 8 s | só ambiente local com serviços falsos | não verificável |
 | Envio real pelo WhatsApp, VPS | fora do permitido | não verificado |
 
-## Testes adicionados
+## Testes do QA no repositório
 
-- `backend/src/modules/chatbot/conversa.qa.spec.ts`
-- `backend/src/modules/item/item.service.qa.spec.ts`
-
-O caso `it.fails` (N-1) passa enquanto o defeito existir. Após a correção, trocar por `it`.
+`backend/src/modules/chatbot/conversa.qa.spec.ts` e `backend/src/modules/item/item.service.qa.spec.ts`, incluídos nos 105. Não há `it.fails` pendente.

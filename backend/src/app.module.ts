@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { APP_PIPE } from '@nestjs/core';
 import { ZodValidationPipe } from 'nestjs-zod';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigModule } from './config/config.module.js';
@@ -13,6 +13,9 @@ import { UserModule } from './modules/user/user.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
 import { ItemModule } from './modules/item/item.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
+import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-validation.pipe.js';
 
 @Module({
   imports: [
@@ -26,8 +29,14 @@ import { ItemModule } from './modules/item/item.module.js';
     DocumentoModule,
     ChatbotModule,
     ItemModule,
+    AuthModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_PIPE, useClass: ZodValidationPipe }],
+  providers: [
+    AppService,
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_PIPE, useClass: LoginValidationPipe },
+    { provide: APP_FILTER, useClass: ApplicationErrorFilter },
+  ],
 })
 export class AppModule {}

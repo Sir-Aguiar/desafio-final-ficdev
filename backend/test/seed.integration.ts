@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { compare, getRounds } from 'bcrypt';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -117,6 +118,17 @@ describe('Seed de demonstração do KEV-02', () => {
     await Promise.all([seed(primeiro.url), seed(primeiro.url)]);
     expect(await instantaneo(primeiro.db)).toEqual(dados);
   }, 60_000);
+
+  it('cria um gestor de demonstração ativo com hash bcrypt de custo 10', async () => {
+    const { rows } = await primeiro.db.query<{ ativo: boolean; senhaHash: string }>(
+      'SELECT ativo, "senhaHash" FROM operacao."User" WHERE email = $1',
+      ['ana@ses.mt.gov.br'],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].ativo).toBe(true);
+    expect(getRounds(rows[0].senhaHash)).toBe(10);
+    expect(await compare('senha-local', rows[0].senhaHash)).toBe(true);
+  });
 
   it('cobre as oito semanas, os recursos do catálogo e todas as situações', async () => {
     const { rows } = await primeiro.db.query(`

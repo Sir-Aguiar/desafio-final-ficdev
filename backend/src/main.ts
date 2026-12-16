@@ -1,8 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
-import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
 import { ArquivoGrandeFilter } from './common/filters/arquivo-grande.filter.js';
 import { ZodValidationFilter } from './common/filters/zod-validation.filter.js';
 import { EnvService } from './config/env.service.js';
@@ -24,7 +24,6 @@ async function bootstrap() {
   app.useGlobalFilters(
     new ZodValidationFilter(),
     new ArquivoGrandeFilter(),
-    new ApplicationErrorFilter(),
   );
   app.enableShutdownHooks();
 
@@ -34,6 +33,13 @@ async function bootstrap() {
     credentials: true,
   });
 
+  const swagger = new DocumentBuilder()
+    .setTitle('Saúde Integrada MT')
+    .addBearerAuth(undefined, 'bearer')
+    .build();
+  SwaggerModule.setup('api', app, () =>
+    SwaggerModule.createDocument(app, swagger),
+  );
   await app.listen(app.get(EnvService).get('PORT'), () => {
     console.log(`Server is running on port ${app.get(EnvService).get('PORT')}`);
   });

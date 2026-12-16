@@ -3,8 +3,6 @@ import { createHash } from "node:crypto";
 // Emite o token de convidado para mostrar um painel do Superset em iframe.
 // Roda só no servidor: a senha do usuário de serviço nunca chega ao navegador.
 // O token vale para um único painel e expira em poucos minutos.
-//
-// Pendente: exigir a sessão do gestor quando a autenticação existir.
 
 const PAINEIS = [
   "simt-visao-geral",
@@ -39,6 +37,23 @@ function cookiesDe(resposta: Response) {
 }
 
 export async function POST(request: Request) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization || !/^Bearer \S+$/i.test(authorization)) {
+    return falha(401, "Sessão inválida. Entre de novo.");
+  }
+
+  const api = process.env.NODE_API_URL?.replace(/\/$/, "");
+  if (!api) return falha(503, "Não foi possível verificar a sessão.");
+
+  const sessao = await fetch(`${api}/auth/me`, {
+    headers: { Authorization: authorization },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (sessao?.status === 401) return falha(401, "Sessão inválida. Entre de novo.");
+  if (!sessao?.ok) return falha(503, "Não foi possível verificar a sessão.");
+
   const base = process.env.SUPERSET_INTERNAL_URL?.replace(/\/$/, "");
   const publico = process.env.SUPERSET_PUBLIC_URL?.replace(/\/$/, "");
   const usuario = process.env.SUPERSET_SERVICE_USER;

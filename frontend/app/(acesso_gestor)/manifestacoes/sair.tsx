@@ -2,13 +2,13 @@
 
 import Button from "@mui/material/Button";
 import { useRouter } from "next/navigation";
-import { sair } from "./acesso";
+import { removerToken } from "../login/acesso";
 
 export function BotaoSair() {
   const router = useRouter();
 
-  async function encerrar() {
-    await sair().catch(() => undefined);
+  function encerrar() {
+    removerToken();
     router.replace("/login");
   }
 

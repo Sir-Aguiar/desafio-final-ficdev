@@ -1,6 +1,4 @@
 import { montarMinuta, situacaoDoItem } from './item.js';
-import { conferirSenha, gerarHash } from './senha.js';
-import { tokenDoCookie } from './sessao.service.js';
 
 describe('item', () => {
   it('traduz o ciclo do processo', () => {
@@ -23,15 +21,5 @@ describe('item', () => {
     expect(minuta).toContain('- Receita');
     expect(minuta).toContain('não foram conferidos');
     expect(minuta).not.toMatch(/deferid/i);
-  });
-
-  it('confere senha e lê só o cookie de sessão', () => {
-    const hash = gerarHash('segredo-de-teste');
-    expect(conferirSenha('segredo-de-teste', hash)).toBe(true);
-    expect(conferirSenha('outra', hash)).toBe(false);
-    expect(conferirSenha('qualquer', '!')).toBe(false);
-    const token = 'a'.repeat(64);
-    expect(tokenDoCookie(`x=1; painel_sessao=${token}`)).toBe(token);
-    expect(tokenDoCookie(`outro_painel_sessao=${token}`)).toBeUndefined();
   });
 });

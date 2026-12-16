@@ -36,7 +36,7 @@ export function DetalheDoItem({ id }: { id: string }) {
   const [ocupado, setOcupado] = useState(false);
 
   function tratar(falha: unknown) {
-    if (falha instanceof SemSessao) router.replace("/login");
+    if (falha instanceof SemSessao) router.replace("/login?sessao=invalida");
     else setErro(falha instanceof Error ? falha.message : "Falha ao concluir.");
   }
 
@@ -47,7 +47,7 @@ export function DetalheDoItem({ id }: { id: string }) {
         setTexto(encontrado.textoResposta);
       },
       (falha: unknown) => {
-        if (falha instanceof SemSessao) router.replace("/login");
+        if (falha instanceof SemSessao) router.replace("/login?sessao=invalida");
         else setErro("Não foi possível abrir o item.");
       },
     );

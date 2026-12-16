@@ -36,7 +36,7 @@ export function ListaDeItens() {
 
   useEffect(() => {
     listarItens().then(setItens, (falha: unknown) => {
-      if (falha instanceof SemSessao) router.replace("/login");
+      if (falha instanceof SemSessao) router.replace("/login?sessao=invalida");
       else setErro("Não foi possível carregar os itens. Recarregue a página.");
     });
   }, [router]);

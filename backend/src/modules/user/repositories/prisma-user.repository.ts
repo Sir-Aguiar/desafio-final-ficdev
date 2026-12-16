@@ -49,6 +49,25 @@ export class PrismaUserRepository implements UserRepository {
     );
   }
 
+  async buscarCredenciais(email: string) {
+    const gestores = await persistir(() =>
+      this.prisma.user.findMany({
+        where: {
+          email: { equals: normalizarEmail(email), mode: 'insensitive' },
+        },
+        select: {
+          id: true,
+          nome: true,
+          email: true,
+          senhaHash: true,
+          ativo: true,
+        },
+        take: 2,
+      }),
+    );
+    return gestores.length === 1 ? gestores[0] : null;
+  }
+
   listar() {
     return persistir(() =>
       this.prisma.user.findMany({

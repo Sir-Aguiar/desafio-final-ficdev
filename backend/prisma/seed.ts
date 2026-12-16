@@ -148,6 +148,21 @@ async function executarSeed(tx: Prisma.TransactionClient) {
     responsaveis.push(id);
   }
 
+  const emailGestorDemo = 'ana@ses.mt.gov.br';
+  await tx.user.upsert({
+    where: { email: emailGestorDemo },
+    create: {
+      id: idDemo(`usuario:${emailGestorDemo}`),
+      nome: 'Ana Gestora de Teste',
+      email: emailGestorDemo,
+      // Hash bcrypt de custo 10 da credencial fictícia de demonstração.
+      senhaHash: '$2b$10$NF8cyJmwK15YGBrTsFMSm.FRJEucDbKJwE5BzoCQX.Fz10DbMebYK',
+      ativo: true,
+      ...dataCadastro,
+    },
+    update: {},
+  });
+
   for (const [semana, { solicitacoes, manifestacao }] of semanas.entries()) {
     const responsavel = responsaveis[semana % responsaveis.length];
     const solicitacao = vinculo('SES01', 'SOLICITACOES');

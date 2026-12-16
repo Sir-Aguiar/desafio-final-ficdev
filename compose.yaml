@@ -64,6 +64,8 @@ services:
       PORT: "3000"
       DATABASE_URL: postgresql://ficdev_node@postgres:5432/ficdev_app
       CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      JWT_SECRET: ${JWT_SECRET:?Preencha JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
       WA_PROXY_SHARED_SECRET: ${WA_PROXY_SHARED_SECRET:-}
       WA_SESSION_SECRET: ${WA_SESSION_SECRET:-}
@@ -139,6 +141,7 @@ services:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
       WHATSAPP_GESTOR_API_URL: http://backend-node:3000
+      NODE_API_URL: http://backend-node:3000
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088
       SUPERSET_PUBLIC_URL: ${SUPERSET_PUBLIC_URL:-http://localhost:8088}

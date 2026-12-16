@@ -9,13 +9,11 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
-  Req,
-  UseGuards,
 } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { ItemService } from './item.service.js';
-import { SessaoGuard, type RequisicaoAutenticada } from './sessao.guard.js';
+import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 
 // O PostgreSQL recusa o caractere nulo.
 const semNulo = (maximo: number) =>
@@ -39,7 +37,7 @@ class DecisaoDto extends createZodDto(
 ) {}
 
 @Controller('painel/itens')
-@UseGuards(SessaoGuard)
+// Protegido pelo guard JWT global (`AuthModule`).
 export class ItemController {
   constructor(@Inject(ItemService) private readonly itens: ItemService) {}
 
@@ -59,14 +57,9 @@ export class ItemController {
   salvar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dados: TextoDto,
-    @Req() req: RequisicaoAutenticada,
+    @CurrentUser() gestor: AuthUser,
   ) {
-    return this.itens.salvarTexto(
-      id,
-      dados.versao,
-      dados.texto,
-      req.servidorId,
-    );
+    return this.itens.salvarTexto(id, dados.versao, dados.texto, gestor.id);
   }
 
   @Post(':id/decisao')
@@ -74,8 +67,8 @@ export class ItemController {
   decidir(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dados: DecisaoDto,
-    @Req() req: RequisicaoAutenticada,
+    @CurrentUser() gestor: AuthUser,
   ) {
-    return this.itens.decidir(id, dados, req.servidorId);
+    return this.itens.decidir(id, dados, gestor.id);
   }
 }

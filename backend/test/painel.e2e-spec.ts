@@ -8,6 +8,8 @@ import { RedisService } from './../src/infra/redis/redis.service.js';
 
 process.env.REDIS_URL ??= 'redis://127.0.0.1:6379';
 process.env.DATABASE_URL ??= 'postgresql://localhost/teste';
+process.env.JWT_SECRET = 'segredo-exclusivo-dos-testes-do-painel';
+process.env.JWT_EXPIRES_IN = '8h';
 
 describe('Painel sem sessão (e2e)', () => {
   let app: INestApplication<App>;
@@ -17,7 +19,7 @@ describe('Painel sem sessão (e2e)', () => {
       .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(RedisService)
-      .useValue({ client: { get: async () => null } })
+      .useValue({ client: {} })
       .compile();
     app = modulo.createNestApplication();
     await app.init();
@@ -36,7 +38,7 @@ describe('Painel sem sessão (e2e)', () => {
     await request(app.getHttpServer())[metodo](rota).expect(401);
     await request(app.getHttpServer())
       [metodo](rota)
-      .set('Cookie', `painel_sessao=${'a'.repeat(64)}`)
+      .set('Authorization', 'Bearer invalido')
       .expect(401);
   });
 });

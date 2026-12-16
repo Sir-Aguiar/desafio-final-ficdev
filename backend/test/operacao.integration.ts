@@ -109,6 +109,8 @@ describe('Operação no PostgreSQL', () => {
     await dadosAdmin.connect();
     process.env.DATABASE_URL = nodeUrl.href;
     process.env.REDIS_URL = 'redis://localhost';
+    process.env.JWT_SECRET = 'segredo-exclusivo-dos-testes-de-integracao';
+    process.env.JWT_EXPIRES_IN = '8h';
     modulo = await Test.createTestingModule({
       imports: [
         PrismaModule,

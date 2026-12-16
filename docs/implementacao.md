@@ -123,3 +123,39 @@ Verificação: backend com tipos, lint e build sem erros, 104 testes unitários 
 Com coleta em andamento (qualquer passo além do menu), a mensagem não passa mais pela checagem do schema e nunca vai ao n8n. Se o banco falhar, a conversa segue: a confirmação e a consulta respondem pedindo para tentar de novo. A queda para a dúvida vale só sem coleta, quando a tabela não existe ou não pode ser verificada. O `it.fails` "QA N-1" virou `it`.
 
 Verificação: backend com tipos, lint e build sem erros, 105 testes unitários e 5 e2e; frontend com tipos e build sem erros e lint com 0 erros. A integração não foi repetida (schema e persistência não mudaram). N-2 e os itens Baixo seguem abertos.
+
+## Merge com origin/develop: login do gestor com JWT
+
+Por decisão do usuário, o painel usa o login de gestor do `develop`. **Esta seção substitui o que está acima sobre login, sessão, cookie, `/painel/sessao` e `criar-servidor`.**
+
+- Removidos o login próprio (sessão no Redis, guard, controller, hash scrypt). `backend/src/modules/auth` e a tela de login são os do `develop`.
+- `/painel/itens` é protegido pelo guard JWT global. `/manifestacoes` usa `SessaoGestor` e envia o token.
+- P-10 foi reaplicado em `auth.service.ts`: contador por e-mail no Redis, 429 na sexta tentativa, bloqueio de 15 minutos.
+- No `test/app.e2e-spec.ts`, o dublê do Redis ganhou `set`, `incr` e `del` por causa do contador. Nenhuma verificação mudou.
+- `criar-servidor` virou `criar-gestor` e grava hash bcrypt, o formato que o login compara.
+
+### Criar o primeiro gestor
+
+O `develop` só tem o gestor de demonstração do seed (`ana@ses.mt.gov.br` / `senha-local`), para base local descartável. **Se o seed tiver sido executado numa base acessível a outras pessoas, essa senha pública vale lá**: troque-a rodando o comando abaixo com esse e-mail ou desative a conta.
+
+```sh
+cd "$HOME/ficdev-develop/current"
+docker compose -p ficdev-develop --env-file "$HOME/ficdev-develop/.env" -f compose.yaml -f compose.deploy.yaml \
+  exec backend-node node dist/scripts/criar-gestor.js gestor@exemplo.gov.br "Nome do Gestor"
+```
+
+No ambiente local: `docker compose exec backend-node node dist/scripts/criar-gestor.js ...`. A senha é gerada e exibida uma vez. Repetir o comando gera outra e reativa a conta.
+
+### Deploy
+
+- O `deploy-vps.sh` **não aplica migrations**. A migration manual descrita acima continua necessária.
+- Variáveis novas, vindas do `develop`: `JWT_SECRET` (gerado pelo script de deploy se faltar) e `JWT_EXPIRES_IN` (padrão `8h`). No ambiente local, preencha `JWT_SECRET` com 32 caracteres ou mais, senão o backend não sobe.
+- Rode `npm ci` no backend: há dependências novas.
+
+### Autenticação das demais rotas
+
+Com o guard global, acervo, catálogo e processos passam a exigir sessão. `/gestor/whatsapp` foi marcado como público no `develop` e **continua sem autenticação**.
+
+### Verificação após o merge
+
+Backend: tipos, lint e build sem erros; 105 testes unitários, 15 e2e e 23 de integração. Frontend: tipos e build sem erros; lint com 0 erros e 2 avisos. Em banco descartável, o roteiro ponta a ponta passou com conta criada por `criar-gestor` e token de `/auth/login`, incluindo o bloqueio 429. As telas não foram testadas em navegador.

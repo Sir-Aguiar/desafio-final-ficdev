@@ -4,6 +4,7 @@ import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import { useEffect, useRef, useState } from "react";
+import { lerToken, mensagemSessaoInvalida } from "@/app/(acesso_gestor)/login/acesso";
 
 export type PainelSuperset =
   | "simt-visao-geral"
@@ -14,9 +15,14 @@ export type PainelSuperset =
 type RespostaToken = { token: string; id: string; dominio: string };
 
 async function pedirToken(painel: PainelSuperset): Promise<RespostaToken> {
+  const token = lerToken();
+  if (!token) throw new Error(mensagemSessaoInvalida);
   const resposta = await fetch("/api/painel/token", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({ painel }),
     cache: "no-store",
   });
