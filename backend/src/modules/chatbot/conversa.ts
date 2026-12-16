@@ -100,7 +100,7 @@ export function normalizar(texto: string) {
 const riscoAVida =
   /\b(me matar|me mato|quero morrer|vontade de morrer|tirar minha vida|tirar a minha vida|acabar com a minha vida|acabar com minha vida|me suicidar|suicidio|me machucar|me cortar)\b/;
 const emergencia =
-  /\b(ajuda urgente|e urgente|e uma urgencia|e uma emergencia|me ajuda urgente|falta de ar(?! condicionado)|dor(es)? (muito )?(fortes? )?no (meu )?peito|aperto no (meu )?peito|(estou|to|fiquei|ele esta|ela esta) sem ar(?! (condicionado|refrigerad))|faltando ar(?! (condicionado|refrigerad))|infartando|enfartando|nao consigo respirar|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$/;
+  /\b(ajuda urgente|e urgente|e uma urgencia|e uma emergencia|me ajuda urgente|falta de ar(?! condicionado)|dor(es)? (muito )?(fortes? )?no (meu )?peito|aperto no (meu )?peito|(estou|to|fiquei|(ele|ela|mae|pai|filho|filha|bebe|crianca|avo|neto|neta|marido|esposo|esposa|irmao|irma|tio|tia|sogro|sogra|primo|prima|namorado|namorada|amigo|amiga|vizinho|vizinha|paciente|senhor|senhora|pessoa) (esta|ta|ficou|esta ficando|ta ficando)) sem ar(?! (condicionado|refrigerad))|faltando ar(?! (condicionado|refrigerad))|infartando|enfartando|nao consigo respirar|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$/;
 
 function respostaDeUrgencia(texto: string) {
   const frase = normalizar(texto)

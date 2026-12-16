@@ -548,3 +548,21 @@ describe('QA Parte 3: defeitos corrigidos', () => {
     expect(resposta).toContain('abrir um pedido de consulta');
   });
 });
+
+// Ciclo 1 da Parte 3 (docs/qa.md). `it.fails` marca defeito aberto.
+describe('QA Parte 3, ciclo 1: defeitos abertos', () => {
+  it.fails.each([
+    'quero consultar a situação da minha consulta com o médico',
+    'quero consultar o resultado do meu exame médico',
+  ])('QA M-13: "%s" é acompanhamento', async (frase) => {
+    const { conversar } = montar();
+
+    expect(await conversar(frase)).toContain('consultar um protocolo');
+  });
+
+  it('QA M-14: "minha mãe está sem ar" orienta o 192', async () => {
+    const { conversar } = montar();
+
+    expect(await conversar('minha mãe está sem ar')).toContain('192');
+  });
+});

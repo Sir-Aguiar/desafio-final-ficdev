@@ -367,3 +367,10 @@ WhatsApp: "quero marcar uma consulta", "sim", "sim", e responder até o resumo; 
 - Para o product-owner: a lista de termos de urgência passou das três frases de F-01; falsos positivos como "não tenho dor no peito" continuam. Os itens B-22 a B-26 não foram tratados.
 - O WF-01 ainda não reconhece "consulta" nem "exame" por essas palavras, por isso pergunta o serviço.
 - Não verificado: n8n real (2.42.5 ou 3.5.6), WhatsApp e VPS.
+
+## Parte 3: correção do ciclo 2 do QA (M-14)
+
+- Falta de ar de terceiros ("minha mãe está sem ar", "meu pai ta sem ar") agora orienta o 192. A regra exige uma pessoa antes de "está sem ar": "a sala está sem ar" e "sem ar condicionado" não acionam.
+- Arquivos: `conversa.ts`, `conversa.spec.ts`, `conversa.n8n.spec.ts`.
+- Limites: parentesco fora da lista ou nome próprio ("a Maria está sem ar") não aciona. "o quarto da minha mãe está sem ar" aciona.
+- M-13 segue aberto (`it.fails` mantido). B-27 a B-29 não foram tratados.

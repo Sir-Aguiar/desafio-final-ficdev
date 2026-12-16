@@ -122,6 +122,9 @@ describe('urgência: variações de sintoma grave (M-12)', () => {
     'estou sem ar',
     'faltando ar',
     'estou infartando',
+    'minha mãe está sem ar',
+    'meu pai está sem ar',
+    'meu filho ta sem ar',
   ])('orienta o 192 em "%s"', (frase) => {
     expect(JSON.stringify(avancar(null, frase))).toContain('192');
   });
@@ -131,6 +134,7 @@ describe('urgência: variações de sintoma grave (M-12)', () => {
     'está faltando ar-condicionado',
     'estou sem armário',
     'a sala está sem ar',
+    'meu pai está sem ar condicionado',
     'faltando arquivo',
   ])('não trata "%s" como urgência', (frase) => {
     expect(JSON.stringify(avancar(null, frase))).not.toContain('192');

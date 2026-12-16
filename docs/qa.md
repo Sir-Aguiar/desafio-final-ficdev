@@ -1,4 +1,54 @@
-# QA: Parte 3 (F-01 a F-07)
+# QA: Parte 3, ciclo 1 (A-4, M-11, M-12)
+
+Data: 16/12/2026. Branch `feat/aptidao-cenarios`, commit `65017d5`.
+
+## Parecer: APROVADO
+
+A-4, M-11 e M-12 foram corrigidos. Não há problema Crítico nem Alto aberto. A correção do M-11 trouxe uma regressão Média (M-13).
+
+## Verificação
+
+n8n 2.42.5 real com o `WF-06.json` do commit, backend compilado real, banco descartável. Mesmos ajustes de cópia do parecer anterior. n8n 3.5.6 não verificado.
+
+| ID | O que foi executado | Resultado |
+|---|---|---|
+| A-4 | 7 perguntas sobre consulta e exame, escolha do serviço e `sim` | **corrigido**: 7 de 7 oferecem a triagem certa e o `sim` abre a coleta (ver B-27) |
+| M-11 | 8 pedidos e 10 frases de protocolo ou acompanhamento | **corrigido** nas frases reportadas; ver M-13 e B-28 |
+| M-12 | 8 variações reportadas e 10 falsos positivos | **corrigido**; ver M-14 e B-29 |
+| Regressões | suítes, reclamação, consulta marcada, "dúvida ou pedido" | sem outras falhas |
+
+| Comando | Resultado |
+|---|---|
+| `tsc --noEmit`, `npm run lint`, `npm run build` (backend) | sem erros |
+| `npm test` | 184 passaram; com os testes novos do QA, 184 e 3 falhas esperadas |
+| `npm run test:e2e` | 27 passaram |
+| Frontend | não repetido: o commit não o altera |
+| Migration e privacidade | não repetidas: o commit não as altera |
+
+## Abertos
+
+### Médio
+
+#### M-13. Acompanhamento que cita médico vira pedido novo (regressão)
+
+`quero consultar a situação da minha consulta com o médico`, `quero consultar o resultado do meu exame médico` e `quero consultar se o médico já respondeu` oferecem abrir um pedido. Antes pediam o protocolo. Risco de pedido duplicado; a confirmação "É isso?" permite recusar. Causa: a exceção do `consultaMedica` cobre `protocolo`, `pedido`, `solicitacao`, `andamento` e `acompanhar`, mas não `situação`, `resultado` ou `respondeu`. Teste: `QA M-13`.
+
+#### M-14. Falta de ar de outra pessoa não aciona a urgência
+
+`minha mãe está sem ar` e `meu pai está sem ar` seguem como texto comum. `ele está sem ar` e `estou sem ar` acionam. Teste: `QA M-14`.
+
+### Baixo
+
+| ID | Problema |
+|---|---|
+| B-27 | Depois de perguntar sobre exame, escolher outro serviço da lista (`1`, `4`, `6`, `7`) ainda oferece a triagem de exame. O mesmo vale para uma pergunta sem serviço após "consulta" e "dúvida" |
+| B-28 | `quero consultar um psicólogo`, `um otorrino` ou `um nutricionista` ainda pede o protocolo |
+| B-29 | Falsos positivos novos: `dor no peito do pé`, `faltando ar no pneu da ambulância` |
+| B-22 a B-26 | Não tratados nem reexaminados |
+
+---
+
+# Histórico: Parte 3, commit 3d41138 (REPROVADO)
 
 Data: 16/12/2026. Branch `feat/aptidao-cenarios`, commit `3d41138` (é o `e079a40` refeito; a diferença é uma linha em `prisma-documento.repository.ts`).
 
