@@ -8,7 +8,7 @@ export const modelosEmbedding = [
 export const modeloPadrao = modelosEmbedding[0];
 
 const limiteArquivo = 25 * 1024 * 1024;
-const extensoes = [".pdf", ".csv", ".xlsx", ".txt", ".md", ".markdown"];
+const extensoes = [".pdf", ".docx", ".csv", ".xlsx", ".txt", ".md", ".markdown"];
 
 const dataInvalida = "Informe a data como dia/mês/ano, como 10/12/2026.";
 
@@ -58,7 +58,7 @@ export const documentoSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["arquivo"],
-          message: "Escolha um PDF, CSV, XLSX, TXT ou Markdown.",
+          message: "Escolha um PDF, DOCX, CSV, XLSX, TXT ou Markdown.",
         });
       }
       if (dados.arquivo.size === 0) {

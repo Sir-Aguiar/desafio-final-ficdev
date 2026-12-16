@@ -142,13 +142,13 @@ export function FormularioDocumento() {
         <section className={cartao}>
           <h2 className="text-xl leading-6 font-medium">Arquivo</h2>
           <p className="text-xs leading-4 text-muted">
-            PDF, CSV, XLSX, TXT ou Markdown, até 25 MB.
+            PDF, DOCX, CSV, XLSX, TXT ou Markdown, até 25 MB.
           </p>
           <RHFFileField
             control={control}
             name="arquivo"
             label="Escolher arquivo"
-            accept=".pdf,.csv,.xlsx,.txt,.md,.markdown"
+            accept=".pdf,.docx,.csv,.xlsx,.txt,.md,.markdown"
             errors={errors}
             disabled={ocupado}
           />

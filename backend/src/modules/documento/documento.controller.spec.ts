@@ -143,7 +143,7 @@ describe('POST /acervo/documentos', () => {
 
     expect(gravar).not.toHaveBeenCalled();
     expect(resposta.body.error.message).toBe(
-      'Escolha um PDF, CSV, XLSX, TXT ou Markdown.',
+      'Escolha um PDF, DOCX, CSV, XLSX, TXT ou Markdown.',
     );
   });
 

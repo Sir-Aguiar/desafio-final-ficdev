@@ -5,6 +5,7 @@ import { ArquivoService } from '../../infra/arquivos/arquivo.service.js';
 import {
   extensoesArquivo,
   limiteArquivo,
+  mensagemExtensao,
 } from '../../infra/arquivos/limites.js';
 import { FilaService } from '../../infra/fila/fila.service.js';
 import { FILA_INGESTAO } from '../../infra/fila/filas.js';
@@ -145,10 +146,7 @@ export class DocumentoService {
     }
     const extensao = extname(arquivo.originalname).toLowerCase();
     if (!extensoesArquivo.some((item) => item === extensao)) {
-      throw new ApplicationError(
-        400,
-        'Escolha um PDF, CSV, XLSX, TXT ou Markdown.',
-      );
+      throw new ApplicationError(400, mensagemExtensao);
     }
     const tamanho = arquivo.buffer.length || arquivo.size;
     if (tamanho <= 0) {

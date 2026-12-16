@@ -5,7 +5,11 @@ import { extname, resolve, sep } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
-import { extensoesArquivo, limiteArquivo } from './limites.js';
+import {
+  extensoesArquivo,
+  limiteArquivo,
+  mensagemExtensao,
+} from './limites.js';
 
 @Injectable()
 export class ArquivoService {
@@ -14,10 +18,7 @@ export class ArquivoService {
   async gravar(conteudo: Buffer, nomeOriginal: string) {
     const extensao = extname(nomeOriginal).toLowerCase();
     if (!extensoesArquivo.some((item) => item === extensao)) {
-      throw new ApplicationError(
-        400,
-        'Escolha um PDF, CSV, XLSX, TXT ou Markdown.',
-      );
+      throw new ApplicationError(400, mensagemExtensao);
     }
     if (conteudo.length === 0) {
       throw new ApplicationError(400, 'Escolha um arquivo com conteúdo.');
