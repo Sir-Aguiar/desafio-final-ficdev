@@ -31,6 +31,7 @@ jobs:
             --user "$(id -u):$(id -g)" \
             --env npm_config_cache=/tmp/npm-cache \
             --volume "$PWD/backend:/app" \
+            --volume "$PWD/n8n:/n8n:ro" \
             --workdir /app \
             node:24.24.0-bookworm-slim \
             sh -ec 'npm ci && npm test && npm run test:e2e'
