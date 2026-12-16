@@ -7,9 +7,11 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { WhatsappGestorGuard } from './whatsapp-gestor.guard.js';
 import { WhatsappGestorService } from './whatsapp-gestor.service.js';
 
+@Public()
 @UseGuards(WhatsappGestorGuard)
 @Controller('gestor/whatsapp')
 export class WhatsappGestorController {

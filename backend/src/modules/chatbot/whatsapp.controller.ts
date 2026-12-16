@@ -19,6 +19,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { EnvService } from '../../config/env.service.js';
 import { RedisService } from '../../infra/redis/redis.service.js';
+import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { iguais, uuidOpaco, validarAssinatura } from './biano.js';
 
 const fone = z.string().regex(/^\d{8,15}$/);
@@ -63,6 +64,7 @@ function mensagemWhatsApp(respostaFluxo: z.infer<typeof resposta>) {
   return trecho + fontes;
 }
 
+@Public()
 @Controller('webhooks/whatsapp')
 export class WhatsappController {
   constructor(
