@@ -84,6 +84,8 @@ O Compose publica frontend e n8n apenas no loopback da VPS. Na máquina de traba
 ssh -N -L 3000:127.0.0.1:3000 -L 5678:127.0.0.1:5678 usuario@host-da-vps
 ```
 
+Com o Superset habilitado, acrescente `-L 8088:127.0.0.1:8088` para os painéis de indicadores aparecerem nas páginas do sistema (veja [Painéis do Superset](#painéis-do-superset)).
+
 Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <http://localhost:3000> e <http://localhost:5678>. Em caso de conflito local, ajuste a porta do túnel. Para o n8n, mantenha a porta local do túnel igual a `N8N_PORT` da VPS para que o editor e os links configurados usem a mesma origem. Webhooks acessados pela internet exigem um endereço público e configuração adicional de HTTPS. Importe os fluxos de homologação pelo [guia do n8n](../n8n/README.md) se precisar habilitá-los na VPS.
 
 ## Operação
@@ -101,4 +103,68 @@ O script guarda as versões e as imagens locais para permitir recuperação. Aco
 
 O script de deploy usa Python 3 para ler o Compose resolvido e marcar todas as imagens locais do release.
 
-O Superset é opcional. Preencha `SUPERSET_DB_PASSWORD`, `SUPERSET_SECRET_KEY` e `SUPERSET_ADMIN_PASSWORD` e defina `COMPOSE_PROFILES=superset` no `.env` para habilitá-lo. Um serviço de inicialização cria o banco de metadados também em instalações com volume PostgreSQL existente. Para cadastrar a fonte do painel, siga o [guia do KEV-12](superset-kev-12.md), incluindo a migration e o provisionamento do leitor.
+## Painéis do Superset
+
+O Superset é opcional, mas sem ele as páginas Painel, Solicitações, Manifestações e Informativos mostram o aviso "O painel de indicadores não está configurado neste ambiente". Os painéis aparecem em iframe: o navegador de quem usa o sistema carrega o Superset diretamente, então ele precisa estar acessível pelo mesmo caminho que o frontend.
+
+### 1. Variáveis no `.env` da VPS
+
+Gere cada senha com `openssl rand -hex 32` e use valores diferentes.
+
+| Variável | Uso |
+| --- | --- |
+| `COMPOSE_PROFILES=superset` | Liga os serviços do Superset no Compose. |
+| `SUPERSET_DB_PASSWORD` | Base de metadados do Superset (`ficdev_superset`). |
+| `SUPERSET_SECRET_KEY` | Chave da aplicação Superset, com pelo menos 32 caracteres. |
+| `SUPERSET_ADMIN_PASSWORD` | Usuário `admin` do Superset. |
+| `SUPERSET_READER_DB_PASSWORD` | Login `ficdev_superset_reader`, que só lê as views do schema `analitico`. |
+| `SUPERSET_GUEST_TOKEN_SECRET` | Assina os tokens de convidado dos painéis incorporados. Sem ela o Superset não sobe. |
+| `SUPERSET_SERVICE_PASSWORD` | Usuário `painel_servico`, que o frontend usa só para pedir tokens de convidado. |
+| `SUPERSET_PUBLIC_URL` | Endereço do Superset visto pelo navegador. Padrão `http://localhost:8088`. |
+| `SUPERSET_EMBED_ORIGINS` | Endereço do frontend visto pelo navegador, autorizado a mostrar os painéis. Padrão `http://localhost:3000`. Separe vários por vírgula. |
+
+### 2. Endereço do Superset
+
+O Compose publica o Superset só no loopback da VPS (`127.0.0.1:8088`), como o frontend. Use o mesmo caminho do frontend:
+
+- **Pelo túnel SSH:** acrescente `-L 8088:127.0.0.1:8088` ao túnel da seção anterior. Os padrões de `SUPERSET_PUBLIC_URL` e `SUPERSET_EMBED_ORIGINS` já servem.
+- **Por endereço público:** se o frontend é exposto por uma porta pública da VPS, exponha o Superset do mesmo modo em outra porta e ajuste as duas variáveis. Exemplo, com o frontend em `http://IP-DA-VPS:1234` e o Superset em `http://IP-DA-VPS:8089`:
+
+  ```env
+  SUPERSET_PUBLIC_URL=http://IP-DA-VPS:8089
+  SUPERSET_EMBED_ORIGINS=http://IP-DA-VPS:1234
+  ```
+
+O Superset só aceita aparecer em iframe dentro das origens de `SUPERSET_EMBED_ORIGINS`. Se o endereço do frontend mudar, atualize a variável e reinicie o serviço `superset`.
+
+### 3. Primeira subida
+
+Com as variáveis preenchidas e o deploy já tendo aplicado as migrations (incluindo `analitico_superset`), rode uma vez, como o usuário de deploy:
+
+```sh
+cd "$HOME/ficdev-develop/current"
+compose="docker compose -p ficdev-develop --env-file $HOME/ficdev-develop/.env -f compose.yaml -f compose.deploy.yaml"
+$compose --profile superset run --rm superset-db-init analitico
+$compose up -d --wait
+```
+
+A primeira linha cria o login de leitura e dá acesso só às views do painel. A segunda sobe o Superset. O serviço `superset-init` importa os painéis de `docker/superset/paineis/`, grava a senha da conexão analítica e roda `docker/superset/provisionar_painel.py`. Repita a primeira linha só ao trocar `SUPERSET_READER_DB_PASSWORD`. Os deploys seguintes reaplicam o restante sozinhos.
+
+Para conferir, veja o fim do log da inicialização. Devem aparecer quatro linhas `painel simt-...: incorporação` e a confirmação do usuário `painel_servico`:
+
+```sh
+$compose logs superset-init | tail -15
+```
+
+O Superset consome cerca de 1 GB de memória a mais. Confira a folga da VPS antes de habilitá-lo.
+
+### Problemas comuns
+
+| O que aparece na página | Causa provável |
+| --- | --- |
+| "O painel de indicadores não está configurado neste ambiente" | Faltam `SUPERSET_SERVICE_PASSWORD` ou o perfil `superset` no `.env`. |
+| "Não foi possível acessar o painel de indicadores" | O usuário `painel_servico` não existe ou a senha mudou. Confira o log do `superset-init`. |
+| Quadro do painel em branco | O navegador não alcança `SUPERSET_PUBLIC_URL`, ou o endereço do frontend não está em `SUPERSET_EMBED_ORIGINS`. |
+| "Sessão inválida. Entre de novo." | A sessão do gestor expirou. Entre de novo no sistema. |
+
+Para criar gráficos novos, use a fonte e os datasets descritos no [guia do KEV-12](superset-kev-12.md) e exporte os painéis para `docker/superset/paineis/`, conforme o README.
