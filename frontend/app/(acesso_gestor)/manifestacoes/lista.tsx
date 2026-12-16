@@ -16,6 +16,7 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import {
   listarManifestacoes,
   mensagemDaFalha,
@@ -100,6 +101,11 @@ export function ListaDeManifestacoes() {
           na Ouvidoria do SUS. Faça a triagem das novas e acompanhe o andamento.
         </p>
       </header>
+
+      <PainelIncorporado
+        painel="simt-manifestacoes"
+        titulo="Indicadores das manifestações"
+      />
 
       <section
         aria-label="Filtros"
