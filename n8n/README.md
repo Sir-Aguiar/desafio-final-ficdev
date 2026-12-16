@@ -83,3 +83,9 @@ Siga o [roteiro de homologação e conexão com o Biano](whatsapp-biano.md). O W
 - **Operação.** Definir retenção e expurgo programado das sessões e reentregas, canal de transbordo humano, observabilidade sem payload sensível e workflow operacional de erros. O Compose atual roda em modo regular. Alterar para filas e workers requer dimensionamento e armazenamento compatível com a edição do n8n. Usar dados sintéticos até a aprovação institucional de segurança e privacidade.
 
 Fonte dos canais públicos usados nos fluxos. [Fale Cidadão de Mato Grosso](https://ouvidoria.cge.mt.gov.br/), [SAMU 192](https://www.gov.br/saude/pt-br/composicao/saes/samu-192/) e [Polícia Militar 190](https://www.pm.mt.gov.br/en/contatos-pmp). Referência de importação e encadeamento. [Importar e exportar workflows do n8n](https://docs.n8n.io/workflows/export-import/), [Execute Sub-workflow](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.executeworkflow/).
+
+## Atendimento pelo portal
+
+A rota `/atendimento` usa os mesmos cinco workflows com `canal: WEB`. No Compose, o servidor Next.js recebe a URL interna do WF-01 e usa a mesma credencial `WA_N8N_HEADER_KEY`. Ao rodar o frontend fora do Compose, configure `WEB_ATENDIMENTO_N8N_URL` (por exemplo, `http://127.0.0.1:5678/webhook/saude-mt-homologacao`) e `WEB_ATENDIMENTO_N8N_KEY` no ambiente do servidor Next.js.
+
+Em uma instância já configurada, atualize e publique o WF-01, reaplique `n8n/schema.sql` e atualize a fachada NestJS para registrar o canal WEB. O portal oferece orientação, consulta pelo canal oficial, minuta CEAF e manifestações com referências fictícias. O histórico fica na memória da aba. O envio de laudos e mídias depende da implementação de armazenamento e custódia.

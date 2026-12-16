@@ -12,7 +12,7 @@ export const envelopeAtendimento = z
   .strictObject({
     atendimento_id: id,
     sessao_hash: z.union([id, hash]),
-    canal: z.enum(['WHATSAPP', 'HOMOLOGACAO']),
+    canal: z.enum(['WHATSAPP', 'WEB', 'HOMOLOGACAO']),
     timestamp_inicio: instante,
     timestamp_fim: instante,
     classificacao: z.strictObject({

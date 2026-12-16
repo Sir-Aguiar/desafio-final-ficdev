@@ -81,7 +81,7 @@ docker compose exec -T redis-1 sh -ec '
 docker compose logs --tail=20 backend-python
 ```
 
-Para liberar o fluxo real de documentos, ainda falta implementar o processamento de `ingestao:documentos`, a persistência do resultado e o encaminhamento de falhas. As rotas de negócio da API Python podem ser adicionadas quando esses contratos forem definidos.
+O script `python -m ingestao` extrai PDF, DOCX, CSV, XLSX, TXT ou Markdown, gera o embedding do modelo informado e grava os trechos em `operacao."TrechoDocumento"`, junto dos metadados recebidos com o arquivo. A fila `ingestao:documentos` continua sem consumidor.
 
 O [guia de homologação do chatbot](n8n/README.md) contém os cinco workflows importáveis e o schema de teste.
 

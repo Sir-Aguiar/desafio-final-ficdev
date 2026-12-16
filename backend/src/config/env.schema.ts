@@ -19,8 +19,16 @@ export const envSchema = z.object({
   WA_TEST_NUMBERS: opcional(z.string().regex(/^\d{8,15}(,\s*\d{8,15})*$/)),
   WA_N8N_HEADER_KEY: opcional(z.string().min(1)),
   WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
+  WA_META_APP_ID: opcional(z.string().regex(/^\d{5,32}$/)),
+  WA_META_CONFIG_ID: opcional(z.string().regex(/^\d{5,32}$/)),
+  WA_META_APP_SECRET: opcional(z.string().min(1)),
+  WA_META_STORAGE_KEY: opcional(z.string().regex(/^[0-9a-fA-F]{64}$/)),
+  WA_META_REGISTRATION_PIN: opcional(z.string().regex(/^\d{6}$/)),
   WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
   WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
+  WA_PUBLIC_WEBHOOK_URL: opcional(z.url({ protocol: /^https$/ })),
+  BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
+  BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
   PGPASSWORD: z.string().min(1).optional(),
   PORT: z
     .string()
@@ -30,6 +38,11 @@ export const envSchema = z.object({
     .default(3000),
   REDIS_URL: z.string('Informe REDIS_URL.').min(1, 'Informe REDIS_URL.'),
   REDIS_PASSWORD: z.string().min(1, 'Informe REDIS_PASSWORD.').optional(),
+  ACERVO_DIR: z
+    .string()
+    .trim()
+    .min(1, 'Informe ACERVO_DIR.')
+    .default('storage/acervo'),
 });
 
 export type Env = z.infer<typeof envSchema>;

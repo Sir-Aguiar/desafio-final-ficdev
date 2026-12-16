@@ -48,7 +48,6 @@ const RHFTextField = <
       defaultValue={defaultValue}
       rules={rules}
       shouldUnregister={shouldUnregister}
-      disabled={disabled}
       render={({ field }) => (
         <TextField
           fullWidth

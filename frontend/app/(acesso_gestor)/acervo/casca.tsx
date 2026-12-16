@@ -5,17 +5,23 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
-const destinos = [
-  "Solicitações",
-  "Manifestações",
-  "Informativos",
-  "Serviços",
-  "Acervo",
-  "Auditoria",
-  "Usuários",
-  "Painel",
+import { MenuGestor } from "@/components/gestor/MenuGestor";
+
+const secoes = [
+  { href: "/acervo/consulta", rotulo: "Consultar Acervo" },
+  { href: "/acervo", rotulo: "Incluir documento" },
 ] as const;
+
+function secaoAtual(pathname: string, href: string) {
+  if (href === "/acervo") return pathname === "/acervo";
+  if (href === "/acervo/consulta") {
+    return pathname === href || /^\/acervo\/(?!consulta$)[^/]+$/.test(pathname);
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 const textoDoItem = {
   primary: {
@@ -27,39 +33,39 @@ const textoDoItem = {
   },
 };
 
+function ItensSecao({ pathname }: { pathname?: string }) {
+  return secoes.map((secao) => (
+    <ListItemButton
+      key={secao.href}
+      selected={pathname !== undefined && secaoAtual(pathname, secao.href)}
+      component={Link}
+      href={secao.href}
+      sx={{
+        minHeight: 48,
+        px: 2,
+        py: 1,
+        "&.Mui-selected": {
+          bgcolor: "rgba(0, 72, 182, 0.08)",
+        },
+        "&.Mui-selected:hover": {
+          bgcolor: "rgba(0, 72, 182, 0.12)",
+        },
+      }}
+    >
+      <ListItemText primary={secao.rotulo} slotProps={textoDoItem} />
+    </ListItemButton>
+  ));
+}
+
+function ItensSecaoAtivos() {
+  const pathname = usePathname();
+  return <ItensSecao pathname={pathname} />;
+}
+
 export function CascaAcervo({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
-      <header className="flex h-16 shrink-0 items-center gap-4 overflow-x-auto bg-primary px-4 text-white">
-        <img
-          src="/gov_logos/_logo_govmt_horizontal.png"
-          alt="Governo de Mato Grosso"
-          width={148}
-          height={40}
-          className="h-10 w-auto shrink-0"
-        />
-        <nav aria-label="Painel" className="flex items-center gap-2">
-          {destinos.map((destino) =>
-            destino === "Acervo" ? (
-              <Link
-                key={destino}
-                href="/acervo"
-                aria-current="page"
-                className="inline-flex items-center rounded-control bg-white/16 px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
-              >
-                {destino}
-              </Link>
-            ) : (
-              <span
-                key={destino}
-                className="inline-flex items-center rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-white"
-              >
-                {destino}
-              </span>
-            ),
-          )}
-        </nav>
-      </header>
+      <MenuGestor ativo="acervo" />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <aside className="w-full shrink-0 border-b border-black/12 bg-paper md:w-64 md:border-r md:border-b-0">
           <List
@@ -83,33 +89,9 @@ export function CascaAcervo({ children }: { children: React.ReactNode }) {
               </ListSubheader>
             }
           >
-            <ListItemButton disabled sx={{ minHeight: 48, px: 2, py: 1 }}>
-              <ListItemText
-                primary="Consultar Acervo"
-                slotProps={textoDoItem}
-              />
-            </ListItemButton>
-            <ListItemButton
-              selected
-              component={Link}
-              href="/acervo"
-              sx={{
-                minHeight: 48,
-                px: 2,
-                py: 1,
-                "&.Mui-selected": {
-                  bgcolor: "rgba(0, 72, 182, 0.08)",
-                },
-                "&.Mui-selected:hover": {
-                  bgcolor: "rgba(0, 72, 182, 0.12)",
-                },
-              }}
-            >
-              <ListItemText
-                primary="Incluir documento"
-                slotProps={textoDoItem}
-              />
-            </ListItemButton>
+            <Suspense fallback={<ItensSecao />}>
+              <ItensSecaoAtivos />
+            </Suspense>
           </List>
         </aside>
         <main className="flex min-w-0 flex-1 justify-center overflow-y-auto px-4 py-8 md:px-8">

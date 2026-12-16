@@ -24,10 +24,12 @@ services:
       APP_NODE_DB_PASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
       APP_PYTHON_DB_PASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
       N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
-    networks: [database]
+    networks: [database, loopback]
     healthcheck:
       test:
         - CMD-SHELL
@@ -41,9 +43,11 @@ services:
     <<: *redis
     environment:
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_1_data:/data
-    networks: [python-redis]
+    networks: [python-redis, loopback]
 
   redis-2:
     <<: *redis
@@ -67,11 +71,22 @@ services:
       WA_TEST_NUMBERS: ${WA_TEST_NUMBERS:-}
       WA_N8N_HEADER_KEY: ${WA_N8N_HEADER_KEY:-}
       WA_META_ACCESS_TOKEN: ${WA_META_ACCESS_TOKEN:-}
+      WA_META_APP_ID: ${WA_META_APP_ID:-}
+      WA_META_CONFIG_ID: ${WA_META_CONFIG_ID:-}
+      WA_META_APP_SECRET: ${WA_META_APP_SECRET:-}
+      WA_META_STORAGE_KEY: ${WA_META_STORAGE_KEY:-}
+      WA_META_REGISTRATION_PIN: ${WA_META_REGISTRATION_PIN:-}
       WA_GRAPH_VERSION: ${WA_GRAPH_VERSION:-}
       WA_N8N_WEBHOOK_URL: ${WA_N8N_WEBHOOK_URL:-}
+      WA_PUBLIC_WEBHOOK_URL: ${WA_PUBLIC_WEBHOOK_URL:-}
+      BIANO_ROUTE_ADMIN_URL: ${BIANO_ROUTE_ADMIN_URL:-}
+      BIANO_ROUTE_ADMIN_SECRET: ${BIANO_ROUTE_ADMIN_SECRET:-}
       PGPASSWORD: ${APP_NODE_DB_PASSWORD:?Preencha APP_NODE_DB_PASSWORD}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+      ACERVO_DIR: /var/lib/ficdev/acervo
+    volumes:
+      - acervo_data:/var/lib/ficdev/acervo
     networks: [api, database, python-redis]
     depends_on:
       postgres:
@@ -94,8 +109,13 @@ services:
       PGDATABASE: ficdev_app
       PGUSER: ficdev_python
       PGPASSWORD: ${APP_PYTHON_DB_PASSWORD:?Preencha APP_PYTHON_DB_PASSWORD}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
+      ACERVO_DIR: /var/lib/ficdev/acervo
+    volumes:
+      - acervo_data:/var/lib/ficdev/acervo:ro
     networks: [api, database, python-redis]
     depends_on:
       postgres:
@@ -115,6 +135,10 @@ services:
       args:
         NODE_API_URL: http://backend-node:3000
         PYTHON_API_URL: http://backend-python:8000
+    environment:
+      WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
+      WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
+      WHATSAPP_GESTOR_API_URL: http://backend-node:3000
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
@@ -265,6 +289,7 @@ services:
 
 networks:
   api:
+  loopback:
   database:
     internal: true
   python-redis:
@@ -273,6 +298,7 @@ networks:
     internal: true
 
 volumes:
+  acervo_data:
   postgres_data:
   redis_1_data:
   redis_2_data:
