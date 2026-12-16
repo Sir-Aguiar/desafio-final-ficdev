@@ -19,7 +19,6 @@ import {
   SemSessao,
   type ResumoDoItem,
 } from "./acesso";
-import { BotaoSair } from "./sair";
 
 const cartao =
   "rounded-control bg-paper shadow-[0px_2px_1px_-1px_#00000033,0px_1px_1px_0px_#00000024,0px_1px_3px_0px_#0000001f]";
@@ -59,7 +58,6 @@ export function ListaDeItens() {
             Itens registrados pelo WhatsApp para análise de um servidor.
           </p>
         </div>
-        <BotaoSair />
       </header>
 
       <PainelIncorporado

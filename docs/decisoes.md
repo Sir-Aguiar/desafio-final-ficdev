@@ -1,5 +1,11 @@
 # Decisões de escopo
 
+## 16/12/2026: KEV-05 e KEV-06, contas e acesso ao painel
+
+Decisão: todos os operadores autenticados podem executar todas as funções do painel e consultar todos os pedidos e manifestações. Usuários têm uma tela somente para consulta, sem criação, edição, exclusão, ativação ou desativação de contas. A ausência de desativação fica documentada; o suporte interno preexistente é preservado. Aprovação humana identificada basta, sem revisão obrigatória por terceiros.
+
+O botão Sair é compartilhado e faz logout somente local, removendo o token salvo e abrindo o login com navegação completa. Tokens não são revogados no servidor. Também entram agora as proteções de sessão das áreas internas ainda abertas, inclusive a configuração do WhatsApp. Detalhes e contrato em [kev-05-06.md](kev-05-06.md).
+
 ## 15/12/2026: M-4, urgência e risco à vida
 
 Decisão: entra agora. A lista P-07 é substituída por frases fixas, com resposta própria para risco à vida (CVV 188 e SAMU 192). "urgência" solta deixa de interromper a coleta. Detalhe em `docs/backlog.md`, P-09.

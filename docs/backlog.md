@@ -2,6 +2,8 @@
 
 Fonte: `docs/requisitos.md` (RF, RNF, RN, CB e CA citados abaixo são de lá).
 
+Atualização de acesso: [KEV-05 e KEV-06](kev-05-06.md) definem consulta de usuários sem administração ou desativação de contas, um único papel interno com acesso compartilhado, proteção das áreas internas e logout local. Essa decisão substitui as referências a múltiplos perfis nesta entrega. Propostas futuras de denúncias com acesso restrito exigem nova decisão antes da implementação. A ausência de recuperação de senha descrita na Parte 1 foi superada pelo [KEV-04](kev-04.md).
+
 **Atenção:** a "Parte 2" no fim deste arquivo (16/12/2026) é o backlog vigente. Onde houver conflito, ela substitui a Parte 1.
 
 Objetivo: entregar o mínimo que funcione, com a menor complexidade. O cidadão registra pelo WhatsApp, um servidor autenticado valida no painel e o cidadão consulta pelo protocolo.

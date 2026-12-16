@@ -1,5 +1,7 @@
 # Implementação: Solicitação e Manifestação pelo WhatsApp
 
+**Atualização de acesso — KEV-05/06:** [consulta de usuários, acesso uniforme e logout local](kev-05-06.md). A configuração do WhatsApp e as demais áreas internas agora exigem sessão. Esta atualização substitui as observações históricas abaixo sobre áreas administrativas abertas. Não há administração nem desativação de contas nesta entrega.
+
 H-01 a H-08 implementadas. Nada foi commitado nem implantado.
 
 ## Por história
@@ -81,7 +83,7 @@ O teste de integração já esperava uma lista de tabelas sem `TrechoDocumento`.
 
 ## Pendências (para o product-owner)
 
-- `/gestor/whatsapp`, `/acervo`, `/servicos`, `/painel` e suas rotas continuam **sem autenticação**. H-01 cobre só os itens. Recomendado tratar antes de expor o frontend publicamente.
+- Situação histórica, superada pelo [KEV-05/06](kev-05-06.md): estas áreas estavam sem autenticação. Agora WhatsApp, acervo, serviços, painel, auditoria e usuários exigem sessão.
 - O login não limita tentativas.
 - Município é texto livre; `municipioIbge` fica vazio e os indicadores por município não contam esses itens.
 - P-07 interrompe a coleta mesmo quando o termo aparece no relato em outro sentido (ex.: "setor de urgência").
@@ -154,7 +156,7 @@ No ambiente local: `docker compose exec backend-node node dist/scripts/criar-ges
 
 ### Autenticação das demais rotas
 
-Com o guard global, acervo, catálogo e processos passam a exigir sessão. `/gestor/whatsapp` foi marcado como público no `develop` e **continua sem autenticação**.
+Com o guard global, acervo, catálogo e processos passam a exigir sessão. A abertura de `/gestor/whatsapp` existente neste merge foi removida pelo [KEV-05/06](kev-05-06.md): a configuração agora exige JWT.
 
 ### Verificação após o merge
 

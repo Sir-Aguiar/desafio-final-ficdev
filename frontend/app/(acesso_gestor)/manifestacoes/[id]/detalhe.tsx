@@ -16,7 +16,6 @@ import {
   type Decisao,
   type Item,
 } from "../acesso";
-import { BotaoSair } from "../sair";
 
 const cartao = "flex flex-col gap-4 rounded-control bg-paper p-4 shadow-sm";
 
@@ -47,7 +46,8 @@ export function DetalheDoItem({ id }: { id: string }) {
         setTexto(encontrado.textoResposta);
       },
       (falha: unknown) => {
-        if (falha instanceof SemSessao) router.replace("/login?sessao=invalida");
+        if (falha instanceof SemSessao)
+          router.replace("/login?sessao=invalida");
         else setErro("Não foi possível abrir o item.");
       },
     );
@@ -93,7 +93,6 @@ export function DetalheDoItem({ id }: { id: string }) {
         <Button component={Link} href="/manifestacoes">
           Voltar à lista
         </Button>
-        <BotaoSair />
       </div>
 
       <section className={cartao} aria-label="Dados enviados">

@@ -308,6 +308,47 @@ describe('Operação no PostgreSQL', () => {
     expect(await users.buscar(user.id)).not.toHaveProperty('senhaHash');
   });
 
+  it('pagina usuários por nome e ID, incluindo inativos sem expor credenciais', async () => {
+    const nome = 'Consulta KEV-05';
+    const primeiro = await users.criar({
+      nome,
+      email: 'consulta1@example.test',
+      senhaHash: 'hash-ficticio',
+    });
+    await users.criar({
+      nome,
+      email: 'consulta2@example.test',
+      senhaHash: 'hash-ficticio',
+    });
+    await prisma.user.update({
+      where: { id: primeiro.id },
+      data: { ativo: false },
+    });
+    const todos = await users.listar();
+    const vistos = [];
+    for (let page = 1; page <= todos.length; page++) {
+      const { usuarios, total } = await users.consultarPagina({
+        page,
+        limit: 1,
+      });
+      expect(total).toBe(todos.length);
+      expect(usuarios).toHaveLength(1);
+      expect(Object.keys(usuarios[0]).sort()).toEqual([
+        'ativo',
+        'criadoEm',
+        'email',
+        'id',
+        'nome',
+      ]);
+      vistos.push(usuarios[0]);
+    }
+    expect(vistos.map((u) => u.id)).toEqual(todos.map((u) => u.id));
+    expect(vistos.find((u) => u.id === primeiro.id)?.ativo).toBe(false);
+    expect(
+      await users.consultarPagina({ page: todos.length + 1, limit: 1 }),
+    ).toEqual({ usuarios: [], total: todos.length });
+  });
+
   it('registra e desativa documentos de acervo com vínculo opcional de autoria cadastral', async () => {
     const responsavel = await users.criar({
       nome: 'Acervo',
