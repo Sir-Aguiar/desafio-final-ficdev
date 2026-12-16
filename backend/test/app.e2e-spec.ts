@@ -53,7 +53,11 @@ describe('AppController (e2e)', () => {
       .useValue({ buscar, buscarCredenciais })
       .overrideProvider(RedisService)
       .useValue({
-        client: {},
+        client: {
+          set: async () => 'OK',
+          incr: async () => 1,
+          del: async () => 1,
+        },
         async onModuleDestroy() {
           return undefined;
         },

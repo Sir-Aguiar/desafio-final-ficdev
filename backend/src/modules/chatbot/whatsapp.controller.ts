@@ -1,3 +1,4 @@
+import { ConversaService } from './conversa.service.js';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
   BadGatewayException,
@@ -51,6 +52,8 @@ const resposta = z.object({
     .default([]),
 });
 
+const midias = new Set(['audio', 'image', 'video', 'document', 'sticker']);
+
 function mensagemWhatsApp(respostaFluxo: z.infer<typeof resposta>) {
   const links = [...new Set(respostaFluxo.fontes.map(({ url }) => url))]
     .filter((url) => url.length <= 500)
@@ -72,6 +75,7 @@ export class WhatsappController {
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
+    @Inject(ConversaService) private readonly conversa: ConversaService,
   ) {}
 
   @Get()
@@ -140,9 +144,9 @@ export class WhatsappController {
           throw new BadRequestException('Evento de mensagem inválido.');
         if (parsed.data.metadata.phone_number_id !== phoneId) continue;
         for (const msg of parsed.data.messages ?? []) {
+          const texto = msg.type === 'text' ? msg.text?.body : undefined;
           if (
-            msg.type !== 'text' ||
-            !msg.text ||
+            (texto === undefined && !midias.has(msg.type)) ||
             !permitidos.includes(msg.from)
           )
             continue;
@@ -166,8 +170,7 @@ export class WhatsappController {
             continue;
           }
 
-          let mensagem: string;
-          try {
+          const duvida = async () => {
             const url =
               this.env.get('WA_N8N_WEBHOOK_URL') ??
               'http://n8n:5678/webhook/saude-mt-homologacao';
@@ -181,14 +184,24 @@ export class WhatsappController {
                 session_id: sessionId,
                 message_id: messageId,
                 canal: 'WHATSAPP',
-                texto: msg.text.body.slice(0, 500),
+                texto: texto?.slice(0, 500),
                 evento: { tipo: 'ORIENTAR' },
               }),
               signal: AbortSignal.timeout(8_000),
               redirect: 'error',
             });
             if (!wf.ok) throw new Error('Workflow indisponível.');
-            mensagem = mensagemWhatsApp(resposta.parse(await wf.json()));
+            return mensagemWhatsApp(resposta.parse(await wf.json()));
+          };
+
+          let mensagem: string;
+          try {
+            mensagem = await this.conversa.responder(
+              sessionId,
+              messageId,
+              texto ?? null,
+              duvida,
+            );
           } catch {
             await redis.del(chave);
             throw new BadGatewayException('Falha no workflow de atendimento.');

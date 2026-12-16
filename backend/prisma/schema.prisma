@@ -167,6 +167,20 @@ model Processo {
   movimentacoes      MovimentacaoProcesso[]
   pendencias         PendenciaProcesso[]
   versoesResposta    VersaoRespostaProcesso[]
+  conteudo           ConteudoProcesso?
+
+  @@schema("operacao")
+}
+
+model ConteudoProcesso {
+  processoId    String   @id @db.Uuid
+  sessaoRef     String   @db.Uuid
+  tipo          String
+  municipio     String
+  relato        String
+  textoResposta String   @default("")
+  versao        Int      @default(1)
+  processo      Processo @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@schema("operacao")
 }

@@ -56,6 +56,7 @@ export const ModelName = {
   ServicoCategoria: 'ServicoCategoria',
   Atendimento: 'Atendimento',
   Processo: 'Processo',
+  ConteudoProcesso: 'ConteudoProcesso',
   MovimentacaoProcesso: 'MovimentacaoProcesso',
   User: 'User',
   Documento: 'Documento',
@@ -142,6 +143,19 @@ export const ProcessoScalarFieldEnum = {
 } as const
 
 export type ProcessoScalarFieldEnum = (typeof ProcessoScalarFieldEnum)[keyof typeof ProcessoScalarFieldEnum]
+
+
+export const ConteudoProcessoScalarFieldEnum = {
+  processoId: 'processoId',
+  sessaoRef: 'sessaoRef',
+  tipo: 'tipo',
+  municipio: 'municipio',
+  relato: 'relato',
+  textoResposta: 'textoResposta',
+  versao: 'versao'
+} as const
+
+export type ConteudoProcessoScalarFieldEnum = (typeof ConteudoProcessoScalarFieldEnum)[keyof typeof ConteudoProcessoScalarFieldEnum]
 
 
 export const MovimentacaoProcessoScalarFieldEnum = {

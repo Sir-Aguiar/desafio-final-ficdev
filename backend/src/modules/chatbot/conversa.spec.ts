@@ -1,0 +1,113 @@
+import { avancar, avisoSomenteTexto, type Conversa } from './conversa.js';
+
+function conversar(...mensagens: string[]) {
+  let conversa: Conversa | null = null;
+  let passo = avancar(conversa, mensagens[0]!);
+  for (const mensagem of mensagens) {
+    passo = avancar(conversa, mensagem);
+    conversa = passo.conversa;
+  }
+  return passo;
+}
+
+const ateRelato = ['menu', '3', '1', '1', 'Cuiabá'];
+
+describe('conversa do WhatsApp', () => {
+  it('trata texto livre sem coleta como dúvida', () => {
+    expect(conversar('Como pego remédio?').acao).toBe('duvida');
+    expect(conversar('menu', 'tenho uma pergunta').acao).toBe('duvida');
+  });
+
+  it('pede ciência antes de coletar e nada guarda na recusa', () => {
+    expect(conversar('menu', '3').conversa.passo).toBe('ciencia');
+    expect(conversar('menu', '3', '2').conversa).toMatchObject({
+      passo: 'menu',
+    });
+  });
+
+  it('coleta manifestação e solicitação até a confirmação', () => {
+    const manifestacao = conversar(...ateRelato, 'Demora no posto', '1');
+    expect(manifestacao).toMatchObject({
+      acao: 'registrar',
+      conversa: {
+        fluxo: 'manifestacao',
+        tipo: 'Reclamação',
+        municipio: 'Cuiabá',
+        texto: 'Demora no posto',
+      },
+    });
+    expect(
+      conversar('menu', '2', '1', '2', 'Sinop', 'Remédio', '1').conversa,
+    ).toMatchObject({ fluxo: 'solicitacao', tipo: 'Renovação' });
+  });
+
+  it('não registra sem confirmação e descarta ao cancelar', () => {
+    expect(
+      conversar(...ateRelato, 'relato', '2').conversa.texto,
+    ).toBeUndefined();
+    expect(conversar(...ateRelato, 'cancelar').conversa).not.toHaveProperty(
+      'municipio',
+    );
+  });
+
+  it('repete a pergunta em opção inválida e em texto longo, sem cortar', () => {
+    expect(conversar('menu', '3', '1', '9').conversa.passo).toBe('tipo');
+    const longo = conversar(...ateRelato, 'a'.repeat(501));
+    expect(longo.conversa.passo).toBe('texto');
+    expect(longo.conversa.texto).toBeUndefined();
+    expect(conversar(...ateRelato, 'a'.repeat(500)).conversa.passo).toBe(
+      'resumo',
+    );
+  });
+
+  it('interrompe em urgência e em denúncia', () => {
+    for (const passo of [
+      conversar(...ateRelato, 'Socorro, estou com falta de ar!'),
+      conversar('menu', '3', '1', 'Denúncia'),
+    ]) {
+      expect(passo.conversa).toMatchObject({ passo: 'livre' });
+      expect(passo.conversa.municipio).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['quero me matar', ['188', '192']],
+    ['Quero, me matar...', ['188']],
+    ['socorro, quero morrer', ['188']],
+    ['preciso de ajuda urgente', ['192', '190']],
+    ['é uma urgencia', ['192', '190']],
+    ['SOCORRO!', ['192', '190']],
+  ])('orienta em "%s", com e sem coleta', (frase, numeros) => {
+    for (const passo of [conversar(frase), conversar(...ateRelato, frase)]) {
+      expect(passo).toMatchObject({ acao: 'responder', urgente: true });
+      expect(passo.conversa.passo).toBe('livre');
+      if (passo.acao === 'responder')
+        for (const numero of numeros) expect(passo.resposta).toContain(numero);
+    }
+  });
+
+  it.each([
+    'Demora no atendimento do setor de urgência',
+    'Fila no pronto socorro',
+    'Sala com falta de ar condicionado',
+  ])('aceita "%s" como relato', (relato) => {
+    expect(conversar(...ateRelato, relato).conversa.passo).toBe('resumo');
+  });
+
+  it('descarta a coleta parada há mais de 24 horas', () => {
+    const { conversa } = conversar(...ateRelato);
+    const passo = avancar(
+      conversa,
+      'relato',
+      conversa.atualizadoEm + 24 * 60 * 60 * 1000 + 1,
+    );
+    expect(passo.conversa).toMatchObject({ passo: 'menu' });
+    expect(passo.conversa.municipio).toBeUndefined();
+  });
+
+  it('avisa que só aceita texto e repete a pergunta atual', () => {
+    expect(avisoSomenteTexto(conversar(...ateRelato).conversa)).toContain(
+      'relato',
+    );
+  });
+});

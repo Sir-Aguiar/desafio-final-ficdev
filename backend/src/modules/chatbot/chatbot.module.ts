@@ -7,11 +7,13 @@ import { Module } from '@nestjs/common';
 import { ChatbotController } from './chatbot.controller.js';
 import { ChatbotGuard } from './chatbot.guard.js';
 import { ChatbotService } from './chatbot.service.js';
+import { ConversaService } from './conversa.service.js';
+import { ItemModule } from '../item/item.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
 
 @Module({
-  imports: [RedisModule],
+  imports: [RedisModule, ItemModule],
   controllers: [
     ChatbotController,
     WhatsappController,
@@ -20,6 +22,7 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
   providers: [
     ChatbotGuard,
     ChatbotService,
+    ConversaService,
     WhatsappGestorService,
     WhatsappCanalService,
     { provide: ChatbotRepository, useClass: PrismaChatbotRepository },

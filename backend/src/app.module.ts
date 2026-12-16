@@ -12,6 +12,7 @@ import { ProcessoModule } from './modules/processo/processo.module.js';
 import { UserModule } from './modules/user/user.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
+import { ItemModule } from './modules/item/item.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
 import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-validation.pipe.js';
@@ -27,6 +28,7 @@ import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-vali
     UserModule,
     DocumentoModule,
     ChatbotModule,
+    ItemModule,
     AuthModule,
   ],
   controllers: [AppController],
