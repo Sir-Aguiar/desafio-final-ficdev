@@ -71,6 +71,18 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('exige sessão no acervo e mantém a validação dos DTOs existentes', async () => {
+    await agente().get('/acervo/tipos').expect(401);
+    const { body } = await agente().post('/auth/login').send(credenciais).expect(200);
+    const token = body.accessToken as string;
+
+    await agente().get('/acervo/tipos').auth(token, { type: 'bearer' }).expect(200);
+    await agente()
+      .get('/acervo/documentos?ativo=invalido')
+      .auth(token, { type: 'bearer' })
+      .expect(400);
+  });
+
   it.each([
     [{ email: ' ', senha: 'senha-local' }, 'Informe o e-mail.'],
     [

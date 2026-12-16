@@ -13,8 +13,8 @@ import { UserModule } from './modules/user/user.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
-import { ApplicationErrorFilter } from './common/errors/application-error.filter.js';
-import { ZodValidationPipe } from './common/http/zod-validation.pipe.js';
+import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
+import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-validation.pipe.js';
 
 @Module({
   imports: [
@@ -33,6 +33,7 @@ import { ZodValidationPipe } from './common/http/zod-validation.pipe.js';
   providers: [
     AppService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_PIPE, useClass: LoginValidationPipe },
     { provide: APP_FILTER, useClass: ApplicationErrorFilter },
   ],
 })

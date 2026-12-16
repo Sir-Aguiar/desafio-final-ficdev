@@ -2,9 +2,9 @@
 
 ## Validação
 
-`AppModule` registra o `ZodValidationPipe` de `common/http/zod-validation.pipe.ts` como `APP_PIPE`. O pipe usa o schema do DTO criado com `createZodDto`.
+`AppModule` registra dois pipes globais. O pipe de `nestjs-zod` valida os DTOs do catálogo e do acervo. O pipe de `common/http/zod-validation.pipe.ts` valida o DTO de login.
 
-Falhas de schema retornam 400 com a primeira mensagem de validação no envelope de `ApplicationError`.
+O login retorna 400 com a primeira mensagem de validação no envelope de `ApplicationError`. O catálogo e o acervo usam o formato do `ZodValidationFilter`, com os erros por campo.
 
 ## Autenticação
 

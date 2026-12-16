@@ -5,7 +5,7 @@ Todo dado que entra por HTTP tem um schema Zod e uma classe DTO no mesmo arquivo
 O schema é a fonte da regra de formato. A classe existe para o Nest e o Swagger.
 
 ```ts
-import { createZodDto } from '../../../common/http/zod-validation.pipe.js';
+import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 export const createExameSchema = z.object({

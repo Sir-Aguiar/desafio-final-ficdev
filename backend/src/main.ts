@@ -3,7 +3,6 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
-import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
 import { ArquivoGrandeFilter } from './common/filters/arquivo-grande.filter.js';
 import { ZodValidationFilter } from './common/filters/zod-validation.filter.js';
 import { EnvService } from './config/env.service.js';
@@ -25,7 +24,6 @@ async function bootstrap() {
   app.useGlobalFilters(
     new ZodValidationFilter(),
     new ArquivoGrandeFilter(),
-    new ApplicationErrorFilter(),
   );
   app.enableShutdownHooks();
 
