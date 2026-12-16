@@ -97,6 +97,10 @@ export class WhatsappCanalService {
       );
   }
 
+  async apagar() {
+    await this.redis.client.del(chaves.pendente, chaves.ativo);
+  }
+
   async credenciais() {
     const canal = await this.ler('ativo');
     return (

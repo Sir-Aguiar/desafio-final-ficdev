@@ -170,6 +170,39 @@ export class WhatsappGestorService {
     });
   }
 
+  /** Remove o canal do portal. Rota de outro sistema no Biano não é tocada. */
+  async apagar() {
+    return this.comTrava(async () => {
+      const config = this.rotaConfigurada();
+      // Um registro ilegível também precisa poder ser apagado.
+      const canais = await Promise.all(
+        (['pendente', 'ativo'] as const).map((tipo) =>
+          this.canal.ler(tipo).catch(() => undefined),
+        ),
+      );
+      const numeros = new Set(
+        canais.flatMap((canal) => (canal ? [canal.phoneNumberId] : [])),
+      );
+      for (const phoneNumberId of numeros) {
+        const { status, ok } = await this.chamarBiano(
+          `disconnect/${phoneNumberId}`,
+          { phoneNumberId, source: 'saude-integrada-mt' },
+          config,
+        );
+        // 403/409: o número é reservado ou a rota pertence a outro sistema.
+        if (!ok && status !== 403 && status !== 409)
+          throw new BadGatewayException(
+            `O Biano recusou a desconexão (HTTP ${status}).`,
+          );
+        await this.redis.client.del(
+          this.chaveRota(phoneNumberId, config.webhook, config.base),
+        );
+      }
+      await this.canal.apagar();
+      return { apagado: true };
+    });
+  }
+
   private async concluirCadastro(
     canal: CanalMeta,
     config: ReturnType<WhatsappGestorService['rotaConfigurada']>,
@@ -224,25 +257,16 @@ export class WhatsappGestorService {
     }
   }
 
-  private async sincronizarRota(
-    phoneNumberId: string,
-    {
-      webhook,
-      base,
-      segredo,
-    }: ReturnType<WhatsappGestorService['rotaConfigurada']>,
+  private async chamarBiano(
+    rota: string,
+    dados: Record<string, string>,
+    { base, segredo }: ReturnType<WhatsappGestorService['rotaConfigurada']>,
   ) {
-    const corpo = JSON.stringify({
-      phoneNumberId,
-      targetUrl: webhook.href,
-      label: 'Saúde Integrada MT',
-      source: 'saude-integrada-mt',
-    });
+    const corpo = JSON.stringify(dados);
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const endpoint = `${base.href.replace(/\/+$/, '')}/integrations/webhook-routes/connect`;
-    let resposta: Response;
+    const endpoint = `${base.href.replace(/\/+$/, '')}/integrations/webhook-routes/${rota}`;
     try {
-      resposta = await fetch(endpoint, {
+      return await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -254,10 +278,25 @@ export class WhatsappGestorService {
         signal: AbortSignal.timeout(8_000),
       });
     } catch {
-      throw new BadGatewayException(
-        'O Biano não respondeu à tentativa de sincronização.',
-      );
+      throw new BadGatewayException('O Biano não respondeu à solicitação.');
     }
+  }
+
+  private async sincronizarRota(
+    phoneNumberId: string,
+    config: ReturnType<WhatsappGestorService['rotaConfigurada']>,
+  ) {
+    const { webhook, base } = config;
+    const resposta = await this.chamarBiano(
+      'connect',
+      {
+        phoneNumberId,
+        targetUrl: webhook.href,
+        label: 'Saúde Integrada MT',
+        source: 'saude-integrada-mt',
+      },
+      config,
+    );
     if (!resposta.ok)
       throw new BadGatewayException(
         `O Biano recusou a sincronização (HTTP ${resposta.status}).`,
