@@ -37,7 +37,7 @@ describe('conversa do WhatsApp', () => {
       },
     });
     expect(
-      conversar('menu', '2', '1', '2', 'Sinop', 'Remédio', '1').conversa,
+      conversar('menu', '2', '1', '1', '2', 'Sinop', 'Remédio', '1').conversa,
     ).toMatchObject({ fluxo: 'solicitacao', tipo: 'Renovação' });
   });
 

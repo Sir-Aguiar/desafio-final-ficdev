@@ -2,7 +2,12 @@
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import FormLabel from "@mui/material/FormLabel";
 import LinearProgress from "@mui/material/LinearProgress";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,10 +16,12 @@ import {
   buscarItem,
   decidirItem,
   formatarDataHora,
+  rotulosDoVeredito,
   salvarTexto,
   SemSessao,
   type Decisao,
   type Item,
+  type Veredito,
 } from "../acesso";
 import { BotaoSair } from "../sair";
 
@@ -31,6 +38,7 @@ export function DetalheDoItem({ id }: { id: string }) {
   const [item, setItem] = useState<Item | null>(null);
   const [texto, setTexto] = useState("");
   const [justificativa, setJustificativa] = useState("");
+  const [veredito, setVeredito] = useState<Veredito | "">("");
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -62,6 +70,7 @@ export function DetalheDoItem({ id }: { id: string }) {
       setItem(atualizado);
       setTexto(atualizado.textoResposta);
       setJustificativa("");
+      setVeredito("");
       setAviso(mensagem);
     } catch (falha) {
       tratar(falha);
@@ -86,6 +95,19 @@ export function DetalheDoItem({ id }: { id: string }) {
       `Decisão registrada: ${rotulosDaDecisao[decisao]}.`,
     );
   const semJustificativa = !justificativa.trim();
+  const solicitacao = item.fluxo === "solicitacao";
+  const registrarVeredito = () =>
+    veredito &&
+    executar(
+      () =>
+        decidirItem(item, {
+          decisao: "APROVADA",
+          veredito,
+          texto,
+          justificativa,
+        }),
+      `Veredito registrado: ${rotulosDoVeredito[veredito]}.`,
+    );
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
@@ -100,8 +122,20 @@ export function DetalheDoItem({ id }: { id: string }) {
         <h1 className="text-2xl leading-8">{item.protocolo}</h1>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">Situação</dt>
-          <dd>{item.situacao}</dd>
-          <dt className="text-muted">Tipo</dt>
+          <dd>
+            {item.veredito
+              ? rotulosDoVeredito[item.veredito]
+              : item.situacao}
+          </dd>
+          {solicitacao ? (
+            <>
+              <dt className="text-muted">Cenário</dt>
+              <dd>{item.cenario}</dd>
+            </>
+          ) : null}
+          <dt className="text-muted">
+            {solicitacao ? item.rotulos.indicacao : "Tipo"}
+          </dt>
           <dd>{item.tipo}</dd>
           <dt className="text-muted">Município</dt>
           <dd>{item.municipio}</dd>
@@ -113,7 +147,7 @@ export function DetalheDoItem({ id }: { id: string }) {
           <dd className="break-words whitespace-pre-wrap">{item.relato}</dd>
           {item.fluxo === "solicitacao" ? (
             <>
-              <dt className="text-muted">Medicamento</dt>
+              <dt className="text-muted">{item.rotulos.detalhe}</dt>
               <dd className="break-words">
                 {item.medicamento ?? "não informado"}
               </dd>
@@ -123,6 +157,14 @@ export function DetalheDoItem({ id }: { id: string }) {
               </dd>
               <dt className="text-muted">Telefone para contato</dt>
               <dd>{item.contatoTelefone ?? "não informado"}</dd>
+              <dt className="text-muted">Veredito sugerido</dt>
+              <dd>sem base para sugerir</dd>
+              {item.vereditoJustificativa ? (
+                <>
+                  <dt className="text-muted">Justificativa interna</dt>
+                  <dd className="break-words">{item.vereditoJustificativa}</dd>
+                </>
+              ) : null}
             </>
           ) : null}
         </dl>
@@ -149,8 +191,34 @@ export function DetalheDoItem({ id }: { id: string }) {
           onChange={(event) => setJustificativa(event.target.value)}
           fullWidth
           slotProps={{ htmlInput: { maxLength: 500 } }}
-          helperText="Obrigatória para pedir correção ou reprovar. Não é enviada ao cidadão."
+          helperText={
+            solicitacao
+              ? "Obrigatória para não viável. Não é enviada ao cidadão."
+              : "Obrigatória para pedir correção ou reprovar. Não é enviada ao cidadão."
+          }
         />
+        {solicitacao ? (
+          <FormControl>
+            <FormLabel id="veredito">Veredito</FormLabel>
+            <RadioGroup
+              row
+              aria-labelledby="veredito"
+              value={veredito}
+              onChange={(event) =>
+                setVeredito(event.target.value as Veredito)
+              }
+            >
+              {Object.entries(rotulosDoVeredito).map(([valor, rotulo]) => (
+                <FormControlLabel
+                  key={valor}
+                  value={valor}
+                  control={<Radio />}
+                  label={rotulo}
+                />
+              ))}
+            </RadioGroup>
+          </FormControl>
+        ) : null}
         {erro ? <Alert severity="error">{erro}</Alert> : null}
         {aviso ? <Alert severity="success">{aviso}</Alert> : null}
         <div className="flex flex-wrap gap-2">
@@ -163,28 +231,45 @@ export function DetalheDoItem({ id }: { id: string }) {
           >
             Salvar texto
           </Button>
-          <Button
-            variant="contained"
-            disabled={ocupado || !texto.trim()}
-            onClick={() => decidir("APROVADA")}
-          >
-            Aprovar
-          </Button>
-          <Button
-            variant="outlined"
-            disabled={ocupado || semJustificativa}
-            onClick={() => decidir("CORRECAO_SOLICITADA")}
-          >
-            Pedir correção
-          </Button>
-          <Button
-            variant="outlined"
-            color="error"
-            disabled={ocupado || semJustificativa}
-            onClick={() => decidir("REPROVADA")}
-          >
-            Reprovar
-          </Button>
+          {solicitacao ? (
+            <Button
+              variant="contained"
+              disabled={
+                ocupado ||
+                !texto.trim() ||
+                !veredito ||
+                (veredito === "NAO_VIAVEL" && semJustificativa)
+              }
+              onClick={registrarVeredito}
+            >
+              Registrar veredito e liberar resposta
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="contained"
+                disabled={ocupado || !texto.trim()}
+                onClick={() => decidir("APROVADA")}
+              >
+                Aprovar
+              </Button>
+              <Button
+                variant="outlined"
+                disabled={ocupado || semJustificativa}
+                onClick={() => decidir("CORRECAO_SOLICITADA")}
+              >
+                Pedir correção
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                disabled={ocupado || semJustificativa}
+                onClick={() => decidir("REPROVADA")}
+              >
+                Reprovar
+              </Button>
+            </>
+          )}
         </div>
       </section>
 

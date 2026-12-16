@@ -3,12 +3,14 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
+import MenuItem from "@mui/material/MenuItem";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
+import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,6 +18,7 @@ import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import {
   formatarDataHora,
   listarItens,
+  rotulosDoVeredito,
   SemSessao,
   type ResumoDoItem,
 } from "./acesso";
@@ -33,6 +36,7 @@ export function ListaDeItens() {
   const router = useRouter();
   const [itens, setItens] = useState<ResumoDoItem[] | null>(null);
   const [erro, setErro] = useState("");
+  const [cenario, setCenario] = useState("");
 
   useEffect(() => {
     listarItens().then(setItens, (falha: unknown) => {
@@ -67,8 +71,26 @@ export function ListaDeItens() {
         titulo="Indicadores das manifestações"
       />
 
+      <TextField
+        select
+        label="Cenário"
+        value={cenario}
+        onChange={(event) => setCenario(event.target.value)}
+        sx={{ maxWidth: 360 }}
+      >
+        <MenuItem value="">Todos</MenuItem>
+        {[...new Set(itens.map((item) => item.cenario))].map((nome) => (
+          <MenuItem key={nome} value={nome}>
+            {nome}
+          </MenuItem>
+        ))}
+      </TextField>
+
       {grupos.map(({ fluxo, titulo }) => {
-        const doGrupo = itens.filter((item) => item.fluxo === fluxo);
+        const doGrupo = itens.filter(
+          (item) =>
+            item.fluxo === fluxo && (!cenario || item.cenario === cenario),
+        );
         return (
           <section key={fluxo} className={cartao} aria-label={titulo}>
             <h2 className="px-4 pt-4 text-lg">
@@ -82,7 +104,7 @@ export function ListaDeItens() {
                   <TableHead>
                     <TableRow>
                       <TableCell>Protocolo</TableCell>
-                      <TableCell>Tipo</TableCell>
+                      <TableCell>Cenário</TableCell>
                       <TableCell>Município</TableCell>
                       <TableCell>Registrado em</TableCell>
                       <TableCell>Situação</TableCell>
@@ -95,10 +117,16 @@ export function ListaDeItens() {
                     {doGrupo.map((item) => (
                       <TableRow key={item.id} hover>
                         <TableCell>{item.protocolo}</TableCell>
-                        <TableCell>{item.tipo}</TableCell>
+                        <TableCell>
+                          {item.fluxo === "solicitacao" ? item.cenario : item.tipo}
+                        </TableCell>
                         <TableCell>{item.municipio}</TableCell>
                         <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
-                        <TableCell>{item.situacao}</TableCell>
+                        <TableCell>
+                          {item.veredito
+                            ? rotulosDoVeredito[item.veredito]
+                            : item.situacao}
+                        </TableCell>
                         <TableCell align="right">
                           <Button
                             component={Link}

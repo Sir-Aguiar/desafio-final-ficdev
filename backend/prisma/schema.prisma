@@ -183,6 +183,8 @@ model ConteudoProcesso {
   medicamento     String?
   contatoNome     String?
   contatoTelefone String?
+  veredito              String?
+  vereditoJustificativa String?
   processo      Processo @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@schema("operacao")

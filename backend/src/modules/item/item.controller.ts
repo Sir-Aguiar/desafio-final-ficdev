@@ -33,6 +33,7 @@ class DecisaoDto extends createZodDto(
   edicao.extend({
     decisao: z.enum(['APROVADA', 'CORRECAO_SOLICITADA', 'REPROVADA']),
     justificativa: semNulo(500).optional(),
+    veredito: z.enum(['VIAVEL', 'NAO_VIAVEL']).optional(),
   }),
 ) {}
 

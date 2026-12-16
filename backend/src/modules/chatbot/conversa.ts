@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  cenarios,
+  chavesDeCenario,
   tiposDeManifestacao,
   tiposDeSolicitacao,
+  type Cenario,
   type Fluxo,
 } from '../item/item.js';
 
@@ -16,8 +19,10 @@ export type Conversa = {
     // Passos próprios do n8n. Na contingência valem como o menu.
     | 'assunto'
     | 'confirmar'
+    | 'escolher'
     | 'duvida'
     | 'mais'
+    | 'cenario'
     | 'ciencia'
     | 'tipo'
     | 'municipio'
@@ -28,6 +33,8 @@ export type Conversa = {
     | 'resumo'
     | 'protocolo';
   fluxo?: Fluxo;
+  /** Ausente vale medicamento. Em outros cenários, `tipo` é a indicação médica. */
+  cenario?: Cenario;
   tipo?: string;
   municipio?: string;
   texto?: string;
@@ -49,7 +56,7 @@ export type Passo = { conversa: Conversa } & (
 
 export const MENU = `Como posso ajudar? Responda com o número.
 1. Tirar uma dúvida
-2. Fazer uma solicitação (medicamento de alto custo)
+2. Fazer uma solicitação
 3. Registrar uma manifestação
 4. Consultar um protocolo`;
 
@@ -74,6 +81,7 @@ const PASSOS_SEM_COLETA: readonly Conversa['passo'][] = [
   'menu',
   'assunto',
   'confirmar',
+  'escolher',
   'duvida',
   'mais',
 ];
@@ -92,7 +100,7 @@ export function normalizar(texto: string) {
 const riscoAVida =
   /\b(me matar|me mato|quero morrer|vontade de morrer|tirar minha vida|tirar a minha vida|acabar com a minha vida|acabar com minha vida|me suicidar|suicidio|me machucar|me cortar)\b/;
 const emergencia =
-  /\b(ajuda urgente|e urgente|e uma urgencia|e uma emergencia|me ajuda urgente|com falta de ar(?! condicionado)|nao consigo respirar|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$/;
+  /\b(ajuda urgente|e urgente|e uma urgencia|e uma emergencia|me ajuda urgente|falta de ar(?! condicionado)|dor no peito|dor forte no peito|nao consigo respirar|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$/;
 
 function respostaDeUrgencia(texto: string) {
   const frase = normalizar(texto)
@@ -108,12 +116,16 @@ const lista = (opcoes: readonly string[]) =>
 function pergunta(conversa: Conversa): string {
   const { passo, fluxo, tipo, municipio, texto } = conversa;
   const solicitacao = fluxo === 'solicitacao';
+  const cenario = cenarios[conversa.cenario ?? 'medicamento'];
   switch (passo) {
     case 'menu':
       return MENU;
+    case 'cenario':
+      return `Qual é o pedido?\n${lista(chavesDeCenario.map((c) => cenarios[c].rotulo))}`;
     case 'ciencia':
       return solicitacao ? `${AVISO_TRIAGEM}\n\n${CIENCIA}` : CIENCIA;
     case 'tipo':
+      if (cenario.perguntaIndicacao) return cenario.perguntaIndicacao;
       return solicitacao
         ? `Qual é o tipo do pedido?\n${lista(tiposDeSolicitacao)}`
         : `Qual é o tipo de manifestação?\n${lista(tiposDeManifestacao)}`;
@@ -124,7 +136,7 @@ function pergunta(conversa: Conversa): string {
         ? `Conte o motivo do pedido em até ${LIMITE_TEXTO} caracteres.`
         : `Escreva o relato em até ${LIMITE_TEXTO} caracteres.`;
     case 'medicamento':
-      return 'Qual é o nome do medicamento? Se não souber, responda "não sei".';
+      return cenario.perguntaDetalhe;
     case 'nome':
       return `${AVISO_CONTATO}\n\nQual é o nome da pessoa a contatar?`;
     case 'telefone':
@@ -133,9 +145,9 @@ function pergunta(conversa: Conversa): string {
         : 'Posso usar o número [[telefone]] para contato?\n1. Sim\n2. Não';
     case 'resumo':
       return `Confira:
-Tipo: ${tipo}
+${solicitacao ? cenario.indicacao : 'Tipo'}: ${tipo}
 Município: ${municipio}
-${solicitacao ? `Medicamento: ${conversa.medicamento}\nMotivo` : 'Relato'}: ${texto}${
+${solicitacao ? `${cenario.detalhe}: ${conversa.medicamento}\nMotivo` : 'Relato'}: ${texto}${
         solicitacao
           ? `\nNome: ${conversa.nome}\nTelefone: ${conversa.telefone === 'whatsapp' ? '[[telefone]]' : conversa.telefone}`
           : ''
@@ -223,21 +235,36 @@ export function avancar(
       return { conversa: vazia, acao: 'duvida' };
     case 'assunto':
     case 'confirmar':
+    case 'escolher':
     case 'duvida':
     case 'mais':
     case 'menu':
       if (comando === '1') return encerrar('Escreva sua dúvida.');
       if (comando === '2')
-        return ir({ passo: 'ciencia', fluxo: 'solicitacao' });
+        return ir({ passo: 'cenario', fluxo: 'solicitacao' });
       if (comando === '3')
         return ir({ passo: 'ciencia', fluxo: 'manifestacao' });
       if (comando === '4') return ir({ passo: 'protocolo' });
       return { conversa: vazia, acao: 'duvida' };
+    case 'cenario': {
+      const cenario = /^\d$/.test(comando)
+        ? chavesDeCenario[Number(comando) - 1]
+        : undefined;
+      return cenario ? ir({ passo: 'ciencia', cenario }) : repetir();
+    }
     case 'ciencia':
       if (comando === '1') return ir({ passo: 'tipo' });
       if (comando === '2') return noMenu('Certo. Nada foi coletado.');
       return repetir();
     case 'tipo': {
+      if (conversa.cenario && conversa.cenario !== 'medicamento') {
+        const indicacao = ['Sim', 'Não', 'Não sei'].find(
+          (opcao) => normalizar(opcao) === comando,
+        );
+        return indicacao
+          ? ir({ passo: 'municipio', tipo: indicacao })
+          : ir({}, 'Responda sim, não ou não sei.\n\n');
+      }
       if (conversa.fluxo === 'manifestacao' && /\bdenuncia/.test(comando))
         return encerrar(
           'Denúncias não são recebidas por este canal. Use o Fale Cidadão, a ouvidoria oficial do Estado. Nada foi registrado.',
@@ -260,7 +287,7 @@ export function avancar(
       });
     case 'medicamento':
       if (!texto || Array.from(texto).length > 120)
-        return ir({}, 'Responda só com o nome do medicamento.\n\n');
+        return ir({}, 'Responda em poucas palavras.\n\n');
       return ir({ passo: 'texto', medicamento: texto });
     case 'texto':
       if (!texto) return ir({});
@@ -287,7 +314,10 @@ export function avancar(
       if (/^\d{10,11}$/.test(digitos)) return confirmar(digitos);
       if (/^(1|sim)$/.test(comando) && !conversa.recusouNumero)
         return confirmar('whatsapp');
-      return ir({ recusouNumero: true });
+      // M-10: resposta não entendida repete a pergunta, sem recusar o número.
+      return /^(2|nao)$/.test(comando) || /\d/.test(comando)
+        ? ir({ recusouNumero: true })
+        : ir({});
     }
     case 'resumo':
       if (comando === '1') return { conversa, acao: 'registrar' };

@@ -310,3 +310,36 @@ No WhatsApp: "oi"; "quero fazer uma reclamação"; "sim"; "sim"; município; rel
 A integração rodou em `pgvector/pgvector:pg16`, com a extensão 0.8.7 apresentada como 0.8.2 só no contêiner descartável. A migration nova rodou duas vezes sobre uma tabela sem as colunas. O WF-06 novo respondeu em n8n 2.42.5.
 
 **Não testado**: n8n 3.5.6, stack completa com WF-06 e backend juntos, PostgreSQL 17, deploy na VPS, painel no navegador, `frontend` build e WhatsApp real.
+
+## Parte 3: encaminhamento de aptidão para todos os cenários (branch feat/aptidao-cenarios)
+
+### O que foi feito
+
+- **F-01**: "falta de ar", "dor no peito" e "dor forte no peito" orientam 192 e interrompem a coleta. "Falta de ar condicionado" segue como relato.
+- **F-02**: M-9, a urgência atrás de uma mensagem em andamento diz que nada foi registrado, descarta a resposta antiga e impede a gravação (protocolo já gravado ainda é informado). M-10, resposta não entendida sobre o telefone repete a pergunta.
+- **F-03**: solicitação só aceita "viável" ou "não viável", sem opção pré-marcada. Os dois exigem texto de resposta; "não viável" exige justificativa interna. O cidadão vê o veredito só depois de liberado, sem a justificativa. Editar o texto depois retira a liberação. Manifestação não mudou.
+- **F-04 e F-05**: consulta (SES04), exame (SES05), TFD (SES06) e transplante (SES08) usam a mesma triagem do medicamento, com 6 perguntas. Também na contingência (opção 2 do menu pergunta o cenário).
+- **F-06**: pergunta vai à dúvida e, se citar um serviço com triagem, o robô oferece abrir. Serviço citado sem verbo de pedido: pergunta "dúvida ou pedido?". Cirurgia, vacina, leito, ambulância e afins: informa que não abre o pedido.
+- **F-07**: lista com coluna e filtro de cenário.
+
+### Decisões técnicas
+
+- As perguntas de cada cenário estão em `backend/src/modules/item/item.ts` (`cenarios`) e vão ao WF-06 no pedido.
+- Sem colunas novas para os dados dos cenários: `medicamento` guarda o item pedido (especialidade, exame, tratamento, órgão) e `tipo` guarda a indicação médica. O cenário vem do serviço do catálogo.
+- Migration `20261217000000_veredito_triagem`: colunas `veredito` e `vereditoJustificativa` e vínculos de solicitação para SES04, SES05, SES06 e SES08. Idempotente, incluída no `deploy-vps.sh`. Em banco novo, os vínculos vêm do seed (`prisma/demo.ts`). No ambiente local com banco antigo: `npx prisma migrate deploy` em `backend`.
+
+### Como testar manualmente
+
+WhatsApp: "quero marcar uma consulta", "sim", "sim", e responder até o resumo; "como faço um exame?"; "transplante"; "estou com dor no peito". Painel: filtrar por cenário, abrir a solicitação, escolher o veredito, registrar e consultar o protocolo no WhatsApp.
+
+### Verificações (16/12/2026)
+
+- Tipos e lint sem erros (frontend com 2 avisos antigos). Unitários: 166. E2E: 27. Integração com a imagem PostgreSQL do projeto, Redis e Mailpit: 30. Build e `build:seed` ok. `bash -n` ok.
+- Trecho de migrations do deploy em banco com catálogo sem os vínculos novos: rodado duas vezes, sem erro.
+- **Não testado**: WF-06 em n8n real nesta rodada (o código dos nós roda nos testes), telas do painel no navegador, build do frontend, WhatsApp e VPS.
+
+### Pendências
+
+- "Dor no peito" ou "falta de ar" como motivo de um pedido interrompe a triagem (risco já registrado no backlog).
+- O reconhecimento é por palavras-chave; frases fora do previsto caem em "Não entendi".
+- A opção "Salvar texto" continua disponível antes do veredito.

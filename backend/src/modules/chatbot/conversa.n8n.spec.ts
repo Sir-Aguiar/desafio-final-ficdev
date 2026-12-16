@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { redisFalso } from '../../../test/redis-falso.js';
 import type { RedisService } from '../../infra/redis/redis.service.js';
 import type { ItemService } from '../item/item.service.js';
-import { tiposDeManifestacao, tiposDeSolicitacao } from '../item/item.js';
+import {
+  cenarios,
+  tiposDeManifestacao,
+  tiposDeSolicitacao,
+} from '../item/item.js';
 import { ConversaService, type Duvida } from './conversa.service.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
 
@@ -62,6 +66,7 @@ function montar() {
             solicitacao: tiposDeSolicitacao,
             manifestacao: tiposDeManifestacao,
           },
+          cenarios,
           limite_texto: 500,
           registro_disponivel: registroDisponivel,
         },
@@ -181,9 +186,9 @@ describe('conversa sem menu (WF-06)', () => {
     expect(duvida).toHaveBeenCalledOnce();
   });
 
-  it('só orienta sobre transplante e denúncia', async () => {
+  it('só orienta sobre denúncia e serviço fora da lista', async () => {
     const { conversar, itens } = montar();
-    await expect(conversar('preciso de um transplante')).resolves.toContain(
+    await expect(conversar('preciso de uma cirurgia')).resolves.toContain(
       'Nada foi registrado',
     );
     await expect(conversar('quero denunciar')).resolves.toContain(
@@ -352,6 +357,7 @@ describe('triagem com contato (E1.1)', () => {
       '2',
       '1',
       '1',
+      '1',
       'Sinop',
       'Exemplol',
       'uso contínuo',
@@ -405,39 +411,107 @@ describe('dúvida e urgência', () => {
   });
 });
 
-// Ciclo 1 do QA (docs/qa.md). `it.fails` marca defeito aberto.
-describe('QA E1.1: defeitos abertos', () => {
-  it.fails(
-    'QA M-9: urgência atrás da trava diz que nada foi registrado',
-    async () => {
-      const { conversar, enviar, redis, reclamacao } = montar();
-      await conversar(...reclamacao);
-      // Outra mensagem do mesmo número ainda em processamento.
-      await redis.client.set('chatbot:wa:trava:a', 'outra', 'EX', 30, 'NX');
+// Ciclo 1 do QA (docs/qa.md).
+describe('QA E1.1: defeitos corrigidos', () => {
+  it('QA M-9: urgência atrás da trava diz que nada foi registrado', async () => {
+    const { conversar, enviar, redis, reclamacao } = montar();
+    await conversar(...reclamacao);
+    // Outra mensagem do mesmo número ainda em processamento.
+    await redis.client.set('chatbot:wa:trava:a', 'outra', 'EX', 30, 'NX');
 
-      expect(await enviar('socorro')).toContain('nada foi registrado');
+    expect(await enviar('socorro')).toContain('nada foi registrado');
+  });
+
+  it('QA M-10: "sim" vale depois de uma confirmação não entendida', async () => {
+    const { conversar } = montar();
+
+    const resposta = await conversar(
+      'preciso de um remédio',
+      'sim',
+      'sim',
+      'inicial',
+      'Sinop',
+      'não sei',
+      'motivo fictício',
+      'Pessoa Fictícia',
+      'sim, pode usar',
+      'sim',
+    );
+
+    expect(resposta).toContain('Posso registrar?');
+  });
+});
+
+describe('cenários da Parte 3', () => {
+  it.each([
+    ['quero marcar uma consulta', 'consulta', 'encaminhamento médico'],
+    ['preciso de um exame', 'exame', 'pedido médico'],
+    ['preciso de tratamento fora do domicílio', 'tfd', 'indicação médica'],
+    ['quero atendimento a domicílio', 'tfd', 'indicação médica'],
+    ['preciso de um transplante', 'transplante', 'indicação médica'],
+  ])('"%s" registra o cenário %s', async (pedido, cenario, pergunta) => {
+    const { conversar, itens } = montar();
+    await expect(conversar(pedido, 'sim', 'sim')).resolves.toContain(pergunta);
+    await conversar('não sei', 'Sinop', 'item fictício', 'situação fictícia');
+    await expect(conversar('Pessoa Fictícia', 'sim', 'sim')).resolves.toContain(
+      'MT-ABC',
+    );
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cenario,
+        tipo: 'Não sei',
+        medicamento: 'item fictício',
+      }),
+    );
+  });
+
+  it('responde a dúvida e oferece a triagem sem pedir dados', async () => {
+    const { conversar, duvida, itens } = montar();
+    const resposta = await conversar('como marco um exame?');
+    expect(resposta).toContain('resposta do acervo');
+    expect(resposta).toContain('Quer abrir a triagem de exame?');
+    await expect(conversar('não')).resolves.toContain('algo mais?');
+    await conversar('quais documentos para o TFD');
+    expect(duvida).toHaveBeenCalledTimes(2);
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('pergunta se é dúvida ou pedido quando não dá para saber', async () => {
+    const { conversar } = montar();
+    await expect(conversar('transplante')).resolves.toContain(
+      'dúvida ou abrir um pedido',
+    );
+    await expect(conversar('pedido')).resolves.toContain('concorda');
+  });
+
+  it.each(['estou com dor no peito', 'falta de ar'])(
+    'orienta 192 para "%s"',
+    async (frase) => {
+      const { conversar, reclamacao } = montar();
+      await expect(conversar(...reclamacao, frase)).resolves.toContain('192');
     },
   );
 
-  it.fails(
-    'QA M-10: "sim" vale depois de uma confirmação não entendida',
-    async () => {
-      const { conversar } = montar();
-
-      const resposta = await conversar(
-        'preciso de um remédio',
-        'sim',
-        'sim',
-        'inicial',
-        'Sinop',
-        'não sei',
-        'motivo fictício',
-        'Pessoa Fictícia',
-        'sim, pode usar',
-        'sim',
-      );
-
-      expect(resposta).toContain('Posso registrar?');
+  it.each(['sala com falta de ar condicionado', 'falta de ar-condicionado'])(
+    'aceita "%s" como relato',
+    async (relato) => {
+      const { conversar, reclamacao } = montar();
+      await expect(
+        conversar(...reclamacao, 'Sinop', relato),
+      ).resolves.toContain('Posso registrar?');
     },
   );
+
+  it('mostra o veredito liberado sem a justificativa', async () => {
+    const { servico, itens } = montar();
+    itens.consultar.mockResolvedValue({
+      situacao: 'Aprovado',
+      veredito: 'VIAVEL',
+      texto: 'texto aprovado',
+    } as never);
+    const resposta = await servico.consultar('a', 'MT-ABC');
+    expect(resposta).toContain('Viável');
+    expect(resposta).toContain('texto aprovado');
+    expect(resposta).toContain('Não é agendamento');
+  });
 });

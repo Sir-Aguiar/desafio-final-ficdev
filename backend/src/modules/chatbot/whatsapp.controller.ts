@@ -2,7 +2,11 @@ import { ConversaService } from './conversa.service.js';
 import { LIMITE_TEXTO } from './conversa.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
 import { enviarTexto } from './enviar-texto.js';
-import { tiposDeManifestacao, tiposDeSolicitacao } from '../item/item.js';
+import {
+  cenarios,
+  tiposDeManifestacao,
+  tiposDeSolicitacao,
+} from '../item/item.js';
 import { randomUUID } from 'node:crypto';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
@@ -216,6 +220,7 @@ export class WhatsappController {
                   solicitacao: tiposDeSolicitacao,
                   manifestacao: tiposDeManifestacao,
                 },
+                cenarios,
                 limite_texto: LIMITE_TEXTO,
                 registro_disponivel: contexto.registroDisponivel,
               }),

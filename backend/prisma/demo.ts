@@ -52,20 +52,20 @@ export const servicos: readonly ServicoDemo[] = [
     codigo: 'SES04',
     nome: 'Regulação de consultas',
     descricao: 'Orientação sobre encaminhamento para consultas especializadas.',
-    vinculos: { ORIENTACOES: ['ORIENTAR'] },
+    vinculos: { ORIENTACOES: ['ORIENTAR'], SOLICITACOES: ['ABRIR'] },
   },
   {
     codigo: 'SES05',
     nome: 'Regulação de exames',
     descricao: 'Orientação sobre acesso a exames pela rede regulada.',
-    vinculos: { ORIENTACOES: ['ORIENTAR'] },
+    vinculos: { ORIENTACOES: ['ORIENTAR'], SOLICITACOES: ['ABRIR'] },
   },
   {
     codigo: 'SES06',
     nome: 'Tratamento Fora do Domicílio',
     descricao:
       'Orientação administrativa sobre o Tratamento Fora do Domicílio.',
-    vinculos: { ORIENTACOES: ['ORIENTAR'] },
+    vinculos: { ORIENTACOES: ['ORIENTAR'], SOLICITACOES: ['ABRIR'] },
   },
   {
     codigo: 'SES07',
@@ -78,7 +78,7 @@ export const servicos: readonly ServicoDemo[] = [
     codigo: 'SES08',
     nome: 'Transplantes',
     descricao: 'Orientação administrativa sobre acesso à rede de transplantes.',
-    vinculos: { ORIENTACOES: ['ORIENTAR'] },
+    vinculos: { ORIENTACOES: ['ORIENTAR'], SOLICITACOES: ['ABRIR'] },
   },
   {
     codigo: 'SES09',

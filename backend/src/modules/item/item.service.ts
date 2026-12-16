@@ -4,7 +4,16 @@ import type { DecisaoResposta, Prisma } from '../../generated/prisma/client.js';
 import { persistir } from '../../infra/prisma/db.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { ProcessoRepository } from '../processo/repositories/processo.repository.js';
-import { montarMinuta, situacaoDoItem, situacoes, type Fluxo } from './item.js';
+import {
+  cenarioDoServico,
+  cenarios,
+  montarMinuta,
+  situacaoDoItem,
+  situacoes,
+  type Cenario,
+  type Fluxo,
+  type Veredito,
+} from './item.js';
 
 export type NovoItem = {
   operacaoId: string;
@@ -13,6 +22,7 @@ export type NovoItem = {
   tipo: string;
   municipio: string;
   relato: string;
+  cenario?: Cenario;
   medicamento?: string;
   contatoNome?: string;
   contatoTelefone?: string;
@@ -23,6 +33,7 @@ export type Decisao = {
   texto: string;
   decisao: DecisaoResposta;
   justificativa?: string;
+  veredito?: Veredito;
 };
 
 const vinculos = {
@@ -33,7 +44,7 @@ const vinculos = {
 const incluir = {
   processo: {
     include: {
-      servicoCategoria: true,
+      servicoCategoria: { include: { servico: { select: { codigo: true } } } },
       versoesResposta: { orderBy: { numero: 'desc' } },
     },
   },
@@ -54,12 +65,24 @@ function resumir(registro: Registro) {
     publicada?.conteudo !== textoResposta.trim()
   )
     situacao = situacoes.AGUARDANDO;
+  const fluxo: Fluxo =
+    processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
+      ? 'manifestacao'
+      : 'solicitacao';
+  const cenario =
+    fluxo === 'solicitacao'
+      ? cenarioDoServico(processo.servicoCategoria.servico.codigo)
+      : undefined;
   return {
     id: processoId,
     protocolo: processo.protocolo,
-    fluxo: (processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
-      ? 'manifestacao'
-      : 'solicitacao') satisfies Fluxo,
+    fluxo,
+    cenario: cenario ? cenarios[cenario].rotulo : 'Manifestação',
+    // Só depois de liberado: antes disso o veredito não vale.
+    veredito:
+      situacao === situacoes.APROVADO
+        ? (registro.veredito as Veredito | null)
+        : null,
     tipo,
     municipio,
     abertoEm: processo.abertoEm,
@@ -84,7 +107,7 @@ export class ItemService {
       const [linha] = await this.prisma.$queryRaw<{ pronto: boolean }[]>`
         SELECT EXISTS (SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'operacao' AND table_name = 'ConteudoProcesso'
-            AND column_name = 'contatoTelefone') AS pronto`;
+            AND column_name = 'veredito') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -94,7 +117,11 @@ export class ItemService {
 
   /** Idempotente por `operacaoId`: repetir a confirmação não duplica. */
   async registrar(novo: NovoItem): Promise<string> {
-    const { codigo, categoria } = vinculos[novo.fluxo];
+    const { categoria } = vinculos[novo.fluxo];
+    const codigo =
+      novo.fluxo === 'solicitacao'
+        ? cenarios[novo.cenario ?? 'medicamento'].codigo
+        : vinculos.manifestacao.codigo;
     const vinculo = await this.prisma.servicoCategoria.findFirst({
       where: { servico: { codigo }, categoriaCodigo: categoria },
     });
@@ -113,6 +140,7 @@ export class ItemService {
       textoResposta:
         novo.fluxo === 'solicitacao'
           ? montarMinuta({
+              cenario: novo.cenario,
               tipo,
               municipio,
               medicamento: novo.medicamento,
@@ -147,12 +175,12 @@ export class ItemService {
       }),
     );
     if (!item) return null;
-    const { situacao } = resumir(item);
+    const { situacao, veredito } = resumir(item);
     const publicada =
       situacao === situacoes.APROVADO
         ? await this.processos.buscarRespostaPublicada(item.processoId)
         : null;
-    return { situacao, texto: publicada?.conteudo };
+    return { situacao, veredito, texto: publicada?.conteudo };
   }
 
   async listar() {
@@ -174,8 +202,16 @@ export class ItemService {
         select: { id: true, nome: true },
       }),
     );
+    const resumo = resumir(item);
+    const cenario =
+      cenarios[
+        cenarioDoServico(item.processo.servicoCategoria.servico.codigo) ??
+          'medicamento'
+      ];
     return {
-      ...resumir(item),
+      ...resumo,
+      rotulos: { detalhe: cenario.detalhe, indicacao: cenario.indicacao },
+      vereditoJustificativa: item.vereditoJustificativa,
       relato: item.relato,
       // Só no detalhe, para o servidor autenticado (P-27).
       medicamento: item.medicamento,
@@ -226,8 +262,18 @@ export class ItemService {
       throw new ApplicationError(422, 'Escreva a resposta antes de aprovar.');
     if (!aprovar && !motivo)
       throw new ApplicationError(422, 'Informe a justificativa.');
-    await this.exigir(id);
-    await this.reservar(id, dados.versao, dados.texto);
+    const solicitacao = resumir(await this.exigir(id)).fluxo === 'solicitacao';
+    // Solicitação: só viável ou não viável (P-20). Os dois liberam uma resposta.
+    if (solicitacao && (!aprovar || !dados.veredito))
+      throw new ApplicationError(422, 'Escolha viável ou não viável.');
+    if (!solicitacao && dados.veredito)
+      throw new ApplicationError(422, 'Manifestação não tem veredito.');
+    if (dados.veredito === 'NAO_VIAVEL' && !motivo)
+      throw new ApplicationError(422, 'Informe a justificativa.');
+    await this.reservar(id, dados.versao, dados.texto, {
+      veredito: dados.veredito ?? null,
+      vereditoJustificativa: dados.veredito === 'NAO_VIAVEL' ? motivo : null,
+    });
 
     let revisaoEsperada = await this.voltarParaAnalise(id, servidorId);
     const processoId = id;
@@ -274,11 +320,19 @@ export class ItemService {
   }
 
   /** Controle de concorrência: só grava se ninguém alterou o item. */
-  private async reservar(id: string, versao: number, textoResposta: string) {
+  private async reservar(
+    id: string,
+    versao: number,
+    textoResposta: string,
+    veredito?: {
+      veredito: Veredito | null;
+      vereditoJustificativa?: string | null;
+    },
+  ) {
     const { count } = await persistir(() =>
       this.prisma.conteudoProcesso.updateMany({
         where: { processoId: id, versao },
-        data: { textoResposta, versao: { increment: 1 } },
+        data: { textoResposta, versao: { increment: 1 }, ...veredito },
       }),
     );
     if (!count)

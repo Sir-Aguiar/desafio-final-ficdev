@@ -150,7 +150,7 @@ describe('Seed de demonstração do KEV-02', () => {
     expect(rows[0]).toEqual({
       categorias: 3,
       servicos: 10,
-      vinculos: 12,
+      vinculos: 16,
       atendimentos: 48,
       operadores_inativos: 2,
       documentos: 0,

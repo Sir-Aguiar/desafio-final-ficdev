@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
-import { situacoes } from '../item/item.js';
+import { situacoes, vereditos } from '../item/item.js';
 import {
   avancar,
   AVISO_TRIAGEM,
@@ -113,9 +113,18 @@ export class ConversaService {
           'EX',
           60,
         );
+        // M-9: diz que nada foi registrado, se havia coleta sem registro.
+        const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+        const emCurso = salvo ? (JSON.parse(salvo) as Estado).conversa : null;
+        const interrompida =
+          emColeta(emCurso) &&
+          emCurso?.passo !== 'protocolo' &&
+          !(await this.jaRegistrado(sessaoRef, emCurso));
         await this.redis.client.del(chaveDoEstado(sessaoRef));
         await this.redis.client.zrem(PRAZOS, sessaoRef);
-        return urgencia.resposta;
+        return interrompida
+          ? `${urgencia.resposta}\n\nA coleta foi interrompida e nada foi registrado.`
+          : urgencia.resposta;
       }
     }
     return this.comTrava(sessaoRef, async () => {
@@ -165,8 +174,9 @@ export class ConversaService {
         destino ?? 'deste WhatsApp',
       );
       // Uma urgência chegou enquanto esta mensagem era tratada: nada a guardar.
+      // M-9: a resposta antiga não sai, salvo o protocolo de algo já gravado.
       if (await this.redis.client.get(chaveDaUrgencia(sessaoRef)))
-        return resposta;
+        return (await this.jaRegistrado(sessaoRef, atual)) ? resposta : '';
 
       const aguarda = !!conversa && conversa.passo !== 'livre';
       const expiraEm = Date.now() + INATIVIDADE_MS;
@@ -228,6 +238,13 @@ export class ConversaService {
     const item = await this.itens.consultar(protocolo, sessaoRef);
     if (!item)
       return 'Não encontrei um registro com esse protocolo para este número.';
+    if (item.veredito && item.texto) {
+      const alcance =
+        item.veredito === 'VIAVEL'
+          ? 'É uma triagem: o caso segue para outra área da secretaria. Não é agendamento, vaga, inscrição em lista nem concessão.'
+          : 'É uma triagem de viabilidade, não o pedido formal.';
+      return `Situação: ${vereditos[item.veredito]}.\n\n${item.texto}\n\n${alcance}\n${AVISO_PROTOTIPO}`;
+    }
     const base = `Situação: ${item.situacao}.`;
     if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;
     if (
@@ -346,6 +363,9 @@ export class ConversaService {
   private async registrarComLimite(novo: NovoItem) {
     const chave = `chatbot:wa:limite:registros:${novo.sessaoRef}`;
     const feitos = await this.redis.client.smembers(chave);
+    // Uma urgência interrompeu a coleta: não grava mais.
+    if (await this.redis.client.get(chaveDaUrgencia(novo.sessaoRef)))
+      throw new Error('Coleta interrompida.');
     // Repetir a mesma confirmação não conta de novo.
     if (!feitos.includes(novo.operacaoId) && feitos.length >= LIMITE_REGISTROS)
       return null;

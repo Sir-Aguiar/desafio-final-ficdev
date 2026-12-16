@@ -2,7 +2,7 @@
 
 Fonte: `docs/requisitos.md` (RF, RNF, RN, CB e CA citados abaixo são de lá).
 
-**Atenção:** a "Parte 2" no fim deste arquivo (16/12/2026) é o backlog vigente. Onde houver conflito, ela substitui a Parte 1.
+**Atenção:** a "Parte 3" no fim deste arquivo é a fatia vigente. Ela substitui o que conflitar nas Partes 1 e 2, e a Parte 2 substitui a Parte 1.
 
 Objetivo: entregar o mínimo que funcione, com a menor complexidade. O cidadão registra pelo WhatsApp, um servidor autenticado valida no painel e o cidadão consulta pelo protocolo.
 
@@ -239,7 +239,7 @@ Continuam valendo: login, decisão humana sobre a versão exata (RN-01, RN-02), 
 | P-16 | Toda denúncia pelo WhatsApp é sigilosa. Quem quer anonimato é orientado ao Fale Cidadão antes de contar o fato. O sistema não usa a palavra "anônima" para o que coleta. |
 | P-17 | Sem fonte cadastrada, o veredito sugerido é "sem base para sugerir". O gestor decide mesmo assim. |
 | P-18 | Sem IA externa como reserva. Se a IA local falhar, o n8n pergunta os dados um a um, por regras fixas. |
-| P-19 | U-10 cita transplante e é posterior a U-09. A triagem de transplante passa a ser coletada, sem afirmar regra alguma. **Confirmar.** |
+| P-19 | U-10 cita transplante e é posterior a U-09. A triagem de transplante passa a ser coletada, sem afirmar regra alguma. Confirmada pela fatia da Parte 3. |
 | P-20 | "Não viável" exige justificativa interna. Não há "falta informação" nem "Correção pedida" em solicitação. |
 | P-21 | A triagem não pede documento, CID, CPF nem Cartão SUS. A minuta deixa de listar documentos. |
 | P-22 | O inventário `docs/rag/inventario-fontes.md` é um mapa não homologado. Nada dele vira regra antes de o usuário homologar a fonte. |
@@ -253,36 +253,24 @@ Continuam valendo: login, decisão humana sobre a versão exata (RN-01, RN-02), 
 
 ## Dados iniciais por cenário
 
-Fora nome e telefone na solicitação (U-12), nenhuma exigência abaixo tem fonte homologada. **Os conjuntos são premissas** para o usuário confirmar. Nenhum dado é requisito de elegibilidade. Exceto em nome e telefone, a resposta "não sei" é aceita.
-
-| Cenário | Coletar | Origem |
-|---|---|---|
-| Medicamento de alto custo | tipo (inicial ou renovação), município, nome do medicamento, motivo nas palavras do cidadão, nome e telefone de contato | Premissa, seção 14 dos requisitos. Contato: U-12 |
-| Transplante | o que procura (órgão ou tecido, ou "não sei"), município, se já tem acompanhamento ou indicação médica (sim, não, não sei), situação em poucas palavras, nome e telefone de contato | Premissa sem fonte. Contato: U-12 |
-| TFD | tratamento procurado, município, se tem indicação médica (sim, não, não sei), situação em poucas palavras, nome e telefone de contato | Premissa. Há manual estadual citado no inventário, ainda não obtido. Contato: U-12 |
-| Consultas e exames | nada. Só orientação | Premissa. O inventário indica entrada pela UBS |
-| Manifestações | tipo, município, relato | Já implementado |
-| Denúncia | o que aconteceu, onde, quando, quem se envolveu, se presenciou | Premissa, seção 14 dos requisitos |
-
-Manifestação e denúncia não pedem nome nem telefone de contato.
+Substituído pela tabela da Parte 3.
 
 ## Fatias de entrega
 
 | Ordem | Entrega | Prioridade | Tamanho | Depende de |
 |---|---|---|---|---|
 | E1 | Conversa sem menu no n8n, com regras fixas (implementada) | Must | G | nada do usuário |
-| E1.1 | Ajuste da E1 à triagem e ao contato | Must | P | nada do usuário |
-| E3 | Veredito do gestor e ficha de triagem em PDF | Must | M | E1.1 |
-| E9 | Triagem de transplante | Must | P | E3 e confirmação de P-19 |
+| E1.1 | Ajuste da E1 à triagem e ao contato (implementada) | Must | P | nada do usuário |
+| Parte 3 | Encaminhamento de aptidão para todos os cenários (fatia vigente) | Must | G | E1.1 |
+| E3 | Ficha de triagem em PDF | Should | M | Parte 3 |
 | E2 | IA local entende texto livre | Must | M | capacidade da VPS |
 | E4 | Denúncia sigilosa | Must | M | E1 |
 | E5 | Imagem e PDF anexados | Should | M | E1 e disco da VPS |
 | E6 | Áudio com transcrição local | Should | M | E5 e capacidade da VPS |
 | E7 | Vídeo | Should | P | E5 e disco da VPS |
-| E8 | Sugestão de viabilidade com fontes | Should | M | E2, E3 e fontes homologadas |
-| E10 | Triagem de TFD | Could | P | E3 e confirmação do usuário |
+| E8 | Sugestão de viabilidade com fontes | Should | M | E2, Parte 3 e fontes homologadas |
 
-A tabela está na ordem de implementação. E3 e E9 sobem porque não dependem da VPS. E5 e E8 caem para Should porque a triagem funciona sem elas. A numeração anterior foi mantida.
+O veredito que estava em E3, e as antigas E9 (transplante) e E10 (TFD), passaram para a Parte 3.
 
 ### E1. Conversa sem menu (primeira entrega utilizável)
 Como cidadão, quero escrever normalmente e ser conduzido, para registrar meu pedido sem decorar opções.
@@ -304,7 +292,7 @@ Cobre SES01, as quatro manifestações, dúvida (como hoje) e consulta por proto
 ### E1.1. O que muda na E1 já implementada
 Como cidadão, quero deixar meu contato e saber que estou fazendo só uma triagem, para ser procurado se o caso for viável sem achar que já pedi o benefício.
 
-Hoje a solicitação coleta tipo, município e descrição, não pede nome nem telefone de contato, a minuta lista os documentos do catálogo e transplante recebe só orientação.
+Antes desta entrega, a solicitação coletava tipo, município e descrição, não pedia nome nem telefone de contato, a minuta listava os documentos do catálogo e transplante recebia só orientação.
 
 Triagem:
 
@@ -333,32 +321,10 @@ Demais:
 - Dada a contingência pelo menu, quando houver solicitação, então coleta os mesmos dados e mostra os mesmos avisos.
 - Dada uma manifestação, quando registrada, então nada muda e nome e telefone de contato não são perguntados.
 
-Transplante continua só com orientação até E9.
-
-### E3. Veredito do gestor e ficha de triagem
-Como gestor, quero marcar a solicitação como viável ou não viável, para liberar o caso para a área responsável.
-
-- Dada uma solicitação, quando aberta, então há uma ficha de triagem em PDF com os dados do cidadão, incluindo nome e telefone, o que não foi informado e o veredito sugerido. Sem fonte, aparece "sem base para sugerir".
-- Dado um visitante sem sessão, quando tentar obter a ficha em PDF, então é recusado.
-- Dada uma solicitação aguardando análise, quando o gestor decidir, então escolhe viável ou não viável. Nada vem preenchido como decisão.
-- Dado "não viável" sem justificativa, quando tentar salvar, então é recusado.
-- Dada uma decisão sem texto de resposta aprovado, quando o cidadão consultar, então não vê o resultado.
-- Dado um resultado liberado, quando o cidadão consultar, então vê "Viável" ou "Não viável" e o texto aprovado. Nunca vê a justificativa interna nem a sugestão.
-- Dado um resultado "Viável", quando consultado, então a resposta diz que o caso segue para outra área da secretaria, fora deste atendimento, sem prometer prazo nem concessão.
-- Dada uma solicitação decidida, quando consultada depois, então o sistema não mostra etapas posteriores.
+### E3. Ficha de triagem em PDF
+- Dada uma solicitação, quando aberta, então há uma ficha em PDF com os dados do cidadão, incluindo nome e telefone, o que não foi informado e o veredito sugerido.
+- Dado um visitante sem sessão, quando tentar obter a ficha, então é recusado.
 - Dada uma falha na geração do PDF, quando o item for registrado, então ele aparece no painel mesmo assim, com aviso.
-
-Para denúncia, o gestor marca procede, não procede ou inconclusiva (vale com E4). Manifestações seguem como hoje (H-05). O PDF é só das solicitações nesta entrega.
-
-### E9. Triagem de transplante
-Como cidadão, quero informar o que procuro sobre transplante, para que o gestor avalie a viabilidade.
-
-- Dado um pedido sobre transplante, quando o assunto for confirmado, então o sistema coleta os dados iniciais da tabela, com os avisos e as regras de contato de E1.1.
-- Dado o resumo confirmado, quando registrado, então valem os critérios de E3.
-- Dada qualquer mensagem ao cidadão, quando enviada, então não afirma elegibilidade, posição em lista nem prazo.
-
-### E10. Triagem de TFD
-Mesmos critérios de E9, com os dados de TFD. Só entra se o usuário confirmar.
 
 ### E2. IA local entende texto livre
 Como cidadão, quero dizer tudo de uma vez, para não repetir o que já contei.
@@ -377,6 +343,7 @@ Como cidadão, quero denunciar com sigilo, para relatar um fato sem expor minha 
 - Dada a ciência, quando a coleta seguir, então pede o que aconteceu, onde, quando, quem se envolveu e se a pessoa presenciou. O relato aceita até 3.000 caracteres.
 - Dado um servidor sem o perfil autorizado, quando listar ou abrir itens, então não vê a denúncia, seus anexos nem a identidade.
 - Dada uma denúncia, quando a minuta for gerada, então os fatos aparecem como alegação.
+- Dada uma denúncia, quando o gestor decidir, então marca procede, não procede ou inconclusiva.
 
 ### E5. Imagem e PDF anexados
 Anexo é opcional. A triagem nunca exige nem confere documento.
@@ -421,7 +388,7 @@ A forma de avaliar a procedência de denúncia ainda não existe.
 - E6: transcrição local.
 - Geral: quantos atendimentos simultâneos o limite P-15 suporta.
 
-Se a VPS não comportar IA local, E1, E1.1, E3, E4, E5 e E9 continuam entregáveis. E2, E6 e E8 voltam para decisão do usuário.
+Se a VPS não comportar IA local, a Parte 3, E3, E4 e E5 continuam entregáveis. E2, E6 e E8 voltam para decisão do usuário.
 
 ## Fora do escopo
 
@@ -446,12 +413,116 @@ Se a VPS não comportar IA local, E1, E1.1, E3, E4, E5 e E9 continuam entregáve
 5. Confirmar P-12, P-13 e os dados iniciais por cenário.
 6. A ingestão atual do acervo usa provedor externo (`OPENAI_API_KEY`). Confirmar se ela também passa a ser local. Premissa: sim, em E8.
 7. Confirmar P-24 a P-28 (telefone oferecido, nome obrigatório e quem vê o contato).
-8. Confirmar P-19 (transplante) e se TFD também terá triagem.
 
 ## Riscos
 
 - Robô aberto a qualquer número: dado real de saúde, abuso e disco cheio. O limite por número não protege contra muitos números.
 - Com nome e telefone, o item passa a identificar a pessoa junto do dado de saúde. Um vazamento fica mais grave. O aviso de dados fictícios não impede dado real.
 - O telefone informado não é conferido e pode ser de outra pessoa.
-- O cidadão pode entender "Viável" como concessão. O texto de E3 mitiga.
+- O cidadão pode entender "Viável" como concessão. O texto de F-03 mitiga.
 - O histórico do n8n pode guardar conteúdo sensível.
+
+---
+
+# Parte 3: encaminhamento de aptidão para todos os cenários (fatia vigente)
+
+Fonte: seções 23 a 27 de `docs/requisitos.md`. O robô é informativo e não é voltado a emergências. O caminho é: entrada, classificação (informação, solicitação ou manifestação), revisão humana e resultado "viável" (apto a seguir) ou "não viável".
+
+## Decisões
+
+- "Atendimento a domicílio" é o Tratamento Fora do Domicílio (usuário). **C-09 está removido**, e com ele a menção em CA-15 e na seção 25.
+- Cenários de solicitação: medicamento, consulta, exame, TFD e transplante.
+- Informação só responde. Não coleta dados nem cria item.
+- Manifestações ficam como estão. Denúncia continua só com orientação até E4.
+- Reaproveitar a triagem SES01 já implementada. Só mudam as perguntas de cada cenário.
+- O PDF não entra nesta fatia (premissa, para manter simples). O gestor decide na tela.
+
+## Dados por cenário
+
+Todos pedem município, situação em poucas palavras, nome e telefone. "Não sei" é aceito, exceto em nome e telefone. Nenhum documento, CPF, CID nem Cartão SUS.
+
+| Cenário | Perguntas a mais |
+|---|---|
+| Medicamento de alto custo | inicial ou renovação; nome do medicamento |
+| Consulta | especialidade; tem encaminhamento médico (sim, não, não sei) |
+| Exame | qual exame; tem pedido médico (sim, não, não sei) |
+| TFD | qual tratamento; tem indicação médica (sim, não, não sei) |
+| Transplante | órgão ou tecido; tem acompanhamento ou indicação médica (sim, não, não sei) |
+
+## Histórias, em ordem
+
+| Ordem | História | Prioridade | Tamanho |
+|---|---|---|---|
+| 1 | F-01 Frases de urgência | Must | P |
+| 2 | F-02 Correções M-9 e M-10 | Should | P |
+| 3 | F-03 Veredito viável ou não viável | Must | M |
+| 4 | F-04 Consulta e exame | Must | M |
+| 5 | F-05 TFD e transplante | Must | P |
+| 6 | F-06 Informação ou solicitação | Must | M |
+| 7 | F-07 Separar a lista por cenário | Should | P |
+
+### F-01 Frases de urgência
+Como cidadão, quero ser orientado quando relatar um sintoma grave, para procurar o SAMU.
+
+Entram na lista de emergência: "falta de ar", "dor no peito" e "dor forte no peito".
+
+- Dado qualquer passo, ou nenhuma coleta, quando enviar "estou com dor no peito" ou "falta de ar", então recebe a orientação 192, e não "Não entendi".
+- Dado um relato com "falta de ar condicionado" ou "falta de ar-condicionado", quando enviado, então é aceito como relato.
+- Dada uma coleta, quando a frase casar, então valem as regras atuais de interrupção e descarte.
+
+### F-02 Correções M-9 e M-10
+Como cidadão, quero mensagens coerentes, para não ficar em dúvida sobre o que foi registrado.
+
+- Dada uma mensagem anterior ainda em processamento, quando chegar uma de urgência, então a resposta diz que nada foi registrado e nenhuma mensagem da coleta antiga chega depois.
+- Dada a pergunta "Posso usar o número?", quando a resposta não for entendida, então a mesma pergunta se repete, e um "sim" seguinte é aceito. Vale também na contingência.
+
+Se algum dos dois se mostrar caro, o dev avisa antes e o item sai da fatia.
+
+### F-03 Veredito viável ou não viável
+Como gestor, quero marcar cada solicitação como viável ou não viável, para dizer se o caso segue adiante.
+
+- Dada uma solicitação aguardando análise, quando aberta, então mostra as respostas, o que ficou "não informado", nome, telefone e "sem base para sugerir".
+- Dada a decisão, quando o gestor escolher, então as opções são só "viável" e "não viável", sem nada pré-marcado.
+- Dado "não viável" sem justificativa, quando salvar, então é recusado.
+- Dado um veredito sem texto de resposta aprovado, quando o cidadão consultar, então não vê o resultado.
+- Dado um veredito liberado, quando consultado, então o cidadão vê "Viável" ou "Não viável" e o texto aprovado, sem a justificativa interna.
+- Dado "Viável", quando consultado, então a mensagem diz que é triagem, que o caso segue para outra área e que não é agendamento, vaga, lista nem concessão.
+- Dada uma manifestação, quando decidida, então nada muda.
+
+### F-04 Consulta e exame
+Como cidadão, quero pedir uma consulta ou um exame, para que um gestor avalie se o caso é viável.
+
+- Dado "quero marcar uma consulta" ou "preciso de um exame", quando confirmado o assunto, então coleta os dados do cenário, com os avisos e as regras de contato de E1.1.
+- Dado o resumo confirmado, quando registrado, então o item chega ao painel com protocolo e o cenário identificado.
+- Dada a coleta, quando concluída, então teve no máximo 6 perguntas, sem contar as confirmações.
+- Dado o n8n fora do ar, quando escolher solicitação, então a contingência oferece o mesmo cenário.
+
+### F-05 TFD e transplante
+Como cidadão, quero pedir TFD ou informar uma necessidade de transplante, para que um gestor avalie a viabilidade.
+
+- Dado um pedido de TFD ou de transplante, quando confirmado, então valem os critérios de F-04.
+- Dado "tratamento fora do domicílio" ou "atendimento a domicílio", quando enviado, então o assunto reconhecido é TFD.
+- Dada qualquer mensagem, quando enviada, então não afirma elegibilidade, posição em lista nem prazo.
+
+### F-06 Informação ou solicitação
+Como cidadão, quero tirar uma dúvida sem cadastrar nada, para decidir depois se faço o pedido.
+
+- Dada uma pergunta sobre como, onde ou o que precisa, quando enviada, então recebe resposta com fonte ou o aviso de que não há base, sem pedir dado pessoal nem criar item.
+- Dada uma resposta sobre serviço que aceita triagem, quando entregue, então o robô pergunta se a pessoa quer abrir a triagem.
+- Dada uma mensagem que pode ser dúvida ou pedido, quando enviada, então o robô pergunta qual dos dois.
+- Dado um serviço fora dos cinco cenários, quando pedido, então o robô diz que não abre esse pedido e indica o canal oficial.
+- Dados documentos da farmácia ou do TFD, quando perguntados, então são tratados como dúvida e nenhum arquivo é recebido.
+
+### F-07 Separar a lista por cenário
+- Dado o painel com itens de vários cenários, quando o gestor filtrar por um, então vê só os daquele cenário, e cada item mostra o cenário na lista.
+
+## Fora desta fatia
+
+Ficha em PDF (E3), denúncia (E4), mídia (E5 a E7), IA local (E2), sugestão com fontes (E8), C-09 e qualquer etapa depois do veredito.
+
+## Pendências e riscos desta fatia
+
+- Os materiais de referência do usuário mostram "manifestação toda anonimizada". Hoje ela não pede nome nem telefone, mas fica ligada ao número para permitir a consulta por protocolo, então não é anônima. A fatia mantém como está. **Confirmar** o que "anonimizada" significa (por exemplo, o gestor não ver quem enviou).
+- "Dor no peito" ou "falta de ar" como motivo de um pedido (consulta em cardiologia, por exemplo) interrompe a triagem. A pessoa precisa descrever de outra forma. Aceito por segurança.
+- As perguntas de cada cenário são premissas sem fonte homologada.
+- Consulta, exame, TFD e transplante precisam de vínculo de solicitação no catálogo para gerar item.

@@ -8,18 +8,29 @@ export type Situacao =
 
 export type Decisao = "APROVADA" | "CORRECAO_SOLICITADA" | "REPROVADA";
 
+export type Veredito = "VIAVEL" | "NAO_VIAVEL";
+
+export const rotulosDoVeredito: Record<Veredito, string> = {
+  VIAVEL: "Viável",
+  NAO_VIAVEL: "Não viável",
+};
+
 export type ResumoDoItem = {
   id: string;
   protocolo: string;
   fluxo: "solicitacao" | "manifestacao";
   tipo: string;
   municipio: string;
+  cenario: string;
+  veredito: Veredito | null;
   abertoEm: string;
   situacao: Situacao;
 };
 
 export type Item = ResumoDoItem & {
   relato: string;
+  rotulos: { detalhe: string; indicacao: string };
+  vereditoJustificativa: string | null;
   medicamento: string | null;
   contatoNome: string | null;
   contatoTelefone: string | null;
@@ -79,7 +90,12 @@ export async function salvarTexto(
 
 export async function decidirItem(
   item: Item,
-  dados: { decisao: Decisao; texto: string; justificativa?: string },
+  dados: {
+    decisao: Decisao;
+    texto: string;
+    justificativa?: string;
+    veredito?: Veredito;
+  },
 ): Promise<Item> {
   const corpo = { versao: item.versao, ...dados };
   return (await chamar(`itens/${item.id}/decisao`, "POST", corpo)).json();

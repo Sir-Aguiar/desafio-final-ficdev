@@ -11,6 +11,19 @@ describe('item', () => {
     expect(situacaoDoItem('EM_ANALISE', 'APROVADA')).toBe('Aguardando análise');
   });
 
+  it('monta a minuta do cenário', () => {
+    const minuta = montarMinuta({
+      cenario: 'consulta',
+      tipo: 'Não sei',
+      municipio: 'Sinop',
+      medicamento: 'cardiologia',
+      descricao: 'motivo',
+    });
+    expect(minuta).toContain('Consulta especializada (SES04)');
+    expect(minuta).toContain('Especialidade: cardiologia');
+    expect(minuta).toContain('Tem encaminhamento médico: Não sei');
+  });
+
   it('monta a minuta sem decidir nem listar documentos', () => {
     const minuta = montarMinuta({
       tipo: 'Inicial',

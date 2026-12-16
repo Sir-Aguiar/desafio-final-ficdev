@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { chavesDeCenario } from '../item/item.js';
 import type { Conversa } from './conversa.js';
 
 /** Contrato com o workflow de conversa (WF-06). */
@@ -7,6 +8,8 @@ const conversa = z.object({
     'livre',
     'assunto',
     'confirmar',
+    'escolher',
+    'cenario',
     'duvida',
     'ciencia',
     'tipo',
@@ -20,6 +23,7 @@ const conversa = z.object({
     'mais',
   ]),
   fluxo: z.enum(['solicitacao', 'manifestacao']).optional(),
+  cenario: z.enum(chavesDeCenario).optional(),
   tipo: z.string().max(60).optional(),
   municipio: z.string().max(80).optional(),
   texto: z.string().max(1000).optional(),
@@ -57,6 +61,7 @@ export const dadosDoRegistro = conversa
   })
   .required()
   .extend({
+    cenario: z.enum(chavesDeCenario).optional(),
     medicamento: z.string().optional(),
     nome: z.string().optional(),
     telefone: z.string().optional(),

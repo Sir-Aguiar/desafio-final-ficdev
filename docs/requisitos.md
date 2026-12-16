@@ -318,3 +318,77 @@ Aceite do recorte 1:
 3. Basta o gestor ver os anexos, ou o agente precisa ler o conteúdo deles (laudo, receita)? **Recomendação:** só ver.
 4. Para transplante, o que a pessoa solicita, e qual é o documento oficial com as exigências? **Recomendação:** deixar só como orientação até ter essa fonte.
 5. Com IA e anexos, o canal continua aberto a qualquer número? **Recomendação:** voltar à lista de números de teste. Se ficar aberto, exigir limite por número e teto de gasto.
+
+---
+
+# Parte 3: todos os cenários de encaminhamento de aptidão (16/12/2026)
+
+Diretriz do usuário: o robô é principalmente informativo e não é voltado a emergências. **Dúvida só é respondida. Solicitação coleta o mínimo e vai para o gestor avaliar a aptidão.** A secretaria segue o restante fora do sistema.
+
+Esta parte substitui o que conflitar nas anteriores e no `docs/backlog.md`, em especial: consultas e exames "só orientação", a fatia Could do TFD, a confirmação pendente de transplante (P-19) e a lista de documentos na minuta. Continuam valendo as decisões de `docs/decisoes.md` (n8n, IA local, veredito humano, nome e telefone).
+
+Fontes da lista: serviços SES01 a SES10 (`docs/ficha-contexto.md`, `docs/rag/inventario-fontes.md`, catálogo) e a diretriz. A imagem citada pelo usuário não foi localizada. O inventário é um mapa não homologado e nada dele vira regra (P-22).
+
+## 23. Regra de classificação
+
+- RF-30: quem pergunta como, onde ou o que precisa recebe **dúvida**: resposta com fonte ou aviso de que não há base. Não coleta dados nem cria item.
+- RF-31: quem pede para obter o serviço ("preciso de", "quero marcar") inicia uma **solicitação**.
+- RF-32: na dúvida entre as duas, o robô pergunta.
+- RF-33: depois de responder uma dúvida sobre um serviço que aceita solicitação, o robô pergunta se a pessoa quer abrir a triagem.
+
+## 24. Cenários
+
+Bloco comum de toda solicitação: município, situação em poucas palavras, nome e telefone de contato. "Não sei" é aceito, exceto em nome e telefone. Não se pede documento, CPF, CID nem Cartão SUS.
+
+| ID | Cenário | Tipo | Perguntas além do bloco comum |
+|---|---|---|---|
+| C-01 | Medicamento de alto custo (SES01) | Solicitação | inicial ou renovação; nome do medicamento |
+| C-02 | Documentos da farmácia (SES02) | Dúvida | nenhuma |
+| C-03 | Conferência de documentos (SES03) | Dúvida; não recebe arquivos para conferir. Se quiser o medicamento, vai para C-01 | nenhuma |
+| C-04 | Consulta especializada (SES04) | Solicitação | qual especialidade; tem encaminhamento médico (sim, não, não sei) |
+| C-05 | Exame (SES05) | Solicitação | qual exame; tem pedido médico (sim, não, não sei) |
+| C-06 | Tratamento Fora do Domicílio (SES06) | Solicitação | qual tratamento; tem indicação médica (sim, não, não sei) |
+| C-07 | Documentos do TFD (SES07) | Dúvida | nenhuma |
+| C-08 | Transplante (SES08) | Solicitação | órgão ou tecido; tem acompanhamento ou indicação médica |
+| C-09 | Atendimento em casa (atenção domiciliar) | Solicitação, **a confirmar** (pergunta 1) | para quem é (própria pessoa ou outra); que atendimento precisa; tem indicação médica |
+| C-10 | Reclamação, sugestão, elogio, providências (SES09) | Manifestação | tipo; relato. Sem nome e telefone |
+| C-11 | Denúncia (SES09) | Manifestação sigilosa | o que, onde, quando, quem, se presenciou. Sem nome e telefone |
+| C-12 | Acompanhar protocolo (SES10) | Consulta | protocolo |
+| C-13 | Outro assunto de saúde | Dúvida: informa o que souber, com fonte, ou o canal oficial | nenhuma |
+
+## 25. O que o gestor vê e decide
+
+- RF-34: todo item mostra protocolo, data, cenário, município, respostas como a pessoa escreveu e o que ficou "não informado".
+- RF-35: solicitações mostram também nome e telefone.
+- RF-36: o veredito sugerido indica a fonte (estadual ou nacional). Sem fonte homologada, mostra "sem base para sugerir".
+- RF-37: a lista permite separar por cenário.
+
+| Cenário | Destaque na tela | Decisão do gestor |
+|---|---|---|
+| C-01 | tipo e medicamento | Viável ou Não viável |
+| C-04, C-05 | especialidade ou exame; se há pedido médico | Viável ou Não viável |
+| C-06 | tratamento; se há indicação | Viável ou Não viável |
+| C-08 | órgão ou tecido; se há acompanhamento | Viável ou Não viável |
+| C-09 | para quem; atendimento pedido; se há indicação | Viável ou Não viável |
+| C-10 | tipo e relato | Resposta aprovada |
+| C-11 | fato, local, data, envolvidos, se presenciou | Procedente ou não; é alegação até a apuração |
+
+## 26. Regras, borda e aceite
+
+- RN-17: "viável" é triagem. Não é agendamento, vaga, inscrição em lista nem concessão, e a mensagem diz isso.
+- RN-18: "Não viável" exige justificativa interna (P-20).
+- RN-19: o robô não ordena pedidos por gravidade nem promete prioridade.
+- RN-20: urgência não é foco. Permanece só a orientação atual por frases fixas, que interrompe a coleta.
+- CB-19: pedido de dois serviços na mesma mensagem gera um item de cada vez.
+- CB-20: serviço fora da lista não cria solicitação. O robô diz que não abre esse pedido e orienta o canal oficial.
+- CB-21: pedido em nome de outra pessoa é aceito. O nome é o de contato.
+- CA-15: cada cenário de solicitação (C-01, C-04, C-05, C-06, C-08 e, se confirmado, C-09) chega ao painel com protocolo após a confirmação.
+- CA-16: cada cenário de dúvida é respondido sem pedir dado pessoal e sem criar item.
+- CA-17: cada solicitação é concluída em no máximo 6 perguntas, sem contar a confirmação.
+
+Impacto: hoje só SES01 abre solicitação. C-04, C-05, C-06 e C-08 precisam de vínculo de solicitação no catálogo, e C-09 nem tem serviço cadastrado.
+
+## 27. Perguntas em aberto (só as que bloqueiam)
+
+1. "Atendimento a domicílio" é alguém da saúde atendendo em casa, ou o Tratamento Fora do Domicílio? **Recomendação:** tratar como cenário próprio (C-09), porque o TFD já está em C-06. Bloqueia C-09.
+2. A imagem com os cenários tem algum serviço além dos da seção 24? Se tiver, pode reenviar? **Recomendação:** seguir com os da tabela e acrescentar depois. Bloqueia apenas o fechamento da lista.
