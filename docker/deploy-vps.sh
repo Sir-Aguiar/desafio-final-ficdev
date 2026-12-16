@@ -54,6 +54,10 @@ for name, service in services.items():
     if service.get("build"):
         print(f"  {name}:")
         print(f"    image: ficdev-develop/{name}:{sys.argv[1]}")
+    elif name == "redis-1":
+        print(f"  {name}:")
+    if name in ("postgres", "redis-1"):
+        print("    ports: !reset []")
 ' "$sha" > "$release/compose.deploy.yaml"
 
 compose() {
