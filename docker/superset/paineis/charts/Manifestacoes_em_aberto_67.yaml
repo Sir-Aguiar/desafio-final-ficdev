@@ -1,0 +1,37 @@
+slice_name: "Manifesta\xE7\xF5es em aberto"
+description: "Manifesta\xE7\xF5es registradas no per\xEDodo que ainda n\xE3o foram\
+  \ respondidas nem encerradas, na situa\xE7\xE3o de hoje."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 3__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: processos
+  y_axis_format: ',d'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+  - expressionType: SIMPLE
+    subject: situacao
+    operator: NOT IN
+    comparator:
+    - RESPONDIDO
+    - ENCERRADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_70f03d5c16
+query_context: null
+cache_timeout: null
+uuid: 8668f5a5-cd9d-4fe6-8f30-a3315bae9fd9
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

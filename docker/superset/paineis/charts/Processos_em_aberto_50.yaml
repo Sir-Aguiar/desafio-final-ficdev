@@ -1,0 +1,29 @@
+slice_name: Processos em aberto
+description: "Processos abertos no per\xEDodo que ainda n\xE3o foram respondidos nem\
+  \ encerrados, na situa\xE7\xE3o de hoje."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 3__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: processos
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: situacao
+    operator: NOT IN
+    comparator:
+    - RESPONDIDO
+    - ENCERRADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_77c37c2d95
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  y_axis_format: ',d'
+query_context: null
+cache_timeout: null
+uuid: ade9e52a-aca2-4a3a-9b07-c8284f9471ec
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

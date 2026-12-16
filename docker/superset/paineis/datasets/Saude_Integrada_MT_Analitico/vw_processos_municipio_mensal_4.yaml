@@ -1,0 +1,125 @@
+table_name: vw_processos_municipio_mensal
+main_dttm_col: mes_abertura
+currency_code_column: null
+description: null
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: ficdev_app
+schema: analitico
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 9d58485e-0213-4b01-9dd4-8d49cb345c81
+metrics:
+- metric_name: count
+  verbose_name: COUNT(*)
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: processos
+  verbose_name: Processos
+  metric_type: null
+  expression: SUM(total_processos)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: municipio_nome
+  verbose_name: "Munic\xEDpio"
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE WHEN municipio_ibge IS NULL THEN 'Sem munic\xEDpio informado'\
+    \ WHEN municipio_ibge = '5103403' THEN 'Cuiab\xE1' WHEN municipio_ibge = '5107602'\
+    \ THEN 'Rondon\xF3polis' WHEN municipio_ibge = '5108402' THEN 'V\xE1rzea Grande'\
+    \ WHEN municipio_ibge = '5107909' THEN 'Sinop' WHEN municipio_ibge = '5107958'\
+    \ THEN 'Tangar\xE1 da Serra' ELSE municipio_ibge END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria_nome
+  verbose_name: Categoria
+  is_dttm: false
+  is_active: true
+  type: VARCHAR
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: "CASE categoria WHEN 'ORIENTACOES' THEN 'Orienta\xE7\xF5es' WHEN 'SOLICITACOES'\
+    \ THEN 'Solicita\xE7\xF5es' WHEN 'MANIFESTACOES' THEN 'Manifesta\xE7\xF5es' ELSE\
+    \ categoria END"
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: municipio_ibge
+  verbose_name: "C\xF3digo IBGE do munic\xEDpio"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: mes_abertura
+  verbose_name: "M\xEAs de abertura"
+  is_dttm: true
+  is_active: true
+  type: DATE
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: categoria
+  verbose_name: "C\xF3digo da categoria"
+  is_dttm: false
+  is_active: true
+  type: TEXT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: total_processos
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: d59939eb-bc8f-479d-b513-7a6dcc615925

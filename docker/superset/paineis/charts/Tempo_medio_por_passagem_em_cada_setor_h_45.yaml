@@ -1,0 +1,40 @@
+slice_name: "Tempo m\xE9dio por passagem em cada setor (h)"
+description: "Horas m\xE9dias por passagem conclu\xEDda em cada setor. O n\xFAmero\
+  \ de passagens est\xE1 na tabela Desempenho por setor."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 6__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis:
+    expressionType: SQL
+    sqlExpression: "CASE setor WHEN 'ANALISE_CEAF' THEN 'An\xE1lise de medicamentos\
+      \ especializados' WHEN 'REVISAO_OUVIDORIA' THEN 'Revis\xE3o da Ouvidoria' WHEN\
+      \ 'SEM_SETOR' THEN 'Sem setor atribu\xEDdo' WHEN 'OUTROS_SETORES' THEN 'Outros\
+      \ setores' ELSE setor END"
+    label: Setor
+  metrics:
+  - tempo_medio_h
+  groupby: []
+  orientation: horizontal
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',.1f'
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: 147fb4d8-76c7-4e19-83b6-5836476b5d21
+version: 1.0.0
+dataset_uuid: eabf9fa4-5d08-445d-b494-171a49ea8607

@@ -1,0 +1,35 @@
+slice_name: "Manifesta\xE7\xF5es abertas no per\xEDodo"
+description: "Manifesta\xE7\xF5es registradas no per\xEDodo."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 2__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: eventos
+  y_axis_format: ',d'
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+  - expressionType: SIMPLE
+    subject: evento
+    operator: IN
+    comparator:
+    - ABERTURA
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_e16ac048f3
+query_context: null
+cache_timeout: null
+uuid: 9351d936-0bc1-4e03-a4b4-a529ea121980
+version: 1.0.0
+dataset_uuid: 88c68ac0-4db0-44d6-974e-c37338524290

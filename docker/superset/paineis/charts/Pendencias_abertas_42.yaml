@@ -1,0 +1,28 @@
+slice_name: "Pend\xEAncias abertas"
+description: "Pend\xEAncias de documento ou de informa\xE7\xE3o abertas no per\xED\
+  odo e ainda n\xE3o resolvidas."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 5__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: pendencias_abertas
+  y_axis_format: SMART_NUMBER
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+query_context: null
+cache_timeout: null
+uuid: 1559d63d-62c9-440e-833e-47a744458c8e
+version: 1.0.0
+dataset_uuid: 06498eb2-91ec-4c2a-81c6-e316a1dc3738

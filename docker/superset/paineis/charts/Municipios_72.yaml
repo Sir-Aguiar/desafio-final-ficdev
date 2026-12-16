@@ -1,0 +1,45 @@
+slice_name: "Munic\xEDpios"
+description: "Manifesta\xE7\xF5es por munic\xEDpio do fato e m\xEAs de registro."
+certified_by: null
+certification_details: null
+viz_type: pivot_table_v2
+params:
+  datasource: 4__table
+  viz_type: pivot_table_v2
+  time_range: No filter
+  groupbyRows:
+  - expressionType: SQL
+    sqlExpression: "CASE WHEN municipio_ibge IS NULL THEN 'Sem munic\xEDpio informado'\
+      \ WHEN municipio_ibge = '5103403' THEN 'Cuiab\xE1' WHEN municipio_ibge = '5107602'\
+      \ THEN 'Rondon\xF3polis' WHEN municipio_ibge = '5108402' THEN 'V\xE1rzea Grande'\
+      \ WHEN municipio_ibge = '5107909' THEN 'Sinop' WHEN municipio_ibge = '5107958'\
+      \ THEN 'Tangar\xE1 da Serra' ELSE municipio_ibge END"
+    label: "Munic\xEDpio"
+  groupbyColumns:
+  - expressionType: SQL
+    sqlExpression: to_char(mes_abertura, 'MM/YYYY')
+    label: "M\xEAs"
+  metrics:
+  - processos
+  metricsLayout: COLUMNS
+  aggregateFunction: Sum
+  rowTotals: true
+  colTotals: true
+  valueFormat: ',d'
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+  row_limit: 10000
+  rowOrder: value_z_to_a
+  colOrder: key_a_to_z
+query_context: null
+cache_timeout: null
+uuid: e7892943-278d-4135-9058-f361d79001a0
+version: 1.0.0
+dataset_uuid: 9d58485e-0213-4b01-9dd4-8d49cb345c81

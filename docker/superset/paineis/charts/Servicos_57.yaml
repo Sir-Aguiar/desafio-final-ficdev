@@ -1,0 +1,48 @@
+slice_name: "Servi\xE7os"
+description: "Eventos por servi\xE7o no per\xEDodo: aberturas, respostas, encerramentos\
+  \ e reaberturas."
+certified_by: null
+certification_details: null
+viz_type: pivot_table_v2
+params:
+  datasource: 2__table
+  viz_type: pivot_table_v2
+  time_range: No filter
+  groupbyRows:
+  - expressionType: SQL
+    sqlExpression: "CASE servico_codigo WHEN 'SES01' THEN 'SES01 \u2013 Medicamentos\
+      \ de alto custo' WHEN 'SES02' THEN 'SES02 \u2013 Documenta\xE7\xE3o farmac\xEA\
+      utica' WHEN 'SES03' THEN 'SES03 \u2013 Confer\xEAncia documental' WHEN 'SES04'\
+      \ THEN 'SES04 \u2013 Regula\xE7\xE3o de consultas' WHEN 'SES05' THEN 'SES05\
+      \ \u2013 Regula\xE7\xE3o de exames' WHEN 'SES06' THEN 'SES06 \u2013 Tratamento\
+      \ Fora do Domic\xEDlio' WHEN 'SES07' THEN 'SES07 \u2013 Documenta\xE7\xE3o para\
+      \ TFD' WHEN 'SES08' THEN 'SES08 \u2013 Transplantes' WHEN 'SES09' THEN 'SES09\
+      \ \u2013 Ouvidoria do SUS' WHEN 'SES10' THEN 'SES10 \u2013 Acompanhamento de\
+      \ manifesta\xE7\xE3o' ELSE servico_codigo END"
+    label: "Servi\xE7o"
+  groupbyColumns:
+  - expressionType: SQL
+    sqlExpression: "CASE evento WHEN 'ABERTURA' THEN 'Abertura' WHEN 'REABERTURA'\
+      \ THEN 'Reabertura' WHEN 'RECEBIDO' THEN 'Recebida' WHEN 'EM_TRIAGEM' THEN 'Em\
+      \ triagem' WHEN 'EM_ANALISE' THEN 'Em an\xE1lise' WHEN 'AGUARDANDO_COMPLEMENTO'\
+      \ THEN 'Aguardando complementa\xE7\xE3o' WHEN 'ERRO_PROCESSAMENTO' THEN 'Erro\
+      \ de processamento' WHEN 'EM_REVISAO' THEN 'Aguardando revis\xE3o' WHEN 'EM_CORRECAO'\
+      \ THEN 'Em corre\xE7\xE3o' WHEN 'APROVADO' THEN 'Aprovada' WHEN 'RESPONDIDO'\
+      \ THEN 'Respondida' WHEN 'ENCERRADO' THEN 'Encerrada' ELSE evento END"
+    label: Evento
+  metrics:
+  - eventos
+  metricsLayout: COLUMNS
+  aggregateFunction: Sum
+  rowTotals: true
+  colTotals: true
+  valueFormat: ',d'
+  adhoc_filters: []
+  row_limit: 10000
+  rowOrder: key_a_to_z
+  colOrder: key_a_to_z
+query_context: null
+cache_timeout: null
+uuid: f351f1b8-e164-4369-a13b-83ac2fdd996b
+version: 1.0.0
+dataset_uuid: 88c68ac0-4db0-44d6-974e-c37338524290

@@ -1,0 +1,42 @@
+slice_name: "Evolu\xE7\xE3o semanal de aberturas e conclus\xF5es"
+description: "Eventos por semana do evento. Cada conclus\xE3o de um novo ciclo, ap\xF3\
+  s reabertura, conta de novo."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  datasource: 2__table
+  viz_type: echarts_timeseries_line
+  time_range: No filter
+  x_axis: semana
+  time_grain_sqla: P1W
+  metrics:
+  - eventos
+  groupby:
+  - evento_nome
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: evento
+    operator: IN
+    comparator:
+    - ABERTURA
+    - RESPONDIDO
+    - ENCERRADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_39036c200b
+  row_limit: 10000
+  show_legend: true
+  legendOrientation: top
+  markerEnabled: true
+  x_axis_title: Semana
+  y_axis_format: ',.1~f'
+  show_value: true
+  x_axis_time_format: '%d/%m'
+  truncate_metric: true
+  rich_tooltip: true
+query_context: null
+cache_timeout: null
+uuid: 962d6af7-dd75-4b27-8757-cab5532972ee
+version: 1.0.0
+dataset_uuid: 88c68ac0-4db0-44d6-974e-c37338524290

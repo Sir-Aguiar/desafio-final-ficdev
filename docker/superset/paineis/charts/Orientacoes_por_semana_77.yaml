@@ -1,0 +1,35 @@
+slice_name: "Orienta\xE7\xF5es por semana"
+description: "Orienta\xE7\xF5es prestadas por semana do atendimento."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 1__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis: semana
+  time_grain_sqla: P1W
+  metrics:
+  - atendimentos
+  groupby: []
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: desfecho
+    operator: IN
+    comparator:
+    - ORIENTADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_7d6fbe1f49
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',.1~f'
+  x_axis_time_format: '%d/%m'
+  x_axis_title: Semana
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: 8670a993-e95d-4642-8d00-dcdbd8bef551
+version: 1.0.0
+dataset_uuid: 77a9f568-e81c-4e50-a5ba-7e0a7f7107d4

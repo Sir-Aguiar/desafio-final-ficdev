@@ -1,0 +1,38 @@
+slice_name: Desempenho por setor
+description: "Passagens conclu\xEDdas no per\xEDodo (denominador) e tempo m\xE9dio\
+  \ por passagem, por setor."
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 6__table
+  viz_type: table
+  time_range: No filter
+  query_mode: aggregate
+  groupby:
+  - expressionType: SQL
+    sqlExpression: "CASE setor WHEN 'ANALISE_CEAF' THEN 'An\xE1lise de medicamentos\
+      \ especializados' WHEN 'REVISAO_OUVIDORIA' THEN 'Revis\xE3o da Ouvidoria' WHEN\
+      \ 'SEM_SETOR' THEN 'Sem setor atribu\xEDdo' WHEN 'OUTROS_SETORES' THEN 'Outros\
+      \ setores' ELSE setor END"
+    label: Setor
+  metrics:
+  - passagens
+  - tempo_medio_h
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - SOLICITACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_78f5176d35
+  row_limit: 1000
+  order_desc: true
+  show_totals: false
+query_context: null
+cache_timeout: null
+uuid: 532230b3-072a-46e2-bc23-737d88362387
+version: 1.0.0
+dataset_uuid: eabf9fa4-5d08-445d-b494-171a49ea8607

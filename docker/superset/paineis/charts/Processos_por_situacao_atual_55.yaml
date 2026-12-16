@@ -1,0 +1,28 @@
+slice_name: "Processos por situa\xE7\xE3o atual"
+description: "Processos abertos no per\xEDodo, pela situa\xE7\xE3o em que est\xE3\
+  o hoje."
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 3__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  x_axis: situacao_nome
+  metrics:
+  - processos
+  groupby: []
+  orientation: horizontal
+  x_axis_sort: processos
+  x_axis_sort_asc: false
+  adhoc_filters: []
+  row_limit: 10000
+  show_legend: false
+  show_value: true
+  y_axis_format: ',d'
+  truncate_metric: true
+query_context: null
+cache_timeout: null
+uuid: 6525f7c5-c769-4264-b5fa-a06f090c4eb6
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

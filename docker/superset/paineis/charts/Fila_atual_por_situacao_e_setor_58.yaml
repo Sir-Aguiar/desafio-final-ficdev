@@ -1,0 +1,51 @@
+slice_name: "Fila atual por situa\xE7\xE3o e setor"
+description: "Processos em aberto hoje, abertos no per\xEDodo, por situa\xE7\xE3o\
+  \ e setor respons\xE1vel."
+certified_by: null
+certification_details: null
+viz_type: pivot_table_v2
+params:
+  datasource: 3__table
+  viz_type: pivot_table_v2
+  time_range: No filter
+  groupbyRows:
+  - expressionType: SQL
+    sqlExpression: "CASE situacao WHEN 'RECEBIDO' THEN 'Recebida' WHEN 'EM_TRIAGEM'\
+      \ THEN 'Em triagem' WHEN 'EM_ANALISE' THEN 'Em an\xE1lise' WHEN 'AGUARDANDO_COMPLEMENTO'\
+      \ THEN 'Aguardando complementa\xE7\xE3o' WHEN 'ERRO_PROCESSAMENTO' THEN 'Erro\
+      \ de processamento' WHEN 'EM_REVISAO' THEN 'Aguardando revis\xE3o' WHEN 'EM_CORRECAO'\
+      \ THEN 'Em corre\xE7\xE3o' WHEN 'APROVADO' THEN 'Aprovada' WHEN 'RESPONDIDO'\
+      \ THEN 'Respondida' WHEN 'ENCERRADO' THEN 'Encerrada' ELSE situacao END"
+    label: "Situa\xE7\xE3o"
+  groupbyColumns:
+  - expressionType: SQL
+    sqlExpression: "CASE setor WHEN 'ANALISE_CEAF' THEN 'An\xE1lise de medicamentos\
+      \ especializados' WHEN 'REVISAO_OUVIDORIA' THEN 'Revis\xE3o da Ouvidoria' WHEN\
+      \ 'SEM_SETOR' THEN 'Sem setor atribu\xEDdo' WHEN 'OUTROS_SETORES' THEN 'Outros\
+      \ setores' ELSE setor END"
+    label: Setor
+  metrics:
+  - processos
+  metricsLayout: COLUMNS
+  aggregateFunction: Sum
+  rowTotals: true
+  colTotals: true
+  valueFormat: ',d'
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: situacao
+    operator: NOT IN
+    comparator:
+    - RESPONDIDO
+    - ENCERRADO
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_16331ce295
+  row_limit: 10000
+  rowOrder: key_a_to_z
+  colOrder: key_a_to_z
+query_context: null
+cache_timeout: null
+uuid: 201133ab-672e-44cc-83fb-541a595aad86
+version: 1.0.0
+dataset_uuid: 65bbe6ad-31e8-4a56-b31c-915a095227ff

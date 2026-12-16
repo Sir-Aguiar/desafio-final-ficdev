@@ -1,0 +1,28 @@
+slice_name: "Taxa de aprova\xE7\xE3o das respostas"
+description: "Respostas aprovadas \xF7 todas as decis\xF5es de revis\xE3o das manifesta\xE7\
+  \xF5es no per\xEDodo."
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 7__table
+  viz_type: big_number_total
+  time_range: No filter
+  metric: taxa_aprovacao
+  y_axis_format: .1%
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: categoria
+    operator: IN
+    comparator:
+    - MANIFESTACOES
+    clause: WHERE
+    isExtra: false
+    filterOptionName: f_87e6e62323
+query_context: null
+cache_timeout: null
+uuid: 2a37c752-fcf5-4c35-80fc-b89899fc41cb
+version: 1.0.0
+dataset_uuid: 775e50ec-f292-455e-a344-e1a540a7caab
