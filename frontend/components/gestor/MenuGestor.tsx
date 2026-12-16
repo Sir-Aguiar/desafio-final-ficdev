@@ -9,7 +9,7 @@ export const itensDoMenu = [
     chave: "solicitacoes",
     rotulo: "Solicitações",
     href: "/solicitacoes",
-    pronto: false,
+    pronto: true,
   },
   {
     chave: "manifestacoes",
