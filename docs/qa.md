@@ -1,4 +1,88 @@
-# QA: Parte 3, ciclo 1 (A-4, M-11, M-12)
+# QA: dúvida pelo acervo (RAG) e PDF da triagem (16/12/2026)
+
+Branch `feat/aptidao-cenarios`, commit `fef93a5` (inclui o merge de `origin/develop`, `263438a`).
+
+## Parecer: APROVADO
+
+Não há problema Crítico nem Alto aberto. O WF-02 rodou em um n8n real e o PDF foi gerado e entregue pelo fluxo completo, com envio à Meta simulado.
+
+## Ambiente
+
+n8n 2.42.5 real (o Compose usa 3.5.6, não verificado), com `typeVersion` do nó Postgres ajustado de 2.9 para 2.7 na cópia de teste. Backend compilado, PostgreSQL 16 com pgvector, Redis, `comprovante.py` real via uvicorn. Embeddings falsos via `OPENAI_BASE_URL` local. Meta (`/media` e `/messages`) simulada.
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| Backend `tsc --noEmit`, `nest build`, `build:seed` | passaram |
+| Backend `vitest run` | 216 passaram, 2 falhas esperadas (`it.fails` do M-13) |
+| Backend e2e | 49 passaram |
+| Backend integração | 27 passaram, incluído o RAG. 1 falha só de ambiente (pgvector 0.8.7 local, teste espera 0.8.2). Recuperação de senha não rodou (7 pulados, falta Mailpit) |
+| Backend lint | sem binário de ESLint no projeto; não executado |
+| Python `unittest` | 16 passaram |
+| Frontend `tsc`, `lint`, `build` | passaram (1 aviso de `<img>` no login) |
+| `setup.cjs verificar` | código 0 |
+
+## Matriz
+
+| Critério | Verificação | Resultado |
+|---|---|---|
+| WF-02 com trechos | pergunta sobre consulta especializada | passou: trecho cortado em 3000 caracteres e "Fonte: título" |
+| WF-02 com rota vazia | pergunta sobre exame, sem documento | passou: mensagem de "sem trecho vigente" |
+| WF-02 com rota 503 | embeddings respondendo 503 | passou: mesma mensagem, conversa segue |
+| Embeddings lentos (6 s) | timeout de 4 s do nó HTTP | passou |
+| Ramo "não" do IF | assunto OUTROS, sem texto, urgência | passou: nenhuma chamada de embeddings |
+| Escolha do serviço por número | lista e `2` | passou: busca pelo nome do serviço |
+| Rota `buscar-trechos` | token errado, vazio, 503 | 403, `{"trechos":[]}`, 503 |
+| Ouvidoria sem trecho | dúvida sobre reclamação | passou: portal oficial |
+| Máscara antes do provedor | CPF, telefone, e-mail, cartão SUS | passou. Nome e diagnóstico seguem (comportamento documentado) |
+| Pedido de denúncia como dúvida | texto com nome de servidor | passou: não foi aos embeddings |
+| PDF nos cinco cenários | medicamento, consulta, exame, TFD, transplante | passou |
+| Conteúdo sem veredito | `pdftotext` e leitura visual | passou: "em análise", campos, prazo, aviso de protótipo |
+| Manifestação sem PDF | reclamação | passou |
+| Falha no upload, no envio, serviço de PDF travado | 500, 500, processo pausado | passou: protocolo entregue antes; log só com o nome do erro |
+| `/comprovante` exige token | sem token e token errado | 401 (ver B-30) |
+| Contingência (n8n parado) | pedido pelo menu numerado | passou: protocolo e PDF |
+| Dado pessoal em log e disco | logs do backend e do PDF, `/tmp`, dump do banco do n8n com a poda do Compose | 0 ocorrências. O resumo do PDF fica no Redis por até 5 min (em código), e o Redis do Compose persiste em disco |
+| Urgência, com terceiros (M-14) | "minha mãe está sem ar" e variações | passou, M-14 encerrado |
+| Regressão dos cenários | cinco pedidos e reclamação | passou |
+
+## Problemas abertos
+
+Crítico: nenhum. Alto: nenhum.
+
+### Médio
+
+**M-15. "estou sem respirar" e "ele não está respirando" não são urgência na conversa** (anterior a este commit)
+- Passos: enviar `oi` e depois uma das frases.
+- Esperado: orientação 192/190.
+- Obtido: "Não entendi bem...".
+- As frases não estão na lista do P-09, por isso não é Alto. O WF-01 já trata "sem respirar" como prioridade médica, mas a conversa não chega a ele. Recomendo que o PO decida e inclua na lista.
+
+**M-16. Prazo do PDF conta feriados como dia útil**
+- Passos: registrar em 16/12/2026.
+- Esperado: a data prometida considera 25/12 e 01/01.
+- Obtido: "15 dias úteis, até 06/01/2027", contando os dois (`backend-python/comprovante.py`, `somar_dias_uteis`).
+
+**M-17. Backlog diverge do implementado**
+- `docs/backlog.md` diz que não há PDF e que o cidadão recebe só o protocolo (decisão 1 e P-13). A E3 descreve ficha do gestor com veredito. O prazo de 15 dias úteis não está nos requisitos. O PO precisa registrar a decisão.
+
+**M-13** (acompanhamento que cita médico abre pedido): continua.
+
+### Baixo
+
+- **B-30.** `/comprovante` valida o corpo antes do token. `POST` sem token e com `{"nome":"X"}` devolve 422 com os campos esperados e o próprio texto enviado, em vez de 401. Serviço só na rede interna.
+- **B-31.** (leitura de código, não executado) Se o envio do texto do protocolo falhar, o resumo fica 5 min no Redis e o PDF pode sair depois da resposta seguinte.
+- **B-32.** Quando o PDF falha, o cidadão não é avisado e não há nova tentativa.
+- **B-33.** Dúvida que o WF-01 trata como urgência ("duvida: estou sem respirar consulta especializada") responde o SAMU e em seguida oferece abrir a triagem.
+
+Os demais Baixos anteriores (B-22 a B-29) não foram reexaminados.
+
+## Não verificado
+
+n8n 3.5.6, OpenAI real, envio de mídia pela Meta real, construção da imagem do `backend-python`, VPS (precisa de `OPENAI_API_KEY`) e as telas novas do merge além de tipos, lint, build e testes.
+
+# Histórico: QA da Parte 3, ciclo 1 (A-4, M-11, M-12)
 
 Data: 16/12/2026. Branch `feat/aptidao-cenarios`, commit `65017d5`.
 

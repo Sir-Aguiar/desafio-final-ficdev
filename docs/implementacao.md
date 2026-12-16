@@ -411,3 +411,9 @@ Branch `feat/aptidao-cenarios`, depois de trazer `origin/develop` (conflito só 
 ### Não verificado
 
 n8n real com o novo WF-02, OpenAI real, envio de mídia pela Meta, construção da imagem do `backend-python` e VPS.
+
+## Urgência: parada respiratória (M-15)
+
+- "estou sem respirar", "ele não está respirando", "ela não respira", "parou de respirar" e "não consegue respirar" orientam o 192. "Esse tecido não respira" e "não respira pelo nariz" não acionam.
+- "não respira" exige uma pessoa antes, ou estar no começo da mensagem. "sem respirar" aciona em qualquer frase.
+- M-13, M-16 e M-17 não foram tratados.
