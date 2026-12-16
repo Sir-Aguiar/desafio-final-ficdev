@@ -6,6 +6,7 @@ import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 import { MenuGestor } from "@/components/gestor/MenuGestor";
 
@@ -32,9 +33,36 @@ const textoDoItem = {
   },
 };
 
-export function CascaAcervo({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+function ItensSecao({ pathname }: { pathname?: string }) {
+  return secoes.map((secao) => (
+    <ListItemButton
+      key={secao.href}
+      selected={pathname !== undefined && secaoAtual(pathname, secao.href)}
+      component={Link}
+      href={secao.href}
+      sx={{
+        minHeight: 48,
+        px: 2,
+        py: 1,
+        "&.Mui-selected": {
+          bgcolor: "rgba(0, 72, 182, 0.08)",
+        },
+        "&.Mui-selected:hover": {
+          bgcolor: "rgba(0, 72, 182, 0.12)",
+        },
+      }}
+    >
+      <ListItemText primary={secao.rotulo} slotProps={textoDoItem} />
+    </ListItemButton>
+  ));
+}
 
+function ItensSecaoAtivos() {
+  const pathname = usePathname();
+  return <ItensSecao pathname={pathname} />;
+}
+
+export function CascaAcervo({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
       <MenuGestor ativo="acervo" />
@@ -61,27 +89,9 @@ export function CascaAcervo({ children }: { children: React.ReactNode }) {
               </ListSubheader>
             }
           >
-            {secoes.map((secao) => (
-              <ListItemButton
-                key={secao.href}
-                selected={secaoAtual(pathname, secao.href)}
-                component={Link}
-                href={secao.href}
-                sx={{
-                  minHeight: 48,
-                  px: 2,
-                  py: 1,
-                  "&.Mui-selected": {
-                    bgcolor: "rgba(0, 72, 182, 0.08)",
-                  },
-                  "&.Mui-selected:hover": {
-                    bgcolor: "rgba(0, 72, 182, 0.12)",
-                  },
-                }}
-              >
-                <ListItemText primary={secao.rotulo} slotProps={textoDoItem} />
-              </ListItemButton>
-            ))}
+            <Suspense fallback={<ItensSecao />}>
+              <ItensSecaoAtivos />
+            </Suspense>
           </List>
         </aside>
         <main className="flex min-w-0 flex-1 justify-center overflow-y-auto px-4 py-8 md:px-8">

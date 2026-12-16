@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { FichaDocumento } from "./ficha";
 
 export const metadata: Metadata = {
@@ -6,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function PaginaDocumento() {
-  return <FichaDocumento />;
+  return (
+    <Suspense fallback={<p role="status">Carregando documento…</p>}>
+      <FichaDocumento />
+    </Suspense>
+  );
 }
