@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-export const modelosEmbedding = [
-  "text-embedding-3-small",
-  "text-embedding-3-large",
-] as const;
-
-export const modeloPadrao = modelosEmbedding[0];
+export const modeloEmbedding = "text-embedding-3-small" as const;
 
 const limiteArquivo = 25 * 1024 * 1024;
 const extensoes = [".pdf", ".docx", ".csv", ".xlsx", ".txt", ".md", ".markdown"];
@@ -42,7 +37,7 @@ export const documentoSchema = z
     inicioVigencia: z.string().trim(),
     fimVigencia: z.string().trim(),
     tags: z.string().trim(),
-    modelo: z.enum(modelosEmbedding, "Escolha o modelo de embedding."),
+    modelo: z.literal(modeloEmbedding),
   })
   .superRefine((dados, ctx) => {
     if (!(dados.arquivo instanceof File)) {
@@ -118,5 +113,5 @@ export const valoresIniciais: DocumentoForm = {
   inicioVigencia: "",
   fimVigencia: "",
   tags: "",
-  modelo: modeloPadrao,
+  modelo: modeloEmbedding,
 };
