@@ -28,7 +28,12 @@ export class AuthService {
     await this.redis.client.del(tentativas);
     const { id, email: emailGestor, nome } = gestor;
     const payload: AuthUser = { id, email: emailGestor, nome };
-    return { accessToken: await this.jwt.signAsync(payload) };
+    return {
+      accessToken: await this.jwt.signAsync({
+        ...payload,
+        versaoSessao: gestor.versaoSessao,
+      }),
+    };
   }
 
   /** Conta antes de conferir: tentativas em paralelo não passam do limite. */

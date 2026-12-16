@@ -7,6 +7,46 @@ const jwt = {
 };
 
 describe('validateEnv', () => {
+  const email = {
+    SMTP_URL: 'smtp://localhost:1025',
+    MAIL_FROM: 'no-reply@example.test',
+    APP_PUBLIC_URL: 'http://localhost:3000',
+    SMTP_REQUIRE_TLS: 'false',
+  };
+
+  it('valida configuração completa de e-mail e permite Mailpit local sem TLS', () => {
+    expect(
+      validateEnv({
+        ...banco,
+        ...jwt,
+        REDIS_URL: 'redis://localhost',
+        ...email,
+      }).SMTP_REQUIRE_TLS,
+    ).toBe(false);
+  });
+
+  it.each([
+    { MAIL_FROM: undefined },
+    { APP_PUBLIC_URL: 'http://exemplo.org' },
+    { APP_PUBLIC_URL: 'https://exemplo.org/caminho' },
+    { APP_PUBLIC_URL: 'https://usuario:senha@exemplo.org' },
+    { APP_PUBLIC_URL: 'invalido' },
+    { SMTP_URL: 'smtp://smtp.exemplo.org:587' },
+    { SMTP_URL: 'invalido' },
+  ])(
+    'rejeita configuração de e-mail incompleta ou insegura: %j',
+    (alteracoes) => {
+      expect(() =>
+        validateEnv({
+          ...banco,
+          ...jwt,
+          REDIS_URL: 'redis://localhost',
+          ...email,
+          ...alteracoes,
+        }),
+      ).toThrow();
+    },
+  );
   it('rejeita REDIS_URL ausente', () => {
     expect(() => validateEnv({})).toThrow(/REDIS_URL/);
   });
@@ -26,6 +66,7 @@ describe('validateEnv', () => {
       PORT: 3000,
       REDIS_URL: 'redis://localhost:6379',
       ACERVO_DIR: 'storage/acervo',
+      SMTP_REQUIRE_TLS: true,
     });
   });
 
@@ -47,6 +88,7 @@ describe('validateEnv', () => {
       REDIS_URL: 'redis://redis-1:6379',
       REDIS_PASSWORD: 'teste:@/?%',
       ACERVO_DIR: 'storage/acervo',
+      SMTP_REQUIRE_TLS: true,
     });
   });
 

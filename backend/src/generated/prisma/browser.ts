@@ -58,6 +58,11 @@ export type MovimentacaoProcesso = Prisma.MovimentacaoProcessoModel
  */
 export type User = Prisma.UserModel
 /**
+ * Model RecuperacaoSenha
+ * 
+ */
+export type RecuperacaoSenha = Prisma.RecuperacaoSenhaModel
+/**
  * Model Documento
  * 
  */

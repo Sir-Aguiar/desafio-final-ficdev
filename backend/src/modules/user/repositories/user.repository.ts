@@ -3,11 +3,17 @@ import type { User } from '../../../generated/prisma/client.js';
 export type CadastroUser = Pick<User, 'nome' | 'email' | 'senhaHash'>;
 export type CredenciaisUser = Pick<
   User,
-  'id' | 'nome' | 'email' | 'senhaHash' | 'ativo'
+  'id' | 'nome' | 'email' | 'senhaHash' | 'ativo' | 'versaoSessao'
 >;
 export type UserResumido = Pick<
   User,
-  'id' | 'nome' | 'email' | 'ativo' | 'criadoEm' | 'atualizadoEm'
+  | 'id'
+  | 'nome'
+  | 'email'
+  | 'ativo'
+  | 'versaoSessao'
+  | 'criadoEm'
+  | 'atualizadoEm'
 >;
 
 export abstract class UserRepository {

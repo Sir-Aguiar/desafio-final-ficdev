@@ -35,6 +35,26 @@ jobs:
             node:24.24.0-bookworm-slim \
             sh -ec 'npm ci && npm test && npm run test:e2e'
 
+      - name: Testar integração com PostgreSQL, Redis e SMTP
+        run: |
+          docker compose -p kev04-tests -f backend/test/compose.recuperacao.yaml up -d --build --wait
+          docker run --rm --network host \
+            --user "$(id -u):$(id -g)" \
+            --env npm_config_cache=/tmp/npm-cache \
+            --env TEST_POSTGRES_ADMIN_URL=postgresql://postgres:kev04-local-only@127.0.0.1:15434/postgres \
+            --env TEST_POSTGRES_NODE_URL=postgresql://ficdev_node:kev04-node-only@127.0.0.1:15434/ficdev_app \
+            --env TEST_POSTGRES_PYTHON_URL=postgresql://ficdev_python:kev04-python-only@127.0.0.1:15434/ficdev_app \
+            --env TEST_REDIS_URL=redis://127.0.0.1:16384/14 \
+            --env TEST_SMTP_URL=smtp://127.0.0.1:11025 \
+            --env TEST_MAILPIT_URL=http://127.0.0.1:18025 \
+            --volume "$PWD/backend:/app" --workdir /app \
+            node:24.24.0-bookworm-slim \
+            sh -ec 'npm run test:integracao -- --no-file-parallelism'
+
+      - name: Encerrar infraestrutura de teste
+        if: always()
+        run: docker compose -p kev04-tests -f backend/test/compose.recuperacao.yaml down -v
+
       - name: Construir as imagens do projeto
         run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
 

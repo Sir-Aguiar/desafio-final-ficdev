@@ -9,6 +9,7 @@ import { type AuthUser, sessaoInvalida } from '../auth-user.js';
 const jwtPayload = z.object({
   id: z.uuid(),
   exp: z.number().int().positive(),
+  versaoSessao: z.number().int().nonnegative().default(0),
 });
 
 @Injectable()
@@ -29,7 +30,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!parsed.success) throw sessaoInvalida();
 
     const gestor = await this.users.buscar(parsed.data.id);
-    if (!gestor?.ativo) throw sessaoInvalida();
+    if (!gestor?.ativo || gestor.versaoSessao !== parsed.data.versaoSessao) {
+      throw sessaoInvalida();
+    }
 
     const { id, email, nome } = gestor;
     return { id, email, nome };

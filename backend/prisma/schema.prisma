@@ -209,10 +209,24 @@ model User {
   nome         String
   email        String      @unique
   senhaHash    String
+  versaoSessao Int         @default(0)
+  recuperacaoSenha RecuperacaoSenha?
   ativo        Boolean     @default(true)
   criadoEm     DateTime    @default(now()) @db.Timestamptz(3)
   atualizadoEm DateTime    @updatedAt @db.Timestamptz(3)
   documentos   Documento[]
+
+  @@schema("operacao")
+}
+
+model RecuperacaoSenha {
+  userId       String   @id @db.Uuid
+  pedidoId     String   @unique @db.Uuid
+  tokenHash    String?  @unique @db.VarChar(64)
+  solicitadoEm DateTime @db.Timestamptz(3)
+  expiraEm     DateTime @db.Timestamptz(3)
+  utilizadoEm  DateTime? @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@schema("operacao")
 }

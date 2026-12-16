@@ -20,8 +20,18 @@ export type UserModel = runtime.Types.Result.DefaultSelection<Prisma.$UserPayloa
 
 export type AggregateUser = {
   _count: UserCountAggregateOutputType | null
+  _avg: UserAvgAggregateOutputType | null
+  _sum: UserSumAggregateOutputType | null
   _min: UserMinAggregateOutputType | null
   _max: UserMaxAggregateOutputType | null
+}
+
+export type UserAvgAggregateOutputType = {
+  versaoSessao: number | null
+}
+
+export type UserSumAggregateOutputType = {
+  versaoSessao: number | null
 }
 
 export type UserMinAggregateOutputType = {
@@ -29,6 +39,7 @@ export type UserMinAggregateOutputType = {
   nome: string | null
   email: string | null
   senhaHash: string | null
+  versaoSessao: number | null
   ativo: boolean | null
   criadoEm: Date | null
   atualizadoEm: Date | null
@@ -39,6 +50,7 @@ export type UserMaxAggregateOutputType = {
   nome: string | null
   email: string | null
   senhaHash: string | null
+  versaoSessao: number | null
   ativo: boolean | null
   criadoEm: Date | null
   atualizadoEm: Date | null
@@ -49,6 +61,7 @@ export type UserCountAggregateOutputType = {
   nome: number
   email: number
   senhaHash: number
+  versaoSessao: number
   ativo: number
   criadoEm: number
   atualizadoEm: number
@@ -56,11 +69,20 @@ export type UserCountAggregateOutputType = {
 }
 
 
+export type UserAvgAggregateInputType = {
+  versaoSessao?: true
+}
+
+export type UserSumAggregateInputType = {
+  versaoSessao?: true
+}
+
 export type UserMinAggregateInputType = {
   id?: true
   nome?: true
   email?: true
   senhaHash?: true
+  versaoSessao?: true
   ativo?: true
   criadoEm?: true
   atualizadoEm?: true
@@ -71,6 +93,7 @@ export type UserMaxAggregateInputType = {
   nome?: true
   email?: true
   senhaHash?: true
+  versaoSessao?: true
   ativo?: true
   criadoEm?: true
   atualizadoEm?: true
@@ -81,6 +104,7 @@ export type UserCountAggregateInputType = {
   nome?: true
   email?: true
   senhaHash?: true
+  versaoSessao?: true
   ativo?: true
   criadoEm?: true
   atualizadoEm?: true
@@ -125,6 +149,18 @@ export type UserAggregateArgs<ExtArgs extends runtime.Types.Extensions.InternalA
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: UserAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: UserSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: UserMinAggregateInputType
@@ -155,6 +191,8 @@ export type UserGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalArg
   take?: number
   skip?: number
   _count?: UserCountAggregateInputType | true
+  _avg?: UserAvgAggregateInputType
+  _sum?: UserSumAggregateInputType
   _min?: UserMinAggregateInputType
   _max?: UserMaxAggregateInputType
 }
@@ -164,10 +202,13 @@ export type UserGroupByOutputType = {
   nome: string
   email: string
   senhaHash: string
+  versaoSessao: number
   ativo: boolean
   criadoEm: Date
   atualizadoEm: Date
   _count: UserCountAggregateOutputType | null
+  _avg: UserAvgAggregateOutputType | null
+  _sum: UserSumAggregateOutputType | null
   _min: UserMinAggregateOutputType | null
   _max: UserMaxAggregateOutputType | null
 }
@@ -195,9 +236,11 @@ export type UserWhereInput = {
   nome?: Prisma.StringFilter<"User"> | string
   email?: Prisma.StringFilter<"User"> | string
   senhaHash?: Prisma.StringFilter<"User"> | string
+  versaoSessao?: Prisma.IntFilter<"User"> | number
   ativo?: Prisma.BoolFilter<"User"> | boolean
   criadoEm?: Prisma.DateTimeFilter<"User"> | Date | string
   atualizadoEm?: Prisma.DateTimeFilter<"User"> | Date | string
+  recuperacaoSenha?: Prisma.XOR<Prisma.RecuperacaoSenhaNullableScalarRelationFilter, Prisma.RecuperacaoSenhaWhereInput> | null
   documentos?: Prisma.DocumentoListRelationFilter
 }
 
@@ -206,9 +249,11 @@ export type UserOrderByWithRelationInput = {
   nome?: Prisma.SortOrder
   email?: Prisma.SortOrder
   senhaHash?: Prisma.SortOrder
+  versaoSessao?: Prisma.SortOrder
   ativo?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   atualizadoEm?: Prisma.SortOrder
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaOrderByWithRelationInput
   documentos?: Prisma.DocumentoOrderByRelationAggregateInput
 }
 
@@ -220,9 +265,11 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   nome?: Prisma.StringFilter<"User"> | string
   senhaHash?: Prisma.StringFilter<"User"> | string
+  versaoSessao?: Prisma.IntFilter<"User"> | number
   ativo?: Prisma.BoolFilter<"User"> | boolean
   criadoEm?: Prisma.DateTimeFilter<"User"> | Date | string
   atualizadoEm?: Prisma.DateTimeFilter<"User"> | Date | string
+  recuperacaoSenha?: Prisma.XOR<Prisma.RecuperacaoSenhaNullableScalarRelationFilter, Prisma.RecuperacaoSenhaWhereInput> | null
   documentos?: Prisma.DocumentoListRelationFilter
 }, "id" | "email">
 
@@ -231,12 +278,15 @@ export type UserOrderByWithAggregationInput = {
   nome?: Prisma.SortOrder
   email?: Prisma.SortOrder
   senhaHash?: Prisma.SortOrder
+  versaoSessao?: Prisma.SortOrder
   ativo?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   atualizadoEm?: Prisma.SortOrder
   _count?: Prisma.UserCountOrderByAggregateInput
+  _avg?: Prisma.UserAvgOrderByAggregateInput
   _max?: Prisma.UserMaxOrderByAggregateInput
   _min?: Prisma.UserMinOrderByAggregateInput
+  _sum?: Prisma.UserSumOrderByAggregateInput
 }
 
 export type UserScalarWhereWithAggregatesInput = {
@@ -247,6 +297,7 @@ export type UserScalarWhereWithAggregatesInput = {
   nome?: Prisma.StringWithAggregatesFilter<"User"> | string
   email?: Prisma.StringWithAggregatesFilter<"User"> | string
   senhaHash?: Prisma.StringWithAggregatesFilter<"User"> | string
+  versaoSessao?: Prisma.IntWithAggregatesFilter<"User"> | number
   ativo?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   criadoEm?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
   atualizadoEm?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
@@ -257,9 +308,11 @@ export type UserCreateInput = {
   nome: string
   email: string
   senhaHash: string
+  versaoSessao?: number
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaCreateNestedOneWithoutUserInput
   documentos?: Prisma.DocumentoCreateNestedManyWithoutCadastradoPorInput
 }
 
@@ -268,9 +321,11 @@ export type UserUncheckedCreateInput = {
   nome: string
   email: string
   senhaHash: string
+  versaoSessao?: number
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUncheckedCreateNestedOneWithoutUserInput
   documentos?: Prisma.DocumentoUncheckedCreateNestedManyWithoutCadastradoPorInput
 }
 
@@ -279,9 +334,11 @@ export type UserUpdateInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUpdateOneWithoutUserNestedInput
   documentos?: Prisma.DocumentoUpdateManyWithoutCadastradoPorNestedInput
 }
 
@@ -290,9 +347,11 @@ export type UserUncheckedUpdateInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUncheckedUpdateOneWithoutUserNestedInput
   documentos?: Prisma.DocumentoUncheckedUpdateManyWithoutCadastradoPorNestedInput
 }
 
@@ -301,6 +360,7 @@ export type UserCreateManyInput = {
   nome: string
   email: string
   senhaHash: string
+  versaoSessao?: number
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
@@ -311,6 +371,7 @@ export type UserUpdateManyMutationInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -321,6 +382,7 @@ export type UserUncheckedUpdateManyInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -331,9 +393,14 @@ export type UserCountOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   email?: Prisma.SortOrder
   senhaHash?: Prisma.SortOrder
+  versaoSessao?: Prisma.SortOrder
   ativo?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   atualizadoEm?: Prisma.SortOrder
+}
+
+export type UserAvgOrderByAggregateInput = {
+  versaoSessao?: Prisma.SortOrder
 }
 
 export type UserMaxOrderByAggregateInput = {
@@ -341,6 +408,7 @@ export type UserMaxOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   email?: Prisma.SortOrder
   senhaHash?: Prisma.SortOrder
+  versaoSessao?: Prisma.SortOrder
   ativo?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   atualizadoEm?: Prisma.SortOrder
@@ -351,14 +419,38 @@ export type UserMinOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   email?: Prisma.SortOrder
   senhaHash?: Prisma.SortOrder
+  versaoSessao?: Prisma.SortOrder
   ativo?: Prisma.SortOrder
   criadoEm?: Prisma.SortOrder
   atualizadoEm?: Prisma.SortOrder
 }
 
+export type UserSumOrderByAggregateInput = {
+  versaoSessao?: Prisma.SortOrder
+}
+
+export type UserScalarRelationFilter = {
+  is?: Prisma.UserWhereInput
+  isNot?: Prisma.UserWhereInput
+}
+
 export type UserNullableScalarRelationFilter = {
   is?: Prisma.UserWhereInput | null
   isNot?: Prisma.UserWhereInput | null
+}
+
+export type UserCreateNestedOneWithoutRecuperacaoSenhaInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedCreateWithoutRecuperacaoSenhaInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutRecuperacaoSenhaInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutRecuperacaoSenhaNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedCreateWithoutRecuperacaoSenhaInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutRecuperacaoSenhaInput
+  upsert?: Prisma.UserUpsertWithoutRecuperacaoSenhaInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutRecuperacaoSenhaInput, Prisma.UserUpdateWithoutRecuperacaoSenhaInput>, Prisma.UserUncheckedUpdateWithoutRecuperacaoSenhaInput>
 }
 
 export type UserCreateNestedOneWithoutDocumentosInput = {
@@ -377,14 +469,80 @@ export type UserUpdateOneWithoutDocumentosNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutDocumentosInput, Prisma.UserUpdateWithoutDocumentosInput>, Prisma.UserUncheckedUpdateWithoutDocumentosInput>
 }
 
+export type UserCreateWithoutRecuperacaoSenhaInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  versaoSessao?: number
+  ativo?: boolean
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  documentos?: Prisma.DocumentoCreateNestedManyWithoutCadastradoPorInput
+}
+
+export type UserUncheckedCreateWithoutRecuperacaoSenhaInput = {
+  id?: string
+  nome: string
+  email: string
+  senhaHash: string
+  versaoSessao?: number
+  ativo?: boolean
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  documentos?: Prisma.DocumentoUncheckedCreateNestedManyWithoutCadastradoPorInput
+}
+
+export type UserCreateOrConnectWithoutRecuperacaoSenhaInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedCreateWithoutRecuperacaoSenhaInput>
+}
+
+export type UserUpsertWithoutRecuperacaoSenhaInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedUpdateWithoutRecuperacaoSenhaInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedCreateWithoutRecuperacaoSenhaInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutRecuperacaoSenhaInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutRecuperacaoSenhaInput, Prisma.UserUncheckedUpdateWithoutRecuperacaoSenhaInput>
+}
+
+export type UserUpdateWithoutRecuperacaoSenhaInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  documentos?: Prisma.DocumentoUpdateManyWithoutCadastradoPorNestedInput
+}
+
+export type UserUncheckedUpdateWithoutRecuperacaoSenhaInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  nome?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  documentos?: Prisma.DocumentoUncheckedUpdateManyWithoutCadastradoPorNestedInput
+}
+
 export type UserCreateWithoutDocumentosInput = {
   id?: string
   nome: string
   email: string
   senhaHash: string
+  versaoSessao?: number
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutDocumentosInput = {
@@ -392,9 +550,11 @@ export type UserUncheckedCreateWithoutDocumentosInput = {
   nome: string
   email: string
   senhaHash: string
+  versaoSessao?: number
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutDocumentosInput = {
@@ -418,9 +578,11 @@ export type UserUpdateWithoutDocumentosInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutDocumentosInput = {
@@ -428,9 +590,11 @@ export type UserUncheckedUpdateWithoutDocumentosInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
   senhaHash?: Prisma.StringFieldUpdateOperationsInput | string
+  versaoSessao?: Prisma.IntFieldUpdateOperationsInput | number
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaUncheckedUpdateOneWithoutUserNestedInput
 }
 
 
@@ -469,9 +633,11 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   nome?: boolean
   email?: boolean
   senhaHash?: boolean
+  versaoSessao?: boolean
   ativo?: boolean
   criadoEm?: boolean
   atualizadoEm?: boolean
+  recuperacaoSenha?: boolean | Prisma.User$recuperacaoSenhaArgs<ExtArgs>
   documentos?: boolean | Prisma.User$documentosArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
@@ -481,6 +647,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   nome?: boolean
   email?: boolean
   senhaHash?: boolean
+  versaoSessao?: boolean
   ativo?: boolean
   criadoEm?: boolean
   atualizadoEm?: boolean
@@ -491,6 +658,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   nome?: boolean
   email?: boolean
   senhaHash?: boolean
+  versaoSessao?: boolean
   ativo?: boolean
   criadoEm?: boolean
   atualizadoEm?: boolean
@@ -501,13 +669,15 @@ export type UserSelectScalar = {
   nome?: boolean
   email?: boolean
   senhaHash?: boolean
+  versaoSessao?: boolean
   ativo?: boolean
   criadoEm?: boolean
   atualizadoEm?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "nome" | "email" | "senhaHash" | "ativo" | "criadoEm" | "atualizadoEm", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "nome" | "email" | "senhaHash" | "versaoSessao" | "ativo" | "criadoEm" | "atualizadoEm", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  recuperacaoSenha?: boolean | Prisma.User$recuperacaoSenhaArgs<ExtArgs>
   documentos?: boolean | Prisma.User$documentosArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
@@ -517,6 +687,7 @@ export type UserIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensi
 export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "User"
   objects: {
+    recuperacaoSenha: Prisma.$RecuperacaoSenhaPayload<ExtArgs> | null
     documentos: Prisma.$DocumentoPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
@@ -524,6 +695,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     nome: string
     email: string
     senhaHash: string
+    versaoSessao: number
     ativo: boolean
     criadoEm: Date
     atualizadoEm: Date
@@ -921,6 +1093,7 @@ readonly fields: UserFieldRefs;
  */
 export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  recuperacaoSenha<T extends Prisma.User$recuperacaoSenhaArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$recuperacaoSenhaArgs<ExtArgs>>): Prisma.Prisma__RecuperacaoSenhaClient<runtime.Types.Result.GetResult<Prisma.$RecuperacaoSenhaPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   documentos<T extends Prisma.User$documentosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$documentosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DocumentoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -955,6 +1128,7 @@ export interface UserFieldRefs {
   readonly nome: Prisma.FieldRef<"User", 'String'>
   readonly email: Prisma.FieldRef<"User", 'String'>
   readonly senhaHash: Prisma.FieldRef<"User", 'String'>
+  readonly versaoSessao: Prisma.FieldRef<"User", 'Int'>
   readonly ativo: Prisma.FieldRef<"User", 'Boolean'>
   readonly criadoEm: Prisma.FieldRef<"User", 'DateTime'>
   readonly atualizadoEm: Prisma.FieldRef<"User", 'DateTime'>
@@ -1348,6 +1522,25 @@ export type UserDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Internal
    * Limit how many Users to delete.
    */
   limit?: number
+}
+
+/**
+ * User.recuperacaoSenha
+ */
+export type User$recuperacaoSenhaArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the RecuperacaoSenha
+   */
+  select?: Prisma.RecuperacaoSenhaSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the RecuperacaoSenha
+   */
+  omit?: Prisma.RecuperacaoSenhaOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.RecuperacaoSenhaInclude<ExtArgs> | null
+  where?: Prisma.RecuperacaoSenhaWhereInput
 }
 
 /**

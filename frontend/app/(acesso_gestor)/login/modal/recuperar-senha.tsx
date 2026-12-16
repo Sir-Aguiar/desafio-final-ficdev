@@ -49,12 +49,14 @@ function RecuperarSenhaForm({
     reValidateMode: "onChange",
   });
 
-  async function confirmar() {
+  async function confirmar(dados: RecuperarSenhaForm) {
     setSucesso("");
     clearErrors("root");
     try {
-      await solicitarRecuperacao();
-      setSucesso("Pedido aceito.");
+      await solicitarRecuperacao(dados);
+      setSucesso(
+        "Se houver uma conta ativa para este e-mail, enviaremos um link para redefinir a senha.",
+      );
     } catch (error) {
       const falha = mensagemDaFalha(error);
       setError("root", { message: falha.message });

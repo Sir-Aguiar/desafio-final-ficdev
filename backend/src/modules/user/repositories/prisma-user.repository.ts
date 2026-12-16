@@ -10,6 +10,7 @@ const selecaoUser = {
   nome: true,
   email: true,
   ativo: true,
+  versaoSessao: true,
   criadoEm: true,
   atualizadoEm: true,
 } satisfies Prisma.UserSelect;
@@ -60,6 +61,7 @@ export class PrismaUserRepository implements UserRepository {
           nome: true,
           email: true,
           senhaHash: true,
+          versaoSessao: true,
           ativo: true,
         },
         take: 2,

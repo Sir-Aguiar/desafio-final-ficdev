@@ -79,8 +79,22 @@ export async function confirmarSessao(token: string, signal: AbortSignal) {
   return true;
 }
 
-export async function solicitarRecuperacao() {
-  await esperar();
+export async function solicitarRecuperacao({ email }: { email: string }) {
+  const resposta = await fetch("/api/node/auth/recuperar-senha", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!resposta.ok) {
+    const falha = respostaErro.safeParse(await resposta.json());
+    throw new FalhaAcesso(
+      falha.success
+        ? falha.data.error.message
+        : "Não foi possível solicitar a recuperação. Tente de novo.",
+    );
+  }
 }
 
 export async function solicitarMtLogin() {

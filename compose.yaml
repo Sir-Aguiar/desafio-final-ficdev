@@ -14,6 +14,15 @@ x-redis: &redis
     retries: 5
 
 services:
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    profiles: [email-local]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    networks: [api]
+
   postgres:
     build: ./docker/postgres
     restart: unless-stopped
@@ -66,6 +75,10 @@ services:
       CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
       JWT_SECRET: ${JWT_SECRET:?Preencha JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
       WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN:-}
       WA_PROXY_SHARED_SECRET: ${WA_PROXY_SHARED_SECRET:-}
       WA_SESSION_SECRET: ${WA_SESSION_SECRET:-}

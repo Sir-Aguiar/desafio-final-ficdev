@@ -22,48 +22,103 @@ const duracaoJwt = z
     return z.NEVER;
   });
 
-export const envSchema = z.object({
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: 'Informe uma DATABASE_URL PostgreSQL válida.',
-  }),
-  CHATBOT_API_TOKEN: z.union([z.literal(''), z.string().min(32)]).default(''),
-  JWT_SECRET: z
-    .string('Informe JWT_SECRET.')
-    .trim()
-    .min(32, 'Use pelo menos 32 caracteres em JWT_SECRET.'),
-  JWT_EXPIRES_IN: duracaoJwt,
-  WA_VERIFY_TOKEN: opcional(z.string().min(1)),
-  WA_PROXY_SHARED_SECRET: opcional(z.string().min(1)),
-  WA_SESSION_SECRET: opcional(z.string().min(32)),
-  WA_PHONE_NUMBER_ID: opcional(z.string().regex(/^\d{5,30}$/)),
-  WA_N8N_HEADER_KEY: opcional(z.string().min(1)),
-  WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
-  WA_META_APP_ID: opcional(z.string().regex(/^\d{5,32}$/)),
-  WA_META_CONFIG_ID: opcional(z.string().regex(/^\d{5,32}$/)),
-  WA_META_APP_SECRET: opcional(z.string().min(1)),
-  WA_META_STORAGE_KEY: opcional(z.string().regex(/^[0-9a-fA-F]{64}$/)),
-  WA_META_REGISTRATION_PIN: opcional(z.string().regex(/^\d{6}$/)),
-  WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
-  WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
-  WA_PUBLIC_WEBHOOK_URL: opcional(z.url({ protocol: /^https$/ })),
-  BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
-  BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
-  PGPASSWORD: z.string().min(1).optional(),
-  PORT: z
-    .string()
-    .trim()
-    .regex(/^\d+$/, 'Informe uma porta HTTP válida.')
-    .pipe(z.coerce.number<string>().int().min(0).max(65535))
-    .default(3000),
-  REDIS_URL: z.string('Informe REDIS_URL.').min(1, 'Informe REDIS_URL.'),
-  REDIS_PASSWORD: z.string().min(1, 'Informe REDIS_PASSWORD.').optional(),
-  ACERVO_DIR: z
-    .string()
-    .trim()
-    .min(1, 'Informe ACERVO_DIR.')
-    .default('storage/acervo'),
-});
+export const envSchema = z
+  .object({
+    SMTP_URL: opcional(z.url({ protocol: /^smtps?$/ })),
+    MAIL_FROM: opcional(z.email('Informe um remetente de e-mail válido.')),
+    APP_PUBLIC_URL: opcional(z.url({ protocol: /^https?$/ })),
+    SMTP_REQUIRE_TLS: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((valor) => valor === 'true'),
+    DATABASE_URL: z.url({
+      protocol: /^postgres(ql)?$/,
+      error: 'Informe uma DATABASE_URL PostgreSQL válida.',
+    }),
+    CHATBOT_API_TOKEN: z.union([z.literal(''), z.string().min(32)]).default(''),
+    JWT_SECRET: z
+      .string('Informe JWT_SECRET.')
+      .trim()
+      .min(32, 'Use pelo menos 32 caracteres em JWT_SECRET.'),
+    JWT_EXPIRES_IN: duracaoJwt,
+    WA_VERIFY_TOKEN: opcional(z.string().min(1)),
+    WA_PROXY_SHARED_SECRET: opcional(z.string().min(1)),
+    WA_SESSION_SECRET: opcional(z.string().min(32)),
+    WA_PHONE_NUMBER_ID: opcional(z.string().regex(/^\d{5,30}$/)),
+    WA_N8N_HEADER_KEY: opcional(z.string().min(1)),
+    WA_META_ACCESS_TOKEN: opcional(z.string().min(1)),
+    WA_META_APP_ID: opcional(z.string().regex(/^\d{5,32}$/)),
+    WA_META_CONFIG_ID: opcional(z.string().regex(/^\d{5,32}$/)),
+    WA_META_APP_SECRET: opcional(z.string().min(1)),
+    WA_META_STORAGE_KEY: opcional(z.string().regex(/^[0-9a-fA-F]{64}$/)),
+    WA_META_REGISTRATION_PIN: opcional(z.string().regex(/^\d{6}$/)),
+    WA_GRAPH_VERSION: opcional(z.string().regex(/^v\d{1,3}\.\d{1,3}$/)),
+    WA_N8N_WEBHOOK_URL: opcional(z.url({ protocol: /^https?$/ })),
+    WA_PUBLIC_WEBHOOK_URL: opcional(z.url({ protocol: /^https$/ })),
+    BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
+    BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
+    PGPASSWORD: z.string().min(1).optional(),
+    PORT: z
+      .string()
+      .trim()
+      .regex(/^\d+$/, 'Informe uma porta HTTP válida.')
+      .pipe(z.coerce.number<string>().int().min(0).max(65535))
+      .default(3000),
+    REDIS_URL: z.string('Informe REDIS_URL.').min(1, 'Informe REDIS_URL.'),
+    REDIS_PASSWORD: z.string().min(1, 'Informe REDIS_PASSWORD.').optional(),
+    ACERVO_DIR: z
+      .string()
+      .trim()
+      .min(1, 'Informe ACERVO_DIR.')
+      .default('storage/acervo'),
+  })
+  .superRefine((env, ctx) => {
+    const campos = ['SMTP_URL', 'MAIL_FROM', 'APP_PUBLIC_URL'] as const;
+    if (campos.some((campo) => env[campo])) {
+      for (const campo of campos) {
+        if (!env[campo])
+          ctx.addIssue({
+            code: 'custom',
+            path: [campo],
+            message:
+              'Preencha SMTP_URL, MAIL_FROM e APP_PUBLIC_URL para habilitar a recuperação.',
+          });
+      }
+    }
+    if (env.APP_PUBLIC_URL && URL.canParse(env.APP_PUBLIC_URL)) {
+      const url = new URL(env.APP_PUBLIC_URL);
+      if (
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash ||
+        url.pathname !== '/' ||
+        (url.protocol !== 'https:' &&
+          !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['APP_PUBLIC_URL'],
+          message:
+            'Use uma origem HTTPS, sem caminho ou credenciais; HTTP é permitido apenas em localhost.',
+        });
+      }
+    }
+    if (
+      env.SMTP_URL &&
+      URL.canParse(env.SMTP_URL) &&
+      !env.SMTP_REQUIRE_TLS &&
+      !['localhost', '127.0.0.1', '[::1]', 'mailpit'].includes(
+        new URL(env.SMTP_URL).hostname,
+      )
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_REQUIRE_TLS'],
+        message: 'Exija TLS para um servidor SMTP externo.',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

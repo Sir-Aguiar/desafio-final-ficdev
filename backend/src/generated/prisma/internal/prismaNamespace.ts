@@ -405,6 +405,7 @@ export const ModelName = {
   ConteudoProcesso: 'ConteudoProcesso',
   MovimentacaoProcesso: 'MovimentacaoProcesso',
   User: 'User',
+  RecuperacaoSenha: 'RecuperacaoSenha',
   Documento: 'Documento',
   RequisitoDocumental: 'RequisitoDocumental',
   PendenciaProcesso: 'PendenciaProcesso',
@@ -426,7 +427,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "documento" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1022,6 +1023,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    RecuperacaoSenha: {
+      payload: Prisma.$RecuperacaoSenhaPayload<ExtArgs>
+      fields: Prisma.RecuperacaoSenhaFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.RecuperacaoSenhaFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.RecuperacaoSenhaFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        findFirst: {
+          args: Prisma.RecuperacaoSenhaFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.RecuperacaoSenhaFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        findMany: {
+          args: Prisma.RecuperacaoSenhaFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>[]
+        }
+        create: {
+          args: Prisma.RecuperacaoSenhaCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        createMany: {
+          args: Prisma.RecuperacaoSenhaCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.RecuperacaoSenhaCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>[]
+        }
+        delete: {
+          args: Prisma.RecuperacaoSenhaDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        update: {
+          args: Prisma.RecuperacaoSenhaUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        deleteMany: {
+          args: Prisma.RecuperacaoSenhaDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.RecuperacaoSenhaUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.RecuperacaoSenhaUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>[]
+        }
+        upsert: {
+          args: Prisma.RecuperacaoSenhaUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RecuperacaoSenhaPayload>
+        }
+        aggregate: {
+          args: Prisma.RecuperacaoSenhaAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateRecuperacaoSenha>
+        }
+        groupBy: {
+          args: Prisma.RecuperacaoSenhaGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RecuperacaoSenhaGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.RecuperacaoSenhaCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RecuperacaoSenhaCountAggregateOutputType> | number
+        }
+      }
+    }
     Documento: {
       payload: Prisma.$DocumentoPayload<ExtArgs>
       fields: Prisma.DocumentoFieldRefs
@@ -1603,12 +1678,25 @@ export const UserScalarFieldEnum = {
   nome: 'nome',
   email: 'email',
   senhaHash: 'senhaHash',
+  versaoSessao: 'versaoSessao',
   ativo: 'ativo',
   criadoEm: 'criadoEm',
   atualizadoEm: 'atualizadoEm'
 } as const
 
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
+
+
+export const RecuperacaoSenhaScalarFieldEnum = {
+  userId: 'userId',
+  pedidoId: 'pedidoId',
+  tokenHash: 'tokenHash',
+  solicitadoEm: 'solicitadoEm',
+  expiraEm: 'expiraEm',
+  utilizadoEm: 'utilizadoEm'
+} as const
+
+export type RecuperacaoSenhaScalarFieldEnum = (typeof RecuperacaoSenhaScalarFieldEnum)[keyof typeof RecuperacaoSenhaScalarFieldEnum]
 
 
 export const DocumentoScalarFieldEnum = {
@@ -2122,6 +2210,7 @@ export type GlobalOmitConfig = {
   conteudoProcesso?: Prisma.ConteudoProcessoOmit
   movimentacaoProcesso?: Prisma.MovimentacaoProcessoOmit
   user?: Prisma.UserOmit
+  recuperacaoSenha?: Prisma.RecuperacaoSenhaOmit
   documento?: Prisma.DocumentoOmit
   requisitoDocumental?: Prisma.RequisitoDocumentalOmit
   pendenciaProcesso?: Prisma.PendenciaProcessoOmit
