@@ -1,4 +1,9 @@
 import { ConversaService } from './conversa.service.js';
+import { LIMITE_TEXTO } from './conversa.js';
+import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
+import { enviarTexto } from './enviar-texto.js';
+import { tiposDeManifestacao, tiposDeSolicitacao } from '../item/item.js';
+import { randomUUID } from 'node:crypto';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
   BadGatewayException,
@@ -46,11 +51,16 @@ const mensagens = z.object({
     .optional(),
 });
 const resposta = z.object({
+  desfecho: z.string().optional(),
   mensagem: z.string().trim().min(1),
   fontes: z
     .array(z.object({ url: z.url({ protocol: /^https$/ }) }))
     .default([]),
 });
+
+// M-8: avisa que recebeu antes de a resposta passar de 8 s.
+const AVISO_ESPERA_MS = 7_000;
+const AVISO_ESPERA = 'Recebi sua mensagem. Já respondo.';
 
 const midias = new Set(['audio', 'image', 'video', 'document', 'sticker']);
 
@@ -183,9 +193,43 @@ export class WhatsappController {
               redirect: 'error',
             });
             if (!wf.ok) throw new Error('Workflow indisponível.');
-            return mensagemWhatsApp(resposta.parse(await wf.json()));
+            const corpo = resposta.parse(await wf.json());
+            const mensagem = mensagemWhatsApp(corpo);
+            return corpo.desfecho === 'CONFIRMAR_ASSUNTO'
+              ? { pergunta: mensagem }
+              : mensagem;
           };
 
+          const orquestrar: Orquestrar = async (contexto) => {
+            const wf = await fetch('http://n8n:5678/webhook/atendimento-mt', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Saude-Hml-Key': hmlKey,
+              },
+              body: JSON.stringify({
+                sessao: sessionId,
+                texto: texto?.slice(0, 4000) ?? null,
+                conversa: contexto.conversa,
+                novo_id: randomUUID(),
+                tipos: {
+                  solicitacao: tiposDeSolicitacao,
+                  manifestacao: tiposDeManifestacao,
+                },
+                limite_texto: LIMITE_TEXTO,
+                registro_disponivel: contexto.registroDisponivel,
+              }),
+              signal: AbortSignal.timeout(8_000),
+              redirect: 'error',
+            });
+            if (!wf.ok) throw new Error('Workflow indisponível.');
+            return decisaoDoFluxo.parse(await wf.json());
+          };
+
+          const canal = { versao, phoneId, token: acesso };
+          const espera = setTimeout(() => {
+            void enviarTexto(canal, msg.from, AVISO_ESPERA).catch(() => {});
+          }, AVISO_ESPERA_MS);
           let mensagem: string;
           try {
             mensagem = await this.conversa.responder(
@@ -193,36 +237,24 @@ export class WhatsappController {
               messageId,
               texto ?? null,
               duvida,
+              orquestrar,
+              msg.from,
             );
           } catch {
             await redis.del(chave);
             throw new BadGatewayException('Falha no workflow de atendimento.');
+          } finally {
+            clearTimeout(espera);
           }
 
           // Após uma tentativa de envio, reentregas automáticas não repetem uma
           // resposta cujo resultado ficou indeterminado por timeout de rede.
           await redis.set(chave, 'envio_iniciado', 'EX', 7 * 24 * 60 * 60);
+          // Limite P-15 já avisado: nada a enviar.
+          if (!mensagem) continue;
           let enviado: Response;
           try {
-            enviado = await fetch(
-              `https://graph.facebook.com/${versao}/${phoneId}/messages`,
-              {
-                method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${acesso}`,
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                  messaging_product: 'whatsapp',
-                  recipient_type: 'individual',
-                  to: msg.from,
-                  type: 'text',
-                  text: { preview_url: false, body: mensagem },
-                }),
-                signal: AbortSignal.timeout(8_000),
-                redirect: 'error',
-              },
-            );
+            enviado = await enviarTexto(canal, msg.from, mensagem);
           } catch {
             throw new BadGatewayException('Resultado do envio não confirmado.');
           }

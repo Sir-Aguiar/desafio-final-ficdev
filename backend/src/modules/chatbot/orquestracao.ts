@@ -1,0 +1,67 @@
+import { z } from 'zod';
+import type { Conversa } from './conversa.js';
+
+/** Contrato com o workflow de conversa (WF-06). */
+const conversa = z.object({
+  passo: z.enum([
+    'livre',
+    'assunto',
+    'confirmar',
+    'duvida',
+    'ciencia',
+    'tipo',
+    'municipio',
+    'medicamento',
+    'texto',
+    'nome',
+    'telefone',
+    'resumo',
+    'protocolo',
+    'mais',
+  ]),
+  fluxo: z.enum(['solicitacao', 'manifestacao']).optional(),
+  tipo: z.string().max(60).optional(),
+  municipio: z.string().max(80).optional(),
+  texto: z.string().max(1000).optional(),
+  medicamento: z.string().max(120).optional(),
+  nome: z.string().max(80).optional(),
+  telefone: z
+    .string()
+    .regex(/^(whatsapp|\d{10,11})$/)
+    .optional(),
+  recusouNumero: z.boolean().optional(),
+  operacaoId: z.uuid().optional(),
+});
+
+export const decisaoDoFluxo = z.object({
+  resposta: z.string().min(1).max(4096),
+  conversa,
+  acao: z.literal('duvida').nullish(),
+});
+
+export type Decisao = z.infer<typeof decisaoDoFluxo>;
+
+export type Orquestrar = (contexto: {
+  conversa: Conversa | null;
+  registroDisponivel: boolean;
+}) => Promise<Decisao>;
+
+/** O que precisa estar guardado para gravar. */
+export const dadosDoRegistro = conversa
+  .pick({
+    fluxo: true,
+    tipo: true,
+    municipio: true,
+    texto: true,
+    operacaoId: true,
+  })
+  .required()
+  .extend({
+    medicamento: z.string().optional(),
+    nome: z.string().optional(),
+    telefone: z.string().optional(),
+  })
+  // P-26: solicitação sem medicamento, nome ou telefone não é registrada.
+  .refine(
+    (d) => d.fluxo !== 'solicitacao' || (d.medicamento && d.nome && d.telefone),
+  );

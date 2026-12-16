@@ -8,11 +8,12 @@ Os cinco arquivos em [workflows/](workflows/) usam o n8n 3.5.6 previsto no Compo
 | [WF-02](workflows/WF-02.json) | Responde com trechos textuais aprovados, filtrados por serviço, vigência e município. Encaminha urgência, questões clínicas, dúvidas sem fonte e consulta SES10 ao canal apropriado. |
 | [WF-03](workflows/WF-03.json) | Coleta referências e metadados sintéticos de CEAF por turnos, avalia pendências formais e pede aceite. Depois do aceite, grava minuta pendente de revisão humana. |
 | [WF-04](workflows/WF-04.json) | Valida tipologia, modalidade, elementos mínimos e metadados de evidências. Pede aceite e grava pré-registro pendente de triagem da Ouvidoria. Ao concluir ou cancelar uma coleta anônima, descarta o estado local da sessão. |
+| [WF-06](workflows/WF-06.json) | Conversa do WhatsApp sem menu, por regras fixas. Não guarda estado nem histórico: recebe o estado do NestJS e chama as ferramentas `/chatbot/ferramentas/registrar` e `/consultar` com a credencial `Authorization`. |
 | [WF-05](workflows/WF-05.json) | Grava o turno e os envios pendentes em uma transação. Entrega os contratos à fachada NestJS, com reenvio e idempotência. |
 
 ## Preparar a instância
 
-No Compose (local e VPS) a montagem abaixo é automática: `n8n-db-init` aplica o `schema.sql`, e `setup.cjs` cria as credenciais, importa e publica os cinco workflows. Preencha `CHATBOT_DB_PASSWORD`, `CHATBOT_API_TOKEN` e `WA_N8N_HEADER_KEY` no `.env`. Para conferir: `docker compose exec -T n8n node /setup/setup.cjs verificar`. Os passos manuais valem apenas para uma instância fora do Compose.
+No Compose (local e VPS) a montagem abaixo é automática: `n8n-db-init` aplica o `schema.sql`, e `setup.cjs` cria as credenciais, importa e publica os seis workflows. Preencha `CHATBOT_DB_PASSWORD`, `CHATBOT_API_TOKEN` e `WA_N8N_HEADER_KEY` no `.env`. Para conferir: `docker compose exec -T n8n node /setup/setup.cjs verificar`. Os passos manuais valem apenas para uma instância fora do Compose.
 
 1. Suba o Compose da raiz e conclua o primeiro acesso no editor do n8n.
 2. Aplique as [migrations do backend e o catálogo de demonstração](../backend/docs/arquitetura/operacao.md). Depois, aplique o schema na base `ficdev_app` com a conta administrativa e escolha uma senha própria para a credencial do papel `ficdev_chatbot`.
@@ -88,6 +89,6 @@ Fonte dos canais públicos usados nos fluxos. [Fale Cidadão de Mato Grosso](htt
 
 ## Atendimento pelo portal
 
-A rota `/atendimento` usa os mesmos cinco workflows com `canal: WEB`. No Compose, o servidor Next.js recebe a URL interna do WF-01 e usa a mesma credencial `WA_N8N_HEADER_KEY`. Ao rodar o frontend fora do Compose, configure `WEB_ATENDIMENTO_N8N_URL` (por exemplo, `http://127.0.0.1:5678/webhook/saude-mt-homologacao`) e `WEB_ATENDIMENTO_N8N_KEY` no ambiente do servidor Next.js.
+A rota `/atendimento` usa os mesmos seis workflows com `canal: WEB`. No Compose, o servidor Next.js recebe a URL interna do WF-01 e usa a mesma credencial `WA_N8N_HEADER_KEY`. Ao rodar o frontend fora do Compose, configure `WEB_ATENDIMENTO_N8N_URL` (por exemplo, `http://127.0.0.1:5678/webhook/saude-mt-homologacao`) e `WEB_ATENDIMENTO_N8N_KEY` no ambiente do servidor Next.js.
 
 Em uma instância já configurada, atualize e publique o WF-01, reaplique `n8n/schema.sql` e atualize a fachada NestJS para registrar o canal WEB. O portal oferece orientação, consulta pelo canal oficial, minuta CEAF e manifestações com referências fictícias. O histórico fica na memória da aba. O envio de laudos e mídias depende da implementação de armazenamento e custódia.

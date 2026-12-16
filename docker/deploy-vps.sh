@@ -134,6 +134,11 @@ if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-time
     fi
     echo "Migration ConteudoProcesso aplicada."
   fi
+  # Idempotente (ADD COLUMN IF NOT EXISTS).
+  if ! psql_app < "$release/backend/prisma/migrations/20261216120000_contato_triagem/migration.sql"; then
+    echo "$falha_migracao (colunas de contato)" >&2
+    exit 1
+  fi
   exit 0
 fi
 

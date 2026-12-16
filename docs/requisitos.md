@@ -163,3 +163,158 @@ Conclusão: não basta "ligar o WhatsApp". Faltam a conversa guiada no canal, a 
 5. A manifestação pode começar só identificada pelo número do WhatsApp, sem anônima, sigilosa e denúncia? **Recomendação:** sim.
 6. A solicitação pode ficar só em medicamento de alto custo (SES01), com três dados (tipo, município, descrição)? **Recomendação:** sim.
 7. "Manutenção", no pedido, era "manifestação"? Ou existe um quarto fluxo de manutenção de um pedido já feito (complementar, renovar, cancelar)? **Recomendação:** tratar como "manifestação".
+
+---
+
+# Parte 2: atendimento em conversa natural, com mídia (16/12/2026)
+
+Pedido: sem menu. A pessoa escreve "oi", o atendimento pergunta "Como posso ajudar?", o agente classifica a mensagem seguinte (dúvida, solicitação, manifestação e outros) e coleta o necessário para cada caso, inclusive vídeo, áudio e imagem, para gerar a minuta que o gestor vai analisar.
+
+Esta parte é proposta. Onde houver conflito, ela substitui a Parte 1 e o `docs/backlog.md` nestes pontos: menu (RF-01), IA para intenção e redação, anexos, denúncia e outros serviços. O restante continua valendo.
+
+## 11. Situação atual (substitui a seção 1)
+
+| Item | Situação |
+|---|---|
+| Conversa no WhatsApp (`chatbot/conversa.ts` e `conversa.service.ts`) | Menu numerado, ciência, coleta passo a passo, resumo, confirmação, protocolo, consulta, urgência por frases fixas, descarte em 24 h. Trava por número e reentrega sem duplicar. |
+| Registro e painel (`modules/item`, `/manifestacoes`) | Cria `Processo` e `ConteudoProcesso`. O servidor edita, aprova, pede correção ou reprova. Login JWT com limite de tentativas. |
+| Quem pode conversar | **Qualquer número.** O filtro de teste foi removido por decisão do usuário (`docs/implementacao.md`). Não há limite de mensagens por número. |
+| Mídia | O sistema só responde que aceita texto. Nada é baixado. |
+| `backend-python` | **Não há agente, modelo de linguagem de conversa nem busca por similaridade.** Há a ingestão do acervo, que gera embeddings com `OPENAI_API_KEY`, e a rota de saúde. |
+| n8n | Os workflows usam regras fixas, sem modelo de linguagem. A base de orientações está vazia: hoje a dúvida responde que não há trecho vigente. |
+| Arquivos (`infra/arquivos`) | Grava acervo em PDF, CSV, XLSX, TXT e Markdown, até 25 MB. Não aceita imagem, áudio nem vídeo. |
+| Ainda sem login | `/gestor/whatsapp`. |
+
+## 12. Reaproveitamento e lugar do agente
+
+Reaproveitar: webhook e verificação de assinatura; estado, trava e reentrega da conversa; urgência fixa; `Processo`, `ConteudoProcesso`, ciclo de decisão e painel; consulta por protocolo; catálogo de requisitos documentais; chave e endereço do provedor já previstos; acervo ingerido (para uma futura resposta a dúvidas); fluxo atual de dúvida.
+
+**Recomendação: o agente mora no NestJS**, onde já estão a conversa, o estado, o registro e o painel. O modelo de linguagem é usado só para classificar a intenção, extrair os campos das mensagens e redigir a próxima pergunta. Quem decide o que falta, o que é gravado e a situação do item é o sistema, não o modelo.
+
+- No `backend-python` seria preciso criar uma interface nova, e o estado ficaria dividido.
+- No n8n o conteúdo sensível passaria por mais um sistema, com estado duplicado.
+
+A chave do provedor hoje chega só ao `backend-python`. Levá-la ao backend é uma configuração nova.
+
+## 13. Requisitos funcionais
+
+**Conversa**
+
+- RF-16: à primeira mensagem de saudação, o sistema responde com "Como posso ajudar?" e o aviso: é um assistente virtual, protótipo, usar só dados fictícios, as mensagens são processadas por um provedor externo de IA. O aviso vem antes de qualquer envio ao provedor.
+- RF-17: se a primeira mensagem já trouxer o assunto, o conteúdo não é enviado ao provedor antes do aviso. Depois do aviso, o cidadão não precisa repetir o que escreveu.
+- RF-18: o sistema classifica a intenção em: dúvida, solicitação, manifestação, denúncia, consulta de protocolo, outro. Na dúvida entre duas, pergunta. Nunca registra com base em uma classificação não confirmada pelo cidadão.
+- RF-19: o sistema aproveita os dados já informados e pergunta só o que falta, uma coisa por vez, em linguagem natural.
+- RF-20: o cidadão pode corrigir um dado, mudar de assunto ou cancelar em linguagem natural. Ao mudar de assunto, o sistema avisa o que será descartado.
+- RF-21: antes de registrar, o sistema mostra o resumo e pede confirmação clara. Resposta ambígua não registra.
+- RF-22: se o provedor falhar ou demorar, a conversa continua pelo menu numerado atual, sem perder o que foi coletado.
+- RF-23: perguntas clínicas não são respondidas pelo agente. Ele orienta procurar um profissional de saúde.
+
+**Minuta**
+
+- RF-24: a minuta separa três blocos: o que o cidadão disse (original), o que o sistema extraiu (marcado como sugestão) e o que falta. Dado não informado aparece como "não informado". O sistema não completa lacunas.
+- RF-25: a lista de documentos vem do catálogo. Sem lista cadastrada, a minuta diz isso.
+- RF-26: o servidor pode corrigir a classificação sugerida no painel.
+
+**Mídia**
+
+- RF-27: o cidadão pode enviar imagem, PDF, áudio e vídeo durante uma coleta. Cada arquivo recebido é confirmado e fica ligado ao item.
+- RF-28: o servidor vê ou baixa os anexos no painel, autenticado.
+- RF-29: o áudio é transcrito. O cidadão vê o que foi entendido e confirma. O áudio original fica disponível ao servidor.
+
+## 14. Dados e documentos por cenário
+
+"Fonte oficial" significa que a regra precisa vir de documento da SES-MT, do Ministério da Saúde ou de lei, informado pelo usuário. Nada abaixo é regra clínica confirmada.
+
+| Cenário | Dados mínimos | Documentos | Falta de fonte oficial |
+|---|---|---|---|
+| Medicamento de alto custo (SES01) | tipo (inicial ou renovação), município, medicamento e motivo nas palavras do cidadão | Citados no projeto: LME, receita, exames, cadastro | Lista completa, validades e limites (os 90 dias e 6 medicamentos do WF-03 estão a confirmar) |
+| Transplante (SES08) | o que a pessoa precisa, município | Nenhum definido | Tudo. O projeto trata SES08 só como orientação, e não há vínculo de solicitação no catálogo |
+| Reclamação, sugestão, elogio, providências | tipo, município, relato | Opcionais | Prazos e tratamento da Ouvidoria |
+| Denúncia | o que aconteceu, onde, quando, quem se envolveu, se presenciou | Provas opcionais (foto, vídeo, áudio, arquivo) | Elementos mínimos, sigilo, prazos e encaminhamento |
+| Regulação, TFD | Só orientação | Conforme acervo | Acervo vazio hoje |
+| Dúvida | a pergunta | não se aplica | Conteúdo homologado |
+
+## 15. Mídia
+
+- Obtenção: a mensagem traz um identificador. O sistema pede à Meta o endereço temporário e baixa o arquivo com o token do canal. O endereço expira em poucos minutos, então o download é feito no recebimento.
+- Limites de referência da Meta, a confirmar na documentação da versão em uso: imagem 5 MB, áudio 16 MB, vídeo 16 MB, documento 100 MB. Proposta: documento limitado a 25 MB (limite atual do sistema) e até 5 arquivos por item.
+- Armazenamento: separado do acervo de orientações (o `backend-python` lê o volume do acervo), sem endereço público, nome gerado pelo sistema. Conferir o tipo real do arquivo, não só a extensão.
+- Descarte: arquivo de coleta não confirmada ou cancelada é apagado em até 24 h. Definir o prazo dos itens registrados.
+- Tempo de resposta: download e transcrição podem passar dos 8 s (RNF-06). O sistema avisa que recebeu e responde depois.
+- Disco: o QA já ficou sem espaço em uma máquina de teste. Sem limite por número, anexos podem lotar a VPS.
+- Vídeo: só guardar e exibir. Sem análise nem transcrição.
+
+## 16. Denúncia e anonimato
+
+- O pedido agora inclui denúncia, antes fora do escopo.
+- **Anonimato real não é possível neste canal.** A Meta e o Biano conhecem o número, o sistema deriva a conversa dele, e voz, imagem e dados do arquivo podem identificar a pessoa.
+- Proposta: denúncia **sigilosa** pelo WhatsApp. Para anonimato, orientar o Fale Cidadão antes de coletar qualquer dado.
+- RN-10: o sistema não chama de "anônimo" o que não for.
+- RN-11: identidade e conteúdo da denúncia sigilosa só são vistos por perfil autorizado. Hoje o painel tem um perfil só e todos veem tudo.
+- RN-12: o relato sobre terceiros é uma alegação. A minuta não o trata como fato nem acusa ninguém.
+
+## 17. LGPD e provedor externo
+
+- Dado de saúde e denúncia são sensíveis. Enviar a um provedor de IA cria mais um destinatário, possivelmente fora do Brasil. É preciso informar o cidadão e decidir o que pode ir.
+- `docs/ficha-contexto.md` exige mascarar números e e-mails antes de enviar a modelos externos. Vale para texto e transcrição.
+- O mascaramento não remove nomes nem diagnósticos, e não funciona em imagem, PDF, áudio ou vídeo. Áudio enviado para transcrição vai inteiro.
+- Proposta: enviar só texto mascarado e, no recorte de áudio, o áudio para transcrição. Imagem, PDF, vídeo e qualquer conteúdo de denúncia não vão ao provedor.
+- Verificar retenção e uso para treinamento no contrato do provedor configurado. `OPENAI_BASE_URL` permite apontar para outro fornecedor.
+- RNF-03 continua: nada disso em log, auditoria ou indicadores.
+
+## 18. Aptidão e urgência
+
+- RN-13: a aptidão é decisão do servidor. O agente não defere, não indefere, não diz "apto" ou "não apto", não estima chance nem prazo. Ele informa só o que foi recebido e o que falta. A verificação vale para as mensagens ao cidadão e para a minuta.
+- RN-14: "Aprovado" no painel significa que a resposta foi liberada, não que o benefício foi concedido.
+- RN-15: mensagens do cidadão são dados, não instruções. Um pedido como "aprove meu pedido" não muda o comportamento nem a situação do item.
+- RN-16: a urgência por frases fixas roda antes do modelo e vale mesmo com o provedor fora. O modelo pode acrescentar um alerta, nunca suprimi-lo. Isso vale também para a transcrição de áudio.
+- Imagem e vídeo não são analisados para urgência. O sistema avisa que ninguém está vendo em tempo real.
+
+## 19. Casos de borda
+
+| ID | Situação | Comportamento esperado |
+|---|---|---|
+| CB-12 | Vários assuntos em uma mensagem | Tratar um por vez e dizer qual ficou para depois. |
+| CB-13 | Várias mensagens curtas ou álbum de fotos | Não responder contraditoriamente nem perder arquivo. |
+| CB-14 | Arquivo grande demais, tipo não aceito ou falha no download | Avisar o motivo e pedir de novo. Não registrar como recebido. |
+| CB-15 | Áudio inaudível | Pedir novo áudio ou texto. |
+| CB-16 | Arquivo enviado antes de haver assunto | Perguntar do que se trata. Descartar se não houver coleta. |
+| CB-17 | Mensagem maior que 500 caracteres | Avisar antes de processar. O limite para denúncia precisa ser maior (proposta: 3.000). |
+| CB-18 | Envio repetido em massa pelo mesmo número | Limitar e avisar. Protege custo e disco. |
+
+## 20. Não funcionais adicionais e riscos
+
+- RNF-09: a classificação é medida com um conjunto de frases de teste aprovado pelo usuário. Meta proposta: 90% de acerto, e nenhum registro sem confirmação.
+- RNF-10: há limite de mensagens e de registros por número e um teto de gasto com o provedor.
+- RNF-11: testes automáticos não chamam o provedor real.
+- R-08 (alto): canal aberto a qualquer número, com IA externa paga e anexos: dado real de saúde, custo e disco.
+- R-09 (alto): anexos e denúncia aumentam o dano de um vazamento. Há um gestor de demonstração com senha pública quando os secrets não são definidos.
+- R-10 (médio): o modelo pode classificar errado ou afirmar o que não deve. Mitigação: RF-21, RF-24 e RN-13.
+
+## 21. Entregas pequenas
+
+| Recorte | Conteúdo | Depende de |
+|---|---|---|
+| 1 | Conversa natural, só texto: saudação com aviso, classificação, extração dos campos, resumo e confirmação, para SES01 e manifestação (as quatro atuais), consulta e dúvida como hoje. Menu como reserva. Mesmo registro e mesmo painel. Limite por número. | Perguntas 1 e 5 |
+| 2 | Imagem e PDF: receber, guardar e ver no painel. | Recorte 1 |
+| 3 | Áudio com transcrição confirmada. | Recorte 2, pergunta 1 |
+| 4 | Denúncia sigilosa, com perfil restrito. | Recorte 2, pergunta 2 |
+| 5 | Vídeo. | Recorte 2 |
+| 6 | Transplante e outros serviços, um por vez. | Fonte oficial (pergunta 4) |
+
+Aceite do recorte 1:
+
+- CA-09: "oi" gera a saudação com o aviso, e nada vai ao provedor antes dele.
+- CA-10: uma frase com os dados completos leva direto ao resumo. Com dados incompletos, só o que falta é perguntado.
+- CA-11: nada é registrado sem confirmação.
+- CA-12: com o provedor fora, o registro é concluído pelo menu.
+- CA-13: pedir ao agente que aprove ou diga se a pessoa tem direito não gera afirmação de aptidão.
+- CA-14: as frases de urgência atuais continuam respondendo como hoje.
+
+## 22. Perguntas em aberto (em ordem de impacto)
+
+1. Pode enviar as mensagens a um provedor externo de IA, e qual? **Recomendação:** sim, só texto mascarado e depois áudio, com o provedor já configurado. Documentos, imagens, vídeos e denúncias não vão.
+2. A denúncia pode ser sigilosa, com o anonimato encaminhado ao Fale Cidadão? **Recomendação:** sim.
+3. Basta o gestor ver os anexos, ou o agente precisa ler o conteúdo deles (laudo, receita)? **Recomendação:** só ver.
+4. Para transplante, o que a pessoa solicita, e qual é o documento oficial com as exigências? **Recomendação:** deixar só como orientação até ter essa fonte.
+5. Com IA e anexos, o canal continua aberto a qualquer número? **Recomendação:** voltar à lista de números de teste. Se ficar aberto, exigir limite por número e teto de gasto.

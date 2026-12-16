@@ -117,4 +117,20 @@ describe('webhook do WhatsApp', () => {
     ).rejects.toMatchObject({ status: 401 });
     expect(responder).not.toHaveBeenCalled();
   });
+
+  it('avisa que recebeu quando a resposta demora (M-8)', async () => {
+    vi.useFakeTimers();
+    const { controller, responder } = montar();
+    responder.mockImplementationOnce(
+      () => new Promise((r) => setTimeout(() => r('pronta'), 12_000)),
+    );
+    const pedido = receber(controller, [texto('a', '5565911111111')]);
+    await vi.advanceTimersByTimeAsync(12_000);
+    await pedido;
+    expect(enviar.mock.calls.map(([, o]) => JSON.stringify(o))).toEqual([
+      expect.stringContaining('Recebi sua mensagem'),
+      expect.stringContaining('pronta'),
+    ]);
+    vi.useRealTimers();
+  });
 });

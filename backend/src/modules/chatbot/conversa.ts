@@ -13,16 +13,29 @@ export type Conversa = {
   passo:
     | 'livre'
     | 'menu'
+    // Passos próprios do n8n. Na contingência valem como o menu.
+    | 'assunto'
+    | 'confirmar'
+    | 'duvida'
+    | 'mais'
     | 'ciencia'
     | 'tipo'
     | 'municipio'
+    | 'medicamento'
     | 'texto'
+    | 'nome'
+    | 'telefone'
     | 'resumo'
     | 'protocolo';
   fluxo?: Fluxo;
   tipo?: string;
   municipio?: string;
   texto?: string;
+  medicamento?: string;
+  nome?: string;
+  /** `whatsapp` é o número em uso; o serviço preenche `[[telefone]]`. */
+  telefone?: string;
+  recusouNumero?: boolean;
   operacaoId?: string;
   atualizadoEm: number;
 };
@@ -45,11 +58,27 @@ Você concorda em continuar?
 1. Concordo
 2. Não concordo`;
 
+export const AVISO_TRIAGEM =
+  'Isto é uma triagem de viabilidade: não é o pedido formal e não garante atendimento.';
+const AVISO_CONTATO =
+  'Nome e telefone servem para a área da secretaria procurar você se o caso for viável. Use somente dados fictícios.';
+
 const RISCO_A_VIDA =
   'Você não está só. Ligue 188 (CVV) para conversar agora, de graça, a qualquer hora. Se houver perigo imediato, ligue 192 (SAMU).';
 const EMERGENCIA = 'Em caso de emergência, ligue 192 (saúde) ou 190 (polícia).';
 
 export const SOMENTE_TEXTO = 'Por enquanto só aceito mensagens de texto.';
+
+const PASSOS_SEM_COLETA: readonly Conversa['passo'][] = [
+  'livre',
+  'menu',
+  'assunto',
+  'confirmar',
+  'duvida',
+  'mais',
+];
+export const emColeta = (conversa: Conversa | null) =>
+  !PASSOS_SEM_COLETA.includes(conversa?.passo ?? 'livre');
 
 export function normalizar(texto: string) {
   return texto
@@ -76,13 +105,14 @@ function respostaDeUrgencia(texto: string) {
 const lista = (opcoes: readonly string[]) =>
   opcoes.map((opcao, i) => `${i + 1}. ${opcao}`).join('\n');
 
-function pergunta({ passo, fluxo, tipo, municipio, texto }: Conversa): string {
+function pergunta(conversa: Conversa): string {
+  const { passo, fluxo, tipo, municipio, texto } = conversa;
   const solicitacao = fluxo === 'solicitacao';
   switch (passo) {
     case 'menu':
       return MENU;
     case 'ciencia':
-      return CIENCIA;
+      return solicitacao ? `${AVISO_TRIAGEM}\n\n${CIENCIA}` : CIENCIA;
     case 'tipo':
       return solicitacao
         ? `Qual é o tipo do pedido?\n${lista(tiposDeSolicitacao)}`
@@ -91,13 +121,25 @@ function pergunta({ passo, fluxo, tipo, municipio, texto }: Conversa): string {
       return 'Qual é o município?';
     case 'texto':
       return solicitacao
-        ? `Descreva o pedido em até ${LIMITE_TEXTO} caracteres.`
+        ? `Conte o motivo do pedido em até ${LIMITE_TEXTO} caracteres.`
         : `Escreva o relato em até ${LIMITE_TEXTO} caracteres.`;
+    case 'medicamento':
+      return 'Qual é o nome do medicamento? Se não souber, responda "não sei".';
+    case 'nome':
+      return `${AVISO_CONTATO}\n\nQual é o nome da pessoa a contatar?`;
+    case 'telefone':
+      return conversa.recusouNumero
+        ? 'Informe o telefone com DDD, por exemplo: 65 99999-0000.'
+        : 'Posso usar o número [[telefone]] para contato?\n1. Sim\n2. Não';
     case 'resumo':
       return `Confira:
 Tipo: ${tipo}
 Município: ${municipio}
-${solicitacao ? 'Descrição' : 'Relato'}: ${texto}
+${solicitacao ? `Medicamento: ${conversa.medicamento}\nMotivo` : 'Relato'}: ${texto}${
+        solicitacao
+          ? `\nNome: ${conversa.nome}\nTelefone: ${conversa.telefone === 'whatsapp' ? '[[telefone]]' : conversa.telefone}`
+          : ''
+      }
 
 1. Confirmar
 2. Não registrar`;
@@ -143,7 +185,7 @@ export function avancar(
       `Não entendi. Responda com o número, por exemplo: ${exemplo}. Para desistir, envie "cancelar".\n\n`,
     );
 
-  const coletando = !['livre', 'menu'].includes(conversa.passo);
+  const coletando = emColeta(conversa);
   // Antes de tudo: vale com ou sem coleta e nunca segue para o workflow.
   const urgencia = respostaDeUrgencia(texto);
   if (urgencia) {
@@ -179,6 +221,10 @@ export function avancar(
   switch (conversa.passo) {
     case 'livre':
       return { conversa: vazia, acao: 'duvida' };
+    case 'assunto':
+    case 'confirmar':
+    case 'duvida':
+    case 'mais':
     case 'menu':
       if (comando === '1') return encerrar('Escreva sua dúvida.');
       if (comando === '2')
@@ -208,7 +254,14 @@ export function avancar(
     case 'municipio':
       if (!texto || Array.from(texto).length > LIMITE_MUNICIPIO)
         return ir({}, 'Informe somente o nome do município.\n\n');
-      return ir({ passo: 'texto', municipio: texto });
+      return ir({
+        passo: conversa.fluxo === 'solicitacao' ? 'medicamento' : 'texto',
+        municipio: texto,
+      });
+    case 'medicamento':
+      if (!texto || Array.from(texto).length > 120)
+        return ir({}, 'Responda só com o nome do medicamento.\n\n');
+      return ir({ passo: 'texto', medicamento: texto });
     case 'texto':
       if (!texto) return ir({});
       if (Array.from(texto).length > LIMITE_TEXTO)
@@ -216,7 +269,26 @@ export function avancar(
           {},
           `O texto passou de ${LIMITE_TEXTO} caracteres. Resuma e envie de novo.\n\n`,
         );
-      return ir({ passo: 'resumo', texto, operacaoId: randomUUID() });
+      return conversa.fluxo === 'solicitacao'
+        ? ir({ passo: 'nome', texto })
+        : ir({ passo: 'resumo', texto, operacaoId: randomUUID() });
+    case 'nome':
+      if (
+        !/\p{L}/u.test(texto) ||
+        Array.from(texto).length > 80 ||
+        /^(nao sei|nao)$/.test(comando)
+      )
+        return ir({});
+      return ir({ passo: 'telefone', nome: texto });
+    case 'telefone': {
+      const digitos = texto.replace(/[\s().-]/g, '');
+      const confirmar = (telefone: string) =>
+        ir({ passo: 'resumo', telefone, operacaoId: randomUUID() });
+      if (/^\d{10,11}$/.test(digitos)) return confirmar(digitos);
+      if (/^(1|sim)$/.test(comando) && !conversa.recusouNumero)
+        return confirmar('whatsapp');
+      return ir({ recusouNumero: true });
+    }
     case 'resumo':
       if (comando === '1') return { conversa, acao: 'registrar' };
       if (comando === '2') return noMenu('Certo. Nada foi registrado.');

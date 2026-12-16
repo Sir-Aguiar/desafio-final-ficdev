@@ -11,15 +11,16 @@ describe('item', () => {
     expect(situacaoDoItem('EM_ANALISE', 'APROVADA')).toBe('Aguardando análise');
   });
 
-  it('monta a minuta sem decidir sobre o pedido', () => {
+  it('monta a minuta sem decidir nem listar documentos', () => {
     const minuta = montarMinuta({
       tipo: 'Inicial',
       municipio: 'Sinop',
-      descricao: 'Medicamento fictício',
-      documentos: [{ nome: 'Receita', obrigatorio: true }],
+      medicamento: 'Exemplol',
+      descricao: 'uso contínuo',
     });
-    expect(minuta).toContain('- Receita');
-    expect(minuta).toContain('não foram conferidos');
+    expect(minuta).toContain('Medicamento: Exemplol');
+    expect(minuta).not.toMatch(/documento/i);
+    expect(minuta).toContain('não é o pedido formal');
     expect(minuta).not.toMatch(/deferid/i);
   });
 });

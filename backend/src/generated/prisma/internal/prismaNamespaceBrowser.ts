@@ -152,7 +152,10 @@ export const ConteudoProcessoScalarFieldEnum = {
   municipio: 'municipio',
   relato: 'relato',
   textoResposta: 'textoResposta',
-  versao: 'versao'
+  versao: 'versao',
+  medicamento: 'medicamento',
+  contatoNome: 'contatoNome',
+  contatoTelefone: 'contatoTelefone'
 } as const
 
 export type ConteudoProcessoScalarFieldEnum = (typeof ConteudoProcessoScalarFieldEnum)[keyof typeof ConteudoProcessoScalarFieldEnum]

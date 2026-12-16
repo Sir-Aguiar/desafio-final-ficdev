@@ -57,6 +57,18 @@ services:
       - redis_2_data:/data
     networks: [agent-redis]
 
+  # O volume do acervo nasce como root e o backend roda como `node` (1000).
+  # Acerta o dono a cada subida, inclusive de volume já criado. O worker Python
+  # (outro usuário) só precisa ler.
+  acervo-init:
+    image: postgres:17.12-bookworm
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 1000:1000 /acervo && chmod -R u=rwX,go=rX /acervo"]
+    network_mode: none
+    volumes:
+      - acervo_data:/acervo
+
   backend-node:
     build: ./backend
     restart: unless-stopped
@@ -90,6 +102,8 @@ services:
       - acervo_data:/var/lib/ficdev/acervo
     networks: [api, database, python-redis]
     depends_on:
+      acervo-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis-1:
@@ -233,6 +247,11 @@ services:
       DB_POSTGRESDB_USER: ficdev_n8n
       DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?Preencha N8N_DB_PASSWORD}
       EXECUTIONS_MODE: regular
+      # Mesmo sem histórico, o n8n guarda a execução até a limpeza definitiva.
+      # A conversa passa por ele: apagar em cerca de um minuto, não em uma hora.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_HARD_DELETE_BUFFER: "0"
+      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "1"
       GENERIC_TIMEZONE: America/Cuiaba
       TZ: America/Cuiaba
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Preencha N8N_ENCRYPTION_KEY}

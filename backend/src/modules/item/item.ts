@@ -36,21 +36,16 @@ export function situacaoDoItem(
   return situacoes.AGUARDANDO;
 }
 
+/** Ficha inicial. Sem lista de documentos (P-21) e sem contato (P-27). */
 export function montarMinuta(dados: {
   tipo: string;
   municipio: string;
+  medicamento?: string;
   descricao: string;
-  documentos: readonly { nome: string; obrigatorio: boolean }[];
 }) {
-  const documentos = dados.documentos.length
-    ? dados.documentos
-        .map((d) => `- ${d.nome}${d.obrigatorio ? '' : ' (opcional)'}`)
-        .join('\n')
-    : '- Nenhum documento cadastrado no catálogo.';
   return [
-    'Minuta de solicitação de medicamento de alto custo (SES01)',
-    `Tipo: ${dados.tipo}\nMunicípio: ${dados.municipio}\nDescrição: ${dados.descricao}`,
-    `Documentos a apresentar:\n${documentos}`,
-    'Os documentos não foram conferidos.',
+    'Triagem de viabilidade de medicamento de alto custo (SES01)',
+    `Tipo: ${dados.tipo}\nMunicípio: ${dados.municipio}\nMedicamento: ${dados.medicamento ?? 'não informado'}\nMotivo: ${dados.descricao}`,
+    'Isto não é o pedido formal e não garante atendimento.',
   ].join('\n\n');
 }

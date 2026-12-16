@@ -1,0 +1,443 @@
+// Roda o código dos nós do WF-06 contra o serviço, sem n8n.
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { redisFalso } from '../../../test/redis-falso.js';
+import type { RedisService } from '../../infra/redis/redis.service.js';
+import type { ItemService } from '../item/item.service.js';
+import { tiposDeManifestacao, tiposDeSolicitacao } from '../item/item.js';
+import { ConversaService, type Duvida } from './conversa.service.js';
+import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
+
+type No = {
+  name: string;
+  parameters: { jsCode?: string };
+};
+type Saida = [{ json: Record<string, unknown> }];
+type Entrada = { first: () => { json: unknown } };
+
+const workflow = JSON.parse(
+  readFileSync(
+    new URL('../../../../n8n/workflows/WF-06.json', import.meta.url),
+    'utf8',
+  ),
+) as { nodes: No[]; settings: Record<string, unknown> };
+
+function executar(nome: string, entrada: unknown, pedido?: unknown) {
+  const codigo = workflow.nodes.find((n) => n.name === nome)!.parameters
+    .jsCode!;
+  const no = (json: unknown): Entrada => ({ first: () => ({ json }) });
+  // oxlint-disable-next-line typescript/no-implied-eval
+  const rodar = new Function('$input', '$', codigo) as (
+    $input: Entrada,
+    $: () => Entrada,
+  ) => Saida;
+  return rodar(no(entrada), () => no(pedido))[0].json;
+}
+
+function montar() {
+  const redis = redisFalso();
+  const itens = {
+    disponivel: vi.fn(async () => true),
+    registrar: vi.fn(async () => 'MT-ABC'),
+    consultar: vi.fn(async () => ({ situacao: 'Aguardando análise' })),
+  };
+  const servico = new ConversaService(
+    redis as unknown as RedisService,
+    itens as unknown as ItemService,
+  );
+  const duvida = vi.fn<Duvida>(async () => 'resposta do acervo');
+  let n = 0;
+  const enviar = (
+    texto: string | null,
+    { sessao = 'a', id = String(++n) } = {},
+  ) => {
+    const orquestrar: Orquestrar = async ({ conversa, registroDisponivel }) => {
+      const pedido = executar('Aplicar regras', {
+        body: {
+          sessao,
+          texto,
+          conversa,
+          novo_id: randomUUID(),
+          tipos: {
+            solicitacao: tiposDeSolicitacao,
+            manifestacao: tiposDeManifestacao,
+          },
+          limite_texto: 500,
+          registro_disponivel: registroDisponivel,
+        },
+      });
+      const ferramenta = pedido.ferramenta as
+        { nome: string; protocolo?: string } | undefined;
+      if (!ferramenta) return decisaoDoFluxo.parse(pedido);
+      const saida =
+        ferramenta.nome === 'registrar'
+          ? await servico
+              .registrarConfirmado(sessao)
+              .then((p) => (p ? { protocolo: p } : { limite: true }))
+          : {
+              mensagem: await servico.consultar(sessao, ferramenta.protocolo!),
+            };
+      return decisaoDoFluxo.parse(executar('Compor resposta', saida, pedido));
+    };
+    return servico.responder(
+      sessao,
+      id,
+      texto,
+      duvida,
+      orquestrar,
+      `destino-${sessao}`,
+    );
+  };
+  const conversar = async (...textos: string[]) => {
+    let resposta = '';
+    for (const texto of textos) resposta = await enviar(texto);
+    return resposta;
+  };
+  const reclamacao = ['quero fazer uma reclamação', 'sim', 'sim'];
+  return { redis, itens, servico, duvida, enviar, conversar, reclamacao };
+}
+
+describe('conversa sem menu (WF-06)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('não grava execuções no n8n', () => {
+    expect(workflow.settings).toMatchObject({
+      saveDataErrorExecution: 'none',
+      saveDataSuccessExecution: 'none',
+      saveManualExecutions: false,
+      saveExecutionProgress: false,
+    });
+  });
+
+  it('saúda com o aviso e sem menu', async () => {
+    const resposta = await montar().enviar('oi');
+    expect(resposta).toContain('Como posso ajudar?');
+    expect(resposta).toContain('dados fictícios');
+    expect(resposta).not.toContain('1.');
+  });
+
+  it('pergunta o assunto sem lista quando não entende', async () => {
+    const resposta = await montar().conversar('oi', 'xyz abc');
+    expect(resposta).toContain('Não entendi');
+    expect(resposta).not.toContain('1.');
+  });
+
+  it('confirma o assunto, coleta um dado por vez, registra e pergunta se há algo mais', async () => {
+    const { conversar, itens, reclamacao } = montar();
+    await expect(conversar(reclamacao[0]!)).resolves.toContain('É isso?');
+    await expect(conversar('sim')).resolves.toContain('concorda');
+    await expect(conversar('sim')).resolves.toContain('município');
+    await conversar('Cuiabá');
+    await expect(conversar('Demora no atendimento')).resolves.toContain(
+      'Posso registrar?',
+    );
+    expect(itens.registrar).not.toHaveBeenCalled();
+    const final = await conversar('sim');
+    expect(final).toContain('MT-ABC');
+    expect(final).toContain('algo mais?');
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessaoRef: 'a',
+        tipo: 'Reclamação',
+        municipio: 'Cuiabá',
+        relato: 'Demora no atendimento',
+      }),
+    );
+    await expect(conversar('não')).resolves.toContain('finalizado');
+  });
+
+  it('pede o tipo da solicitação quando não foi dito e não registra sem confirmação', async () => {
+    const { conversar, itens } = montar();
+    await expect(
+      conversar('preciso de um remédio', 'sim', 'sim'),
+    ).resolves.toContain('inicial ou uma renovação');
+    await expect(
+      conversar(
+        'renovação',
+        'Sinop',
+        'não sei',
+        'uso contínuo',
+        'Maria Teste',
+        'sim',
+        'não',
+      ),
+    ).resolves.toContain('Nada foi registrado');
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('consulta por protocolo só do próprio número', async () => {
+    const { conversar, itens } = montar();
+    await expect(conversar('quero consultar', 'mt-xyz')).resolves.toContain(
+      'Aguardando análise',
+    );
+    expect(itens.consultar).toHaveBeenCalledWith('MT-XYZ', 'a');
+  });
+
+  it('encaminha a dúvida, mas nunca o texto de uma coleta', async () => {
+    const { conversar, duvida, reclamacao } = montar();
+    await conversar(...reclamacao, 'Sinop', 'como pode demorar tanto?');
+    expect(duvida).not.toHaveBeenCalled();
+    await conversar('não', 'como peço remédio?');
+    expect(duvida).toHaveBeenCalledOnce();
+  });
+
+  it('só orienta sobre transplante e denúncia', async () => {
+    const { conversar, itens } = montar();
+    await expect(conversar('preciso de um transplante')).resolves.toContain(
+      'Nada foi registrado',
+    );
+    await expect(conversar('quero denunciar')).resolves.toContain(
+      'Fale Cidadão',
+    );
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('interrompe a coleta na urgência', async () => {
+    const { conversar, reclamacao } = montar();
+    await expect(conversar(...reclamacao, 'quero me matar')).resolves.toContain(
+      '188',
+    );
+  });
+
+  it('não duplica item nem resposta na reentrega', async () => {
+    const { conversar, enviar, itens, reclamacao } = montar();
+    await conversar(...reclamacao, 'Sinop', 'relato');
+    const primeira = await enviar('sim', { id: 'x' });
+    await expect(enviar('sim', { id: 'x' })).resolves.toBe(primeira);
+    expect(itens.registrar).toHaveBeenCalledOnce();
+  });
+
+  it('encerra, avisa e apaga os dados após 10 minutos', async () => {
+    vi.useFakeTimers();
+    const { conversar, servico, redis, reclamacao } = montar();
+    await conversar(...reclamacao, 'Sinop', 'relato');
+    const avisar = vi.fn(async (_destino: string, _mensagem: string) => {});
+    vi.advanceTimersByTime(9 * 60 * 1000);
+    await servico.encerrarInativos(avisar);
+    expect(avisar).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2 * 60 * 1000);
+    await servico.encerrarInativos(avisar);
+    await servico.encerrarInativos(avisar);
+    expect(avisar).toHaveBeenCalledExactlyOnceWith(
+      'destino-a',
+      expect.stringContaining('falta de resposta'),
+    );
+    expect(redis.dados.has('chatbot:wa:conversa:a')).toBe(false);
+  });
+
+  it('recomeça se a mensagem chegar depois do prazo, antes do relógio', async () => {
+    vi.useFakeTimers();
+    const { conversar, itens, reclamacao } = montar();
+    await conversar(...reclamacao, 'Sinop', 'relato');
+    vi.advanceTimersByTime(11 * 60 * 1000);
+    await expect(conversar('sim')).resolves.toContain('falta de resposta');
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('limita mensagens por número, avisa uma vez e mantém a urgência', async () => {
+    const { enviar } = montar();
+    for (let i = 0; i < 30; i++) await enviar('oi');
+    await expect(enviar('oi')).resolves.toContain('muitas mensagens');
+    await expect(enviar('oi')).resolves.toBe('');
+    await expect(enviar('socorro')).resolves.toContain('192');
+    await expect(enviar('oi', { sessao: 'b' })).resolves.toContain(
+      'Como posso ajudar?',
+    );
+  });
+
+  it('limita a três registros por dia', async () => {
+    const { conversar, itens, reclamacao } = montar();
+    const registrar = () => conversar(...reclamacao, 'Sinop', 'relato', 'sim');
+    for (let i = 0; i < 3; i++) await registrar();
+    await expect(registrar()).resolves.toContain('limite de registros');
+    expect(itens.registrar).toHaveBeenCalledTimes(3);
+  });
+
+  it('não registra pela ferramenta sem resumo aguardando', async () => {
+    const { conversar, servico, itens } = montar();
+    await conversar('oi');
+    await expect(servico.registrarConfirmado('a')).resolves.toBeUndefined();
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+});
+
+// QA da E1 (docs/qa.md).
+describe('QA E1: defeitos corrigidos', () => {
+  it('QA A-3: número escolhido depois da dúvida não encerra', async () => {
+    const { conversar, duvida } = montar();
+    duvida.mockResolvedValue('Qual serviço? 1. Medicamentos 2. Consultas');
+
+    const resposta = await conversar('como faço para agendar consulta?', '2');
+
+    expect(resposta).not.toContain('Atendimento finalizado');
+  });
+
+  it('QA M-6: não nega um registro que já foi gravado', async () => {
+    const { conversar, enviar, servico, itens, reclamacao } = montar();
+    await conversar(...reclamacao, 'Sinop', 'relato fictício');
+    // A ferramenta grava, mas a resposta do n8n se perde.
+    await servico.responder(
+      'a',
+      'perdida',
+      'sim',
+      async () => '',
+      async () => {
+        await servico.registrarConfirmado('a');
+        throw new Error('tempo esgotado');
+      },
+    );
+    expect(itens.registrar).toHaveBeenCalledOnce();
+
+    expect(await enviar('2')).not.toContain('Nada foi registrado');
+  });
+});
+
+describe('triagem com contato (E1.1)', () => {
+  const ateOMotivo = [
+    'preciso de um remédio',
+    'sim',
+    'sim',
+    'inicial',
+    'Sinop',
+    'Exemplol',
+    'uso contínuo',
+  ];
+
+  it('avisa que é triagem, pede nome e oferece o número sem passá-lo ao n8n', async () => {
+    const { conversar, itens, redis } = montar();
+    await expect(conversar('preciso de um remédio', 'sim')).resolves.toContain(
+      'não é o pedido formal',
+    );
+    await expect(
+      conversar('sim', 'inicial', 'Sinop', 'Exemplol', 'uso contínuo'),
+    ).resolves.toContain('somente dados fictícios'.slice(8));
+    await expect(conversar('não sei')).resolves.toContain('nome da pessoa');
+    await expect(conversar('123')).resolves.toContain('nome da pessoa');
+    await expect(conversar('Maria Teste')).resolves.toContain('destino-a');
+    expect(redis.dados.get('chatbot:wa:conversa:a')).not.toContain(
+      '"telefone":"destino-a"',
+    );
+    const resumo = await conversar('sim');
+    expect(resumo).toContain('Nome: Maria Teste');
+    expect(resumo).toContain('Telefone: destino-a');
+    expect(itens.registrar).not.toHaveBeenCalled();
+    await expect(conversar('sim')).resolves.toContain('não é o pedido formal');
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        medicamento: 'Exemplol',
+        relato: 'uso contínuo',
+        contatoNome: 'Maria Teste',
+        contatoTelefone: 'destino-a',
+      }),
+    );
+  });
+
+  it('aceita outro número só com DDD', async () => {
+    const { conversar } = montar();
+    await conversar(...ateOMotivo, 'Maria Teste');
+    await expect(conversar('não')).resolves.toContain('com DDD');
+    await expect(conversar('9999-0000')).resolves.toContain('com DDD');
+    await expect(conversar('sim')).resolves.toContain('com DDD');
+    await expect(conversar('(65) 99999-0000')).resolves.toContain(
+      'Telefone: 65999990000',
+    );
+  });
+
+  it('pede os mesmos dados na contingência', async () => {
+    const { itens, servico } = montar();
+    let n = 0;
+    let resposta = '';
+    for (const texto of [
+      'menu',
+      '2',
+      '1',
+      '1',
+      'Sinop',
+      'Exemplol',
+      'uso contínuo',
+      'Maria Teste',
+      '1',
+      '1',
+    ])
+      resposta = await servico.responder(
+        'a',
+        `c${++n}`,
+        texto,
+        async () => '',
+        async () => {
+          throw new Error('fora do ar');
+        },
+        '5565999990000',
+      );
+    expect(resposta).toContain('não é o pedido formal');
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contatoNome: 'Maria Teste',
+        contatoTelefone: '5565999990000',
+      }),
+    );
+  });
+});
+
+describe('dúvida e urgência', () => {
+  it('leva a resposta da pergunta do WF-01 de volta a ele', async () => {
+    const { conversar, duvida } = montar();
+    duvida.mockResolvedValueOnce({ pergunta: 'Qual serviço?' });
+    await expect(conversar('como faço para agendar?')).resolves.toBe(
+      'Qual serviço?',
+    );
+    await expect(conversar('Medicamentos de alto custo')).resolves.toContain(
+      'resposta do acervo',
+    );
+    expect(duvida).toHaveBeenCalledTimes(2);
+  });
+
+  it('responde a urgência sem esperar a mensagem anterior', async () => {
+    const { conversar, enviar, duvida, redis } = montar();
+    let liberar!: (texto: string) => void;
+    duvida.mockReturnValueOnce(new Promise((r) => (liberar = r)));
+    const lenta = conversar('como faço para pedir?');
+    await vi.waitFor(() => expect(duvida).toHaveBeenCalled());
+    await expect(enviar('socorro')).resolves.toContain('192');
+    liberar('resposta lenta');
+    await lenta;
+    expect(redis.dados.has('chatbot:wa:conversa:a')).toBe(false);
+  });
+});
+
+// Ciclo 1 do QA (docs/qa.md). `it.fails` marca defeito aberto.
+describe('QA E1.1: defeitos abertos', () => {
+  it.fails(
+    'QA M-9: urgência atrás da trava diz que nada foi registrado',
+    async () => {
+      const { conversar, enviar, redis, reclamacao } = montar();
+      await conversar(...reclamacao);
+      // Outra mensagem do mesmo número ainda em processamento.
+      await redis.client.set('chatbot:wa:trava:a', 'outra', 'EX', 30, 'NX');
+
+      expect(await enviar('socorro')).toContain('nada foi registrado');
+    },
+  );
+
+  it.fails(
+    'QA M-10: "sim" vale depois de uma confirmação não entendida',
+    async () => {
+      const { conversar } = montar();
+
+      const resposta = await conversar(
+        'preciso de um remédio',
+        'sim',
+        'sim',
+        'inicial',
+        'Sinop',
+        'não sei',
+        'motivo fictício',
+        'Pessoa Fictícia',
+        'sim, pode usar',
+        'sim',
+      );
+
+      expect(resposta).toContain('Posso registrar?');
+    },
+  );
+});

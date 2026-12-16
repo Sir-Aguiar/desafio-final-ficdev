@@ -234,3 +234,79 @@ Verificação: backend com tipos, lint e build sem erros, 113 testes unitários 
 **O que a dúvida responde hoje.** A base `chatbot_hml.orientacoes` está vazia e nada foi inventado. Para uma pergunta sobre um serviço reconhecido: "A base de homologação ainda não tem um trecho vigente para esta pergunta. Consulte o canal oficial do serviço." Sem assunto reconhecido: pede para escolher o serviço numa lista. Ouvidoria: indica o Fale Cidadão. Cada teste do webhook grava um atendimento sintético.
 
 **Testado** com Compose descartável e n8n **2.42.5** (a imagem 3.5.6 não está na máquina): montagem em banco vazio, owner, webhook 200, recriação sem duplicar e reimportação após mudança, também o trecho que gera os segredos. A 2.42.5 não tem o nó Postgres 2.9 dos workflows; o webhook só respondeu com uma cópia de teste usando 2.7. **Não testados:** n8n 3.5.6, entrega do WF-05 ao backend, stack completa, workflow no GitHub e VPS.
+
+## E1 da Parte 2: conversa sem menu no n8n (branch feat/atendimento-agentico-n8n)
+
+### O que foi feito
+
+- **WF-06** (`n8n/workflows/WF-06.json`, webhook `atendimento-mt`): conduz a conversa por regras fixas. Saudação com aviso, confirmação do assunto, uma pergunta por mensagem, resumo, confirmação, protocolo, consulta, dúvida, "algo mais?" e despedida. Transplante e denúncia recebem só orientação.
+- **NestJS**: continua recebendo o WhatsApp, guardando o estado no Redis por remetente, registrando e consultando. O n8n chama `POST /chatbot/ferramentas/registrar` e `/consultar`, protegidas por `CHATBOT_API_TOKEN`.
+- **Registro pela ferramenta**: o n8n envia só a sessão. O NestJS grava o resumo que ele próprio guardou e recusa se não houver resumo aguardando.
+- **Urgência (P-09)**: avaliada no NestJS antes do limite e do n8n. O texto urgente não vai ao n8n.
+- **N-1**: o texto de uma coleta passa pelo WF-06, que é o condutor, e nunca vai ao workflow de dúvida (WF-01). O NestJS recusa a ação de dúvida durante a coleta.
+- **10 minutos (P-14)**: relógio no NestJS, a cada 30 s. Avisa o cidadão e apaga o estado. Funciona com o n8n fora. O telefone fica no Redis só enquanto há resposta pendente.
+- **Limites (P-15)**: 30 mensagens em janela de 10 minutos, com um único aviso; 3 registros em 24 horas.
+- **Contingência (P-12)**: se o WF-06 falhar ou passar de 8 s, vale o menu numerado. Na contingência não há dúvida.
+- **Histórico do n8n**: o WF-06 usa `saveData*: none`. Isso só oculta a execução: o n8n mantém os dados no banco até a limpeza definitiva (1 h por padrão). O Compose agora define `EXECUTIONS_DATA_HARD_DELETE_BUFFER=0` e intervalo de 1 minuto. Vale para todos os workflows.
+
+### Arquivos
+
+`n8n/workflows/WF-06.json`, `n8n/setup.cjs`, `n8n/README.md`, `compose.yaml`; em `backend/src/modules/chatbot/`: `conversa.ts`, `conversa.service.ts`, `orquestracao.ts`, `ferramentas.controller.ts`, `inatividade.service.ts`, `enviar-texto.ts`, `whatsapp.controller.ts`, `chatbot.module.ts`; testes `conversa.n8n.spec.ts`, `conversa.service.spec.ts`, `conversa.qa.spec.ts`, `test/redis-falso.ts`, `test/ferramentas.e2e-spec.ts`.
+
+Testes alterados por mudança de comportamento: sem o n8n, "oi" agora mostra o menu (antes ia à dúvida) e a falta do schema responde indisponibilidade.
+
+### Como testar manualmente
+
+No WhatsApp: "oi"; "quero fazer uma reclamação"; "sim"; "sim"; município; relato; "sim"; "não". Depois: parar no meio de uma coleta por 11 minutos; enviar "socorro"; parar o contêiner `n8n` e enviar "oi" (deve aparecer o menu).
+
+### Pendências e pontos para o product-owner
+
+- N-1 foi reinterpretado, porque o n8n agora conduz a coleta. Confirmar.
+- O aviso de "recebi" para respostas acima de 8 s não foi implementado: acima disso vale a contingência.
+- As regras de reconhecimento são simples (palavras-chave). Texto livre completo é a E2.
+- Na primeira mensagem com o assunto, o que foi dito não é reaproveitado como relato: o sistema pergunta de novo.
+- Os limites e o relógio dependem do Redis; o deploy preserva o volume.
+
+## Correção: upload no acervo com EACCES
+
+- **Causa**: o volume `acervo_data` é montado em um caminho que não existe na imagem, por isso nasce como `root`. O backend roda como `node` (uid 1000).
+- **Correção**: serviço `acervo-init` no `compose.yaml`, que roda a cada subida e executa `chown -R 1000:1000` e `chmod -R u=rwX,go=rX`. Corrige também o volume já criado. O `backend-node` só sobe depois dele. O `deploy-vps.sh` não mudou.
+- **Worker Python** (uid 10001): monta o volume somente leitura e lê pela permissão de "outros".
+- **Testado** em volume descartável, de `root` e com arquivo 0600: o serviço rodou duas vezes; o uid 1000 gravou; o uid 10001 leu o arquivo novo e o antigo. A imagem usada no teste foi `postgres:16-alpine` e os usuários foram simulados por uid.
+- **Não testado**: upload real por `POST /acervo/documentos`, ingestão pelo worker e VPS.
+
+### Resultado das verificações (16/12/2026)
+
+- Tipos: sem erros. Lint: sem avisos. Build e `build:seed`: ok.
+- Testes unitários: 129 passaram. E2E: 17 passaram. Integração com banco real: não executada (não houve mudança de schema nem de repositório).
+- `docker compose config`, `bash -n docker/deploy-vps.sh` e `node --check n8n/setup.cjs`: ok.
+- WF-06 em n8n **2.42.5** real, com backend falso: saudação, confirmação, dúvida, chamada autenticada das duas ferramentas e falha da ferramenta. Histórico vazio após a limpeza.
+- **Não testado**: n8n 3.5.6, backend real com WF-06 (juntos), WhatsApp real, `setup.cjs verificar` com a nova checagem da conversa, frontend (sem mudança).
+- Run 49715488618 (develop): concluído com sucesso; o provisionamento do n8n 3.5.6 montou e o webhook do WF-01 respondeu.
+
+## Correções do QA da E1 (16/12/2026)
+
+- **A-3 (dúvida)**: quando o WF-01 responde `CONFIRMAR_ASSUNTO`, o passo fica em `duvida` e a próxima mensagem volta ao WF-01. Só um pedido explícito ("quero...", "preciso...") troca de assunto. No passo "algo mais?", `2` deixou de significar "não".
+- **M-7 (urgência atrás de resposta lenta)**: com a trava do número ocupada, a urgência é respondida sem esperar, o estado é apagado e a mensagem em andamento não o regrava.
+- **M-6 (registro gravado e resposta perdida)**: o NestJS guarda o protocolo da última confirmação. Se o WF-06 falhar ou a ferramenta terminar tarde, o cidadão recebe o protocolo em vez de "nada foi registrado".
+- **M-8**: após 7 s sem resposta, o sistema envia "Recebi sua mensagem. Já respondo."
+- **B-16**: README do n8n atualizado.
+- Os testes `it.fails` do QA viraram `it` e passam. B-11 a B-15 não foram tratados.
+
+## E1.1: triagem e contato
+
+- A solicitação coleta tipo, município, medicamento ("não sei" aceito), motivo, nome e telefone, no WF-06 e na contingência. Manifestação não mudou. Transplante segue só com orientação.
+- Início da coleta e protocolo avisam que é triagem, não é o pedido formal e não garante atendimento.
+- O número do WhatsApp não vai ao n8n: o fluxo usa `[[telefone]]`, preenchido pelo NestJS. Nome e outro telefone digitado passam pelo WF-06 (execução apagada em cerca de 1 minuto).
+- A minuta não lista documentos. O detalhe do item mostra medicamento, nome e telefone ("não informado" nos antigos). A lista e a consulta por protocolo não mostram o contato.
+- **Banco**: migration `20261216120000_contato_triagem` (três colunas opcionais, idempotente). O `deploy-vps.sh` a aplica a cada deploy. No ambiente local, rode `npx prisma migrate deploy` em `backend` com conexão administrativa. Sem ela, o registro fica indisponível e o painel falha.
+- Arquivos além dos já listados: `backend/prisma/schema.prisma`, a migration, `modules/item/item.ts`, `item.service.ts`, `item.spec.ts`, `docker/deploy-vps.sh`, `frontend/app/(acesso_gestor)/manifestacoes/acesso.ts` e `[id]/detalhe.tsx`.
+
+**Teste manual**: "preciso de um remédio", "sim", "sim", "inicial", município, medicamento, motivo, nome, "sim" (ou "não" e outro número), conferir o resumo, "sim". Abrir o item no painel.
+
+**Para o product-owner**: o telefone do WhatsApp é guardado como a Meta o envia (com 55 e, às vezes, sem o nono dígito).
+
+**Verificações**: tipos e lint sem erros no backend; frontend sem erros de tipo e com 2 avisos antigos de lint. 137 testes unitários, 17 e2e e 23 de integração passaram. Build e `build:seed` ok. `bash -n` ok.
+A integração rodou em `pgvector/pgvector:pg16`, com a extensão 0.8.7 apresentada como 0.8.2 só no contêiner descartável. A migration nova rodou duas vezes sobre uma tabela sem as colunas. O WF-06 novo respondeu em n8n 2.42.5.
+
+**Não testado**: n8n 3.5.6, stack completa com WF-06 e backend juntos, PostgreSQL 17, deploy na VPS, painel no navegador, `frontend` build e WhatsApp real.

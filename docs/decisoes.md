@@ -13,3 +13,40 @@ Decisão: entra agora. São 5 erros por e-mail em 15 minutos, com bloqueio de 15
 Motivo: o painel expõe dado de saúde, o código pode ir ao ar por push em `develop` e a mudança é pequena.
 
 Risco aceito: alguém pode bloquear de propósito a conta de um servidor por 15 minutos.
+
+## 16/12/2026: decisões do usuário sobre a Parte 2
+
+Onde conflitarem com `docs/requisitos.md`, valem estas.
+
+1. Toda a gestão agêntica e os workflows ficam no n8n, não no NestJS, apesar da recomendação dos requisitos. Ferramentas como a geração de minuta em PDF personalizada por cenário são microsserviços Python.
+2. Denúncia é, em geral, sigilosa.
+3. O máximo de validações usa IA local, evitando IA externa.
+4. O gestor recebe análise e veredito sugerido, confere se está tudo conforme e informa se a solicitação está apta, se a denúncia é verídica etc. A decisão é humana.
+5. O usuário envia depois as bases de consulta (RAG) e os documentos. Nenhuma regra é inventada; o backlog só prevê o encaixe.
+6. Ao enviar a minuta, o sistema pergunta se a pessoa deseja algo mais. Se não, finaliza. Sem resposta em 10 minutos, em qualquer cenário, finaliza automaticamente.
+7. Conversa natural, sem menu. Mídia (imagem, áudio, vídeo) faz parte do alvo.
+
+Sem resposta nova do usuário:
+
+- Robô aberto a qualquer número: o usuário pediu antes que sim. Mantido, com limite por número.
+- Transplante sem fonte: só orientação até haver.
+- Capacidade da VPS: desconhecida. O usuário vai informar.
+
+As premissas adotadas pelo Product Owner estão em `docs/backlog.md`, P-11 a P-18.
+
+## Fontes do acervo: precedência estadual e nacional (16/12/2026, decisão do usuário)
+
+- A fonte estadual (SES-MT, CIB/MT) tem prioridade.
+- Sem fonte estadual sobre o assunto, pode ser usada a fonte nacional (Ministério da Saúde).
+- Proposta de aplicação: a minuta e a análise ao gestor indicam se a fonte citada é estadual ou nacional.
+
+## Escopo da solicitação: só triagem de viabilidade (16/12/2026, decisão do usuário)
+
+- Transplante, medicamento e demais solicitações não percorrem o processo completo.
+- O sistema coleta apenas as informações iniciais necessárias para analisar a viabilidade.
+- O gestor avalia e marca como viável ou não viável.
+- Após a validação do gestor, o caso segue para outras áreas da secretaria, fora deste sistema. O nosso fluxo termina aí.
+
+## Contato na triagem (16/12/2026, decisão do usuário)
+
+- Na solicitação, o sistema pede também o nome e um telefone de contato, para a área da secretaria que receber o caso viável.
