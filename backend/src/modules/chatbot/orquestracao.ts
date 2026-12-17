@@ -36,6 +36,9 @@ const conversa = z.object({
     .optional(),
   recusouNumero: z.boolean().optional(),
   operacaoId: z.uuid().optional(),
+  // Tentativas seguidas sem entender e pedido de resumo curto (menu na terceira ou depois do resumo).
+  tentativas: z.number().int().min(0).max(5).optional(),
+  resumoPedido: z.boolean().optional(),
 });
 
 export const decisaoDoFluxo = z.object({

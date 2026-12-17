@@ -52,6 +52,7 @@ type Classificar = (corpo: {
 
 function montar(
   classificar: Classificar = async () => ({ ok: true, assunto: 'outro' }),
+  canal: 'WHATSAPP' | 'WEB' = 'WHATSAPP',
 ) {
   const classificarFalso = vi.fn(classificar);
   const redis = redisFalso();
@@ -86,7 +87,7 @@ function montar(
           manifestacao: tiposDeManifestacao,
         },
         cenarios,
-        canal: 'WHATSAPP',
+        canal,
         limite_texto: 500,
         registro_disponivel: registroDisponivel,
       };
@@ -123,7 +124,8 @@ function montar(
       texto,
       duvida,
       orquestrar,
-      `destino-${sessao}`,
+      canal === 'WEB' ? undefined : `destino-${sessao}`,
+      { web: canal === 'WEB' },
     );
   };
   const conversar = async (...textos: string[]) => {
@@ -238,11 +240,14 @@ describe('conversa sem menu (WF-06)', () => {
     expect(servico).toBeDefined();
   });
 
-  it('texto longo não vai à OpenAI: menu', async () => {
+  it('texto longo não entendido: pede resumo curto sem OpenAI e, se não bastar, mostra o menu', async () => {
     const { conversar, classificar } = montar();
     await conversar('oi');
-    const resposta = await conversar('a'.repeat(130));
-    expect(resposta).toContain('1. Tirar uma dúvida');
+    const pedido = await conversar('a'.repeat(130));
+    expect(pedido).toContain('Resuma em uma frase curta');
+    expect(pedido).not.toContain('1.');
+    const menu = await conversar('xyz abc');
+    expect(menu).toContain('1. Tirar uma dúvida');
     expect(classificar).not.toHaveBeenCalled();
   });
 
@@ -724,5 +729,180 @@ describe('QA Parte 3, ciclo 1: defeitos abertos', () => {
     const { conversar } = montar();
 
     expect(await conversar('minha mãe está sem ar')).toContain('192');
+  });
+});
+
+describe('inferência de serviço e texto longo (F-47, F-48)', () => {
+  it('"preciso de um ortopedista" confirma o serviço sem mostrar a lista', async () => {
+    const { conversar, classificar } = montar();
+    const resposta = await conversar('oi', 'preciso de um ortopedista');
+    expect(resposta).toContain('Entendi que você quer abrir um pedido de');
+    expect(resposta).toContain('consulta');
+    expect(resposta).toContain('É isso?');
+    expect(resposta).not.toContain('1.');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it('"sim" segue a coleta e "não" não registra nada', async () => {
+    const { conversar, itens } = montar();
+    await conversar('preciso de um ortopedista');
+    await expect(conversar('sim')).resolves.toContain('Você aceita?');
+    await expect(conversar('não')).resolves.toContain('Nada foi coletado');
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('inferência não confirmada não registra', async () => {
+    const { conversar, itens } = montar();
+    await conversar('preciso de um ortopedista', 'talvez');
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['preciso de um exame de ultrassom', 'exame'],
+    ['quero marcar com um cardiologista', 'consulta'],
+    ['preciso de insulina', 'medicamento'],
+  ])('infere o serviço de "%s"', async (frase, servico) => {
+    const resposta = await montar().conversar(frase);
+    expect(resposta).toContain('Entendi que você quer');
+    expect(resposta.toLowerCase()).toContain(servico);
+  });
+
+  it('frase ambígua entre dois serviços faz uma pergunta curta, sem a lista completa', async () => {
+    const { conversar } = montar();
+    const resposta = await conversar('preciso de consulta e exame');
+    expect(resposta).toMatch(/Você quer exame ou consulta especializada\?/);
+    expect(resposta).not.toContain('1.');
+    await expect(conversar('exame')).resolves.toContain('Você aceita?');
+  });
+
+  it('não pergunta de novo o município dito na frase', async () => {
+    const { conversar, itens } = montar();
+    await conversar('preciso de um ortopedista em Sinop', 'sim', 'sim');
+    const depois = await conversar('não sei');
+    expect(depois).not.toContain('Qual é o município?');
+    expect(depois).toContain('Qual especialidade?');
+    await conversar(
+      'item fictício',
+      'situação fictícia',
+      'Pessoa Fictícia',
+      'sim',
+      'sim',
+    );
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ municipio: 'Sinop', cenario: 'consulta' }),
+    );
+  });
+
+  it('"quero saber se consigo consulta" responde como dúvida e oferece o pedido', async () => {
+    const { conversar, duvida } = montar();
+    const resposta = await conversar('quero saber se consigo consulta');
+    expect(duvida).toHaveBeenCalledOnce();
+    expect(resposta).toContain('Quer abrir a triagem de');
+  });
+
+  it('a pergunta sobre encaminhamento vai ao RAG (dúvida)', async () => {
+    const { conversar, duvida } = montar();
+    await conversar(
+      'Como funciona o encaminhamento para consulta especializada?',
+    );
+    expect(duvida).toHaveBeenCalledOnce();
+  });
+
+  it('"menu" mostra a lista completa e três tentativas sem entender também', async () => {
+    const { conversar } = montar();
+    await expect(conversar('menu')).resolves.toContain('1. Tirar uma dúvida');
+    const outra = montar();
+    await outra.conversar('xyz', 'abc def', 'ghi jkl');
+    await expect(outra.conversar('mno pqr')).resolves.toBeDefined();
+    const r = montar();
+    const respostas = [];
+    for (const t of ['xyz', 'abc def', 'ghi jkl'])
+      respostas.push(await r.conversar(t));
+    expect(respostas[2]).toContain('1. Tirar uma dúvida');
+    expect(respostas[0]).not.toContain('1.');
+  });
+
+  it('urgência vence qualquer inferência', async () => {
+    const resposta = await montar().conversar(
+      'preciso de um ortopedista, estou com falta de ar',
+    );
+    expect(resposta).toContain('192');
+  });
+
+  it('denúncia não vai à OpenAI nem a inferência de serviço', async () => {
+    const { conversar, classificar } = montar();
+    await expect(
+      conversar('o diretor do hospital desvia medicamentos e consultas'),
+    ).resolves.toContain('registrar: denúncia');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it('texto longo que a regra entende segue o fluxo normal, sem pedir resumo', async () => {
+    const longo =
+      'Moro longe e minha mãe precisa muito de uma consulta com o ortopedista porque ela caiu e está com dor há semanas e não consegue andar direito';
+    expect(longo.length).toBeGreaterThan(120);
+    const resposta = await montar().conversar(longo);
+    expect(resposta).toContain('Entendi que você quer abrir um pedido de');
+  });
+
+  it('o resumo curto depois do pedido é entendido', async () => {
+    const { conversar } = montar();
+    await conversar('a'.repeat(130));
+    await expect(conversar('preciso de um exame')).resolves.toContain(
+      'Entendi que você quer',
+    );
+  });
+
+  it('nunca diz apto ou inapto nem promete prazo', async () => {
+    const { conversar } = montar();
+    for (const frase of ['preciso de um ortopedista', 'sim'])
+      expect(await conversar(frase)).not.toMatch(/\b(inapto|apto)\b|prazo de/i);
+  });
+});
+
+describe('paridade WhatsApp x web (D-ST-1)', () => {
+  const roteiro = [
+    'oi',
+    'preciso de um ortopedista em Sinop',
+    'não',
+    'preciso de consulta e exame',
+    'exame',
+    'sim',
+    'sim',
+    'cancelar',
+    'quero saber se consigo consulta',
+    'a'.repeat(130),
+    'xyz abc',
+    'menu',
+    'como marco um exame?',
+    'estou com falta de ar',
+  ];
+
+  // Única diferença na coleta: o web não tem número para oferecer e pergunta o telefone.
+  it('o mesmo texto recebe a mesma resposta nos dois canais', async () => {
+    const whatsapp = montar(undefined, 'WHATSAPP');
+    const web = montar(undefined, 'WEB');
+    for (const texto of roteiro) {
+      const noWhatsapp = await whatsapp.enviar(texto);
+      expect(await web.enviar(texto), texto).toBe(noWhatsapp);
+    }
+  });
+
+  it('a OpenAI recebe o canal, mas o resultado é o mesmo', async () => {
+    const chamadas: string[] = [];
+    const classificar: Classificar = async ({ canal, texto }) => {
+      chamadas.push(`${canal}:${texto}`);
+      return { ok: true, assunto: 'manifestacao', tipo: 'Reclamação' };
+    };
+    const whatsapp = montar(classificar, 'WHATSAPP');
+    const web = montar(classificar, 'WEB');
+    await whatsapp.conversar('oi');
+    await web.conversar('oi');
+    const noWhatsapp = await whatsapp.enviar('horário da farmácia');
+    expect(await web.enviar('horário da farmácia')).toBe(noWhatsapp);
+    expect(chamadas).toEqual([
+      'WHATSAPP:horário da farmácia',
+      'WEB:horário da farmácia',
+    ]);
   });
 });

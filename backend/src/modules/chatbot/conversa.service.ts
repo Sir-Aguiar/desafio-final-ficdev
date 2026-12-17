@@ -19,7 +19,6 @@ import {
   avisoSomenteTexto,
   emColeta,
   MENU,
-  TEXTO_ANEXOS,
   type Conversa,
   type Passo,
 } from './conversa.js';
@@ -52,9 +51,6 @@ const PERGUNTA_NUMERO =
 /** No web não há número do cidadão: pergunta-se o telefone (RF-61). */
 const PERGUNTA_TELEFONE_WEB =
   'Qual telefone com DDD? Por exemplo: 65 99999-0000.';
-/** Neste canal ainda não há botão de anexo: a ciência não pode prometer o que não existe. */
-const TEXTO_ANEXOS_WEB =
-  'Neste canal ainda não é possível enviar fotos, áudios ou vídeos. Envie só dados fictícios.';
 const CONSULTA_NAO_ENCONTRADA = 'Não encontrei um registro com esse protocolo.';
 const CONTINGENCIA = 'Estou com uma instabilidade. Responda pelo menu.';
 const SEM_DUVIDAS = 'Não consigo responder dúvidas agora. Tente mais tarde.';
@@ -199,7 +195,6 @@ export class ConversaService {
         conversa = { ...conversa, recusouNumero: true };
         resposta = resposta.replace(PERGUNTA_NUMERO, PERGUNTA_TELEFONE_WEB);
       }
-      if (web) resposta = resposta.replace(TEXTO_ANEXOS, TEXTO_ANEXOS_WEB);
       resposta = resposta.replaceAll(
         '[[telefone]]',
         destino ?? 'deste WhatsApp',

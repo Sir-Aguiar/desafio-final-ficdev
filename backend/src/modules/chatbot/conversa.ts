@@ -46,6 +46,9 @@ export type Conversa = {
   telefone?: string;
   recusouNumero?: boolean;
   operacaoId?: string;
+  /** Só o WF-06 usa: tentativas sem entender e pedido de resumo curto. */
+  tentativas?: number;
+  resumoPedido?: boolean;
   atualizadoEm: number;
 };
 
