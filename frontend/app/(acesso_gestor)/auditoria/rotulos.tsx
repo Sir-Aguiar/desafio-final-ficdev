@@ -39,6 +39,8 @@ export const rotulosDoExecutor: Record<TipoExecutor, string> = {
 
 export const rotulosDoErro: Record<CodigoErro, string> = {
   FALHA_EXTRACAO: "Falha na extração do conteúdo",
+  FALHA_CONSULTA_ACERVO: "Falha ao consultar o acervo ou gerar a resposta",
+  FALHA_CLASSIFICACAO: "Falha ao identificar o serviço da pergunta",
   LIMITE_TENTATIVAS: "Limite de tentativas atingido",
   TEMPO_ESGOTADO: "Tempo de execução esgotado",
   SEM_EVIDENCIA: "Acervo sem evidência suficiente para responder",
@@ -57,10 +59,13 @@ const rotulosDaFerramenta: Record<string, string> = {
   gerar_minuta_gerencial: "Geração de minuta do relatório",
   calcular_indicadores: "Cálculo de indicadores",
   publicar_resposta: "Publicação da resposta",
+  buscar_trechos: "Busca de trechos no acervo",
+  responder_acervo: "Resposta com base no acervo",
+  classificar_servico: "Identificação do serviço pela pergunta",
 };
 
 export function nomeDaFerramenta(codigo: string) {
-  return rotulosDaFerramenta[codigo] ?? codigo;
+  return rotulosDaFerramenta[codigo.toLowerCase()] ?? codigo;
 }
 
 export function ChipResultado({ resultado }: { resultado: Resultado }) {
