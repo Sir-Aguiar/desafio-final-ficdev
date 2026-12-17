@@ -3,6 +3,8 @@ name: Validar e implantar develop
 on:
   push:
     branches: [develop]
+  pull_request:
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,6 @@ permissions:
 jobs:
   validar:
     name: Validar e construir
-    if: ${{ github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -24,6 +25,7 @@ jobs:
           sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
           docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --quiet
           bash -n docker/deploy-vps.sh
+          bash -n n8n/entrypoint.sh
 
       - name: Testar o NestJS
         run: |
@@ -34,7 +36,21 @@ jobs:
             --volume "$PWD/n8n:/n8n:ro" \
             --workdir /app \
             node:24.24.0-bookworm-slim \
-            sh -ec 'npm ci && npm test && npm run test:e2e'
+            sh -ec 'npm ci && npm run build && npm run build:seed && npm run lint && npm test && npm run test:e2e'
+
+      - name: Testar frontend
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env npm_config_cache=/tmp/npm-cache \
+            --volume "$PWD/frontend:/app" --workdir /app \
+            node:24.24.0-bookworm-slim \
+            sh -ec 'npm ci && npm test && npm run lint'
+
+      - name: Testar Python
+        run: |
+          docker build -t ficdev-python-tests backend-python
+          docker run --rm --volume "$PWD/backend-python/tests:/app/tests:ro" --entrypoint python ficdev-python-tests -m unittest discover -s tests -v
 
       - name: Testar integração com PostgreSQL, Redis e SMTP
         run: |
@@ -62,7 +78,7 @@ jobs:
   implantar:
     name: Implantar na VPS
     needs: validar
-    if: ${{ github.ref == 'refs/heads/develop' && vars.DEV_VPS_HOST != '' }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.DEV_VPS_HOST != '' }}
     concurrency:
       group: ficdev-develop-vps
       cancel-in-progress: false

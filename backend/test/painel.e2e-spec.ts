@@ -31,6 +31,7 @@ describe('Painel sem sessão (e2e)', () => {
 
   it.each([
     ['get', '/user'],
+    ['post', `/acervo/documentos/${id}/reindexar`],
     ['get', '/painel/auditoria'],
     ['get', '/painel/relatorios'],
     ['get', `/painel/relatorios/${id}`],

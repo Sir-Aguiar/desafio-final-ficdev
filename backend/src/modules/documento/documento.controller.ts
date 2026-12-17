@@ -12,7 +12,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { paginate } from '../../common/pagination/pagination.types.js';
 import { limiteArquivo } from '../../infra/arquivos/limites.js';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
@@ -24,6 +29,7 @@ import { GetTrechosQueryDto } from './dto/get-trechos-query.dto.js';
 import { UpdateDocumentoDto } from './dto/update-documento.dto.js';
 
 @ApiTags('acervo')
+@ApiBearerAuth('bearer')
 @Controller('acervo')
 export class DocumentoController {
   constructor(private readonly documentoService: DocumentoService) {}
@@ -114,5 +120,12 @@ export class DocumentoController {
     @Body() dados: UpdateDocumentoDto,
   ) {
     return this.documentoService.editar(params.id, dados);
+  }
+
+  @Post('documentos/:id/reindexar')
+  @HttpCode(202)
+  @ApiOperation({ summary: 'Enfileira novamente o original do acervo' })
+  reindexar(@Param() params: DocumentoParamsDto) {
+    return this.documentoService.reindexar(params.id);
   }
 }

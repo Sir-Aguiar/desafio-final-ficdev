@@ -506,7 +506,7 @@ describe('cenários da Parte 3', () => {
     const { servico, itens } = montar();
     itens.consultar.mockResolvedValue({
       situacao: 'Aprovado',
-      veredito: 'VIAVEL',
+      resultadoTriagem: 'VIAVEL',
       texto: 'texto aprovado',
     } as never);
     const resposta = await servico.consultar('a', 'MT-ABC');

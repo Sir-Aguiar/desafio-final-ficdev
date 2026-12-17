@@ -4,6 +4,7 @@ import { paginationSchema } from '../../../common/pagination/pagination.types.js
 export class GetItensDto extends createZodDto(
   paginationSchema.extend({
     fluxo: z.enum(['solicitacao', 'manifestacao']).optional(),
+    cenario: z.string().max(80).optional(),
     tipo: z.string().max(80).optional(),
     situacao: z.string().max(80).optional(),
     municipio: z.string().max(80).optional(),

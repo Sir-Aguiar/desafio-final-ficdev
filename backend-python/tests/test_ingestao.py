@@ -126,10 +126,11 @@ class PersistirTeste(unittest.TestCase):
 
         self.assertEqual(resultado["trechos"], 1)
         self.assertEqual(resultado["documentoId"], documento)
-        self.assertIn('DELETE FROM operacao."TrechoDocumento"', conexao.comandos[0][1])
+        self.assertIn('pg_advisory_xact_lock', conexao.comandos[0][1])
         self.assertEqual(conexao.comandos[0][2], (documento,))
-        self.assertIn("embeddingPequeno", conexao.comandos[1][1])
-        self.assertEqual(len(conexao.comandos[1][2]), 1)
+        self.assertIn('DELETE FROM operacao."TrechoDocumento"', conexao.comandos[1][1])
+        self.assertIn("embeddingPequeno", conexao.comandos[2][1])
+        self.assertEqual(len(conexao.comandos[2][2]), 1)
 
 
 class ConexaoFalsa:

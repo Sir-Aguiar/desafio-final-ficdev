@@ -1,4 +1,5 @@
-import type { NovoItem, Decisao } from '../item.types.js';
+import { ItemRepository } from './item.repository.js';
+import type { NovoItem, Decisao, ItemResumo } from '../item.types.js';
 import { proximaMovimentacao } from '../../processo/movimentacao.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../../common/errors/application-error.js';
@@ -7,6 +8,9 @@ import { persistir } from '../../../infra/prisma/db.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 import { ProcessoRepository } from '../../processo/repositories/processo.repository.js';
 import {
+  cenarioDoServico,
+  cenarios,
+  type Veredito,
   montarMinuta,
   situacaoDoItem,
   situacoes,
@@ -21,7 +25,7 @@ const vinculos = {
 const incluir = {
   processo: {
     include: {
-      servicoCategoria: true,
+      servicoCategoria: { include: { servico: { select: { codigo: true } } } },
       versoesResposta: { orderBy: { numero: 'desc' } },
     },
   },
@@ -29,7 +33,7 @@ const incluir = {
 
 type Registro = Prisma.ConteudoProcessoGetPayload<{ include: typeof incluir }>;
 
-function resumir(registro: Registro) {
+function resumir(registro: Registro): ItemResumo {
   const { processo, tipo, municipio, processoId, textoResposta } = registro;
   let situacao = situacaoDoItem(
     processo.situacao,
@@ -48,16 +52,23 @@ function resumir(registro: Registro) {
     fluxo: (processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
       ? 'manifestacao'
       : 'solicitacao') satisfies Fluxo,
+    cenario:
+      processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
+        ? 'Manifestação'
+        : cenarios[
+            cenarioDoServico(processo.servicoCategoria.servico.codigo) ??
+              'medicamento'
+          ].rotulo,
     tipo,
     municipio,
     abertoEm: processo.abertoEm,
     situacao,
-    resultadoTriagem: registro.resultadoTriagem,
+    resultadoTriagem: registro.resultadoTriagem as Veredito | null,
   };
 }
 
 @Injectable()
-export class PrismaItemRepository {
+export class PrismaItemRepository implements ItemRepository {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ProcessoRepository)
@@ -98,7 +109,11 @@ export class PrismaItemRepository {
         422,
         'Preencha os dados da triagem e contato.',
       );
-    const { codigo, categoria } = vinculos[novo.fluxo];
+    const { categoria } = vinculos[novo.fluxo];
+    const codigo =
+      novo.fluxo === 'solicitacao'
+        ? cenarios[novo.cenario ?? 'medicamento'].codigo
+        : vinculos.manifestacao.codigo;
     const vinculo = await this.prisma.servicoCategoria.findFirst({
       where: { servico: { codigo }, categoriaCodigo: categoria },
     });
@@ -117,6 +132,7 @@ export class PrismaItemRepository {
       textoResposta:
         novo.fluxo === 'solicitacao'
           ? montarMinuta({
+              cenario: novo.cenario,
               tipo,
               municipio,
               medicamento: novo.medicamento,
@@ -185,7 +201,10 @@ export class PrismaItemRepository {
         ? await this.processos.buscarRespostaPublicada(item.processoId)
         : null;
     return {
-      situacao: item.resultadoTriagem ?? situacao,
+      situacao,
+      resultadoTriagem: publicada
+        ? (item.resultadoTriagem as Veredito | null)
+        : null,
       texto: publicada?.conteudo,
     };
   }
@@ -209,11 +228,20 @@ export class PrismaItemRepository {
         select: { id: true, nome: true },
       }),
     );
+    const { detalhe, indicacao } =
+      cenarios[
+        cenarioDoServico(item.processo.servicoCategoria.servico.codigo) ??
+          'medicamento'
+      ];
     return {
       ...resumir(item),
       relato: item.relato,
       historico: (await this.processos.buscar(id))?.movimentacoes ?? [],
-      resultadoTriagem: item.resultadoTriagem,
+      rotulos: { detalhe, indicacao },
+      justificativaTriagem:
+        item.resultadoTriagem === 'NAO_VIAVEL'
+          ? (versoes[0]?.justificativa ?? item.vereditoJustificativa)
+          : null,
       classificacao: item.classificacao,
       classificacaoSugerida: item.classificacaoSugerida,
       historicoClassificacao: item.historicoClassificacao,
@@ -271,7 +299,11 @@ export class PrismaItemRepository {
             422,
             'Viabilidade exclusiva de solicitacao.',
           );
-        if (dados && solicitacao && !dados.resultadoTriagem)
+        if (
+          dados &&
+          solicitacao &&
+          (dados.decisao !== 'APROVADA' || !dados.resultadoTriagem)
+        )
           throw new ApplicationError(422, 'Informe viabilidade.');
         if (
           dados &&
@@ -280,13 +312,25 @@ export class PrismaItemRepository {
           !dados.justificativa?.trim()
         )
           throw new ApplicationError(422, 'Informe justificativa.');
-        if (dados && !texto.trim())
+        if (
+          dados &&
+          (solicitacao || dados.decisao === 'APROVADA') &&
+          !texto.trim()
+        )
           throw new ApplicationError(422, 'Informe a resposta.');
         let { revisao, situacao } = item.processo;
         const mover = async (nova: typeof situacao) => {
           const movimento = proximaMovimentacao(
             { ...item.processo, revisao, situacao },
-            { processoId: id, revisaoEsperada: revisao, evento: 'MUDANCA_SITUACAO', situacaoNova: nova, origem: 'SERVIDOR', responsavelRef: autor, motivo: 'REVISAO_RESPOSTA' },
+            {
+              processoId: id,
+              revisaoEsperada: revisao,
+              evento: 'MUDANCA_SITUACAO',
+              situacaoNova: nova,
+              origem: 'SERVIDOR',
+              responsavelRef: autor,
+              motivo: 'REVISAO_RESPOSTA',
+            },
             new Date(),
           );
           await tx.movimentacaoProcesso.create({

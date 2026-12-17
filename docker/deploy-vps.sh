@@ -155,6 +155,8 @@ rodar_migracao 20261216120000_contato_triagem
 aplicar_migracao 20261217000000_revisao_auditoria 'operacao."EventoAuditoria"'
 # Colunas do veredito e vínculos dos cenários; idempotente.
 rodar_migracao 20261217000000_veredito_triagem
+# Reconciliação idempotente; conflito de resultados interrompe o deploy.
+rodar_migracao 20261218000000_contrato_triagem
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

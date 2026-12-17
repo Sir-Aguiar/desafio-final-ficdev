@@ -1,5 +1,5 @@
 import type { DecisaoResposta } from '../../generated/prisma/client.js';
-import type { Fluxo } from './item.js';
+import type { Cenario, Veredito, Fluxo } from './item.js';
 export type NovoItem = {
   operacaoId: string;
   sessaoRef: string;
@@ -7,6 +7,7 @@ export type NovoItem = {
   tipo: string;
   municipio: string;
   relato: string;
+  cenario?: Cenario;
   medicamento?: string;
   contatoNome?: string;
   contatoTelefone?: string;
@@ -17,7 +18,7 @@ export type Decisao = {
   texto: string;
   decisao: DecisaoResposta;
   justificativa?: string;
-  resultadoTriagem?: 'VIAVEL' | 'NAO_VIAVEL';
+  resultadoTriagem?: Veredito;
 };
 
 import type {
@@ -33,9 +34,12 @@ export type ItemResumo = {
   municipio: string;
   abertoEm: Date;
   situacao: SituacaoDoItem;
-  resultadoTriagem: string | null;
+  cenario: string;
+  resultadoTriagem: Veredito | null;
 };
 export type ItemDetalhe = ItemResumo & {
+  rotulos: { detalhe: string; indicacao: string };
+  justificativaTriagem: string | null;
   relato: string;
   historico: MovimentacaoProcesso[];
   medicamento: string | null;

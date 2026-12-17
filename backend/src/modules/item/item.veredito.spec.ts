@@ -1,11 +1,14 @@
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type { ProcessoRepository } from '../processo/repositories/processo.repository.js';
-import { ItemService, type Decisao } from './item.service.js';
+import type { Decisao } from './item.types.js';
+import { PrismaItemRepository } from './repositories/prisma-item.repository.js';
 
 function montar(categoriaCodigo: string) {
   const updateMany = vi.fn(async () => ({ count: 1 }));
   const registro = {
     processoId: 'p',
+    versao: 1,
+    resultadoTriagem: null,
     textoResposta: '',
     processo: {
       situacao: 'RECEBIDO',
@@ -13,9 +16,13 @@ function montar(categoriaCodigo: string) {
       servicoCategoria: { categoriaCodigo, servico: { codigo: 'SES04' } },
     },
   };
-  const servico = new ItemService(
+  const tx = {
+    $queryRaw: vi.fn(async () => []),
+    conteudoProcesso: { findUnique: async () => registro, updateMany },
+  };
+  const servico = new PrismaItemRepository(
     {
-      conteudoProcesso: { findUnique: async () => registro, updateMany },
+      $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
     } as unknown as PrismaService,
     {} as ProcessoRepository,
   );
@@ -32,7 +39,7 @@ describe('veredito da solicitação', () => {
   it.each<Partial<Decisao>>([
     {},
     { decisao: 'REPROVADA', justificativa: 'x' },
-    { veredito: 'NAO_VIAVEL' },
+    { resultadoTriagem: 'NAO_VIAVEL' },
   ])('recusa %j sem gravar', async (dados) => {
     const { decidir, updateMany } = montar('SOLICITACOES');
     await expect(decidir(dados)).rejects.toMatchObject({ status: 422 });
@@ -41,9 +48,11 @@ describe('veredito da solicitação', () => {
 
   it('recusa veredito em manifestação', async () => {
     const { decidir, updateMany } = montar('MANIFESTACOES');
-    await expect(decidir({ veredito: 'VIAVEL' })).rejects.toMatchObject({
-      status: 422,
-    });
+    await expect(decidir({ resultadoTriagem: 'VIAVEL' })).rejects.toMatchObject(
+      {
+        status: 422,
+      },
+    );
     expect(updateMany).not.toHaveBeenCalled();
   });
 });

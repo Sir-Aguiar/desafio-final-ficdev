@@ -250,11 +250,7 @@ services:
       - tini
       - --
       - /bin/sh
-      - -c
-      - |
-        timeout 240 node /setup/setup.cjs montar || echo "[setup] ERRO: n8n subiu sem a montagem completa." >&2
-        node /setup/setup.cjs dono &
-        exec /docker-entrypoint.sh
+      - /setup/entrypoint.sh
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
     environment:
@@ -299,7 +295,7 @@ services:
       n8n-db-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      test: ["CMD", "node", "-e", "const fs = require('node:fs'); if (fs.existsSync('/tmp/ficdev-setup.erro') || !fs.existsSync('/home/node/.n8n/ficdev-setup.sha256')) process.exit(1); fetch('http://127.0.0.1:5678/healthz/readiness').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
       interval: 10s
       timeout: 5s
       start_period: 300s

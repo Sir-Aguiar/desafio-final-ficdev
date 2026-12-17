@@ -194,13 +194,9 @@ export function ListaDeItens() {
                         <TableCell>{item.municipio}</TableCell>
                         <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
                         <TableCell>
-                          {item.veredito
-                            ? rotulosDoVeredito[item.veredito]
-                            : item.resultadoTriagem === "VIAVEL"
-                              ? "Viável"
-                              : item.resultadoTriagem === "NAO_VIAVEL"
-                                ? "Não viável"
-                                : item.situacao}
+                          {item.resultadoTriagem
+                            ? rotulosDoVeredito[item.resultadoTriagem]
+                            : item.situacao}
                         </TableCell>
                         <TableCell align="right">
                           <Button
