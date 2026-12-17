@@ -588,11 +588,11 @@ Branch `feat/anexos-midia` (a partir de `origin/develop`). Sem commit, push ou d
 - **Testes:** `qa-parte5.spec.ts` sem `it.fails`; novos testes de texto longo e do limite no web.
 - **Resultados:** backend `tsc` ok, `lint` sem avisos, `vitest` 304 passaram (2 xfail esperados); Python `pytest` 40 passaram.
 
-## Deploy sem build na VPS
+## Deploy sem build na VPS (GHCR)
 
-- Imagens construídas no runner (`deploy-develop.yml`, job `implantar`) e enviadas uma a uma por `docker save | gzip | ssh 'gunzip | docker load'`; a VPS usa `up -d --no-build`.
-- `docker/compose-deploy.py` gera o `compose.deploy.yaml` (runner e VPS). `deploy-vps.sh` confere as imagens, mantém migrations, verificação e rollback, e remove imagens `ficdev-develop/*` antigas (nunca volumes).
-- Timeouts: job 60 min, build 30 min, envio 40 min, 15 min por imagem.
-- Python: `mem_limit: 1g`, Whisper `base` por padrão (`WHISPER_MODELO`).
-- Superset só entra com a variável `DEV_COMPOSE_PROFILES=superset`.
-- Verificado: `compose config`, tsc, lint, pytest (40). actionlint e shellcheck indisponíveis; usados `bash -n` e parse YAML. Fluxo completo só valida no primeiro deploy real.
+Medições locais do `backend-python` sem cache (legacy builder): total 147 s; apt (Tesseract, poppler, ffmpeg) ~45 s; pip ~40 s (todas as dependências têm wheel, incluindo `av` e Pillow, sem compilação); download do modelo Whisper `base` ~12 s. Imagem 1,89 GB, 542 MB com `gzip -1`. Causa da explosão: o envio por `docker save | ssh` a ~0,5 MB/s (backend-node 13 min, backend-python acima de 15 min); o build no runner leva ~6 min.
+
+- `deploy-develop.yml`: job `construir` publica no GHCR com `buildx bake` e cache de registro por serviço, em paralelo a `validar`; `implantar` faz pull só das imagens ausentes via SSH, com token por stdin e `DOCKER_CONFIG` temporário. Build de `validar` só fora de develop. Timeouts: job 25 min, passo 20 min, 10 min por pull.
+- `compose-deploy.py <sha> <prefixo>`: tag `ghcr.io/<dono>/<repo>/<serviço>:<sha>`; `deploy-vps.sh` recebe o prefixo, confere as imagens, mantém migrations, rollback e limpeza (nunca volumes).
+- Python: `mem_limit: 1g`, Whisper `base` (`WHISPER_MODELO`). Divisão leve/pesado não feita: com o registro, o cache de camadas já faz o pull das camadas pesadas só uma vez.
+- Verificado: `compose config`, `compose-deploy.py`, `bash -n`, parse YAML. buildx, actionlint e shellcheck indisponíveis localmente; o fluxo de bake e pull só valida no CI.

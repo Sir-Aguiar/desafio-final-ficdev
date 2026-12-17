@@ -3,7 +3,9 @@ set -euo pipefail
 
 sha=${1:?Informe o SHA do deploy}
 archive_name=${2:?Informe o nome do arquivo}
-if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || ! "$archive_name" =~ ^[0-9]+-[0-9]+\.tar\.gz$ ]]; then
+# Prefixo das imagens no registro (ex.: ghcr.io/dono/repo). A CI já as baixou na VPS.
+prefix=${3:-ficdev-develop}
+if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || ! "$archive_name" =~ ^[0-9]+-[0-9]+\.tar\.gz$ || ! "$prefix" =~ ^[a-z0-9][a-z0-9._/-]*$ ]]; then
   echo "SHA ou nome de arquivo inválido." >&2
   exit 1
 fi
@@ -76,7 +78,7 @@ compose_base() {
 
 # Use a configuração resolvida para incluir todas as imagens locais dos perfis ativos.
 compose_config=$(compose_base "$release" "$whatsapp_novo" config --format json)
-python3 "$release/docker/compose-deploy.py" "$sha" <<< "$compose_config" > "$release/compose.deploy.yaml"
+python3 "$release/docker/compose-deploy.py" "$sha" "$prefix" <<< "$compose_config" > "$release/compose.deploy.yaml"
 unset compose_config
 
 compose() {
@@ -86,17 +88,17 @@ compose() {
 }
 
 compose "$release" "$whatsapp_novo" config --quiet
-# Nada é construído na VPS (2 vCPU, sem swap): a CI envia as imagens prontas por
-# `docker save | ssh | docker load`. Sem elas, o deploy para antes de tocar na stack.
+# Nada é construído na VPS (2 vCPU, sem swap): a CI publica as imagens no registro e
+# baixa as novas aqui. Sem elas, o deploy para antes de tocar na stack.
 faltando=$(python3 - "$release/compose.deploy.yaml" <<'PY'
 import re, subprocess, sys
-for imagem in sorted(set(re.findall(r"image: (ficdev-develop/\S+)", open(sys.argv[1]).read()))):
+for imagem in sorted(set(re.findall(r"image: (\S+)", open(sys.argv[1]).read()))):
     if subprocess.run(["docker", "image", "inspect", imagem], capture_output=True).returncode:
         print(imagem)
 PY
 )
 if [[ -n "$faltando" ]]; then
-  echo "Imagens ausentes na VPS (a CI deve enviá-las antes):" >&2
+  echo "Imagens ausentes na VPS (a CI deve baixá-las antes):" >&2
   echo "$faltando" >&2
   exit 1
 fi
@@ -171,7 +173,8 @@ if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-time
 
   # Libera disco: fica só a imagem deste deploy e a do anterior (para o rollback).
   # Só imagens do projeto; volumes não são tocados e imagem em uso nunca é removida.
-  docker image ls --format '{{.Repository}}:{{.Tag}}' 'ficdev-develop/*' |
+  { docker image ls --format '{{.Repository}}:{{.Tag}}' "$prefix/*"
+    docker image ls --format '{{.Repository}}:{{.Tag}}' 'ficdev-develop/*'; } |
     while IFS= read -r imagem; do
       tag=${imagem##*:}
       if [[ "$tag" != "$sha" && "$tag" != "$anterior" ]]; then

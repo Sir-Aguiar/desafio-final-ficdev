@@ -86,18 +86,20 @@ ssh -N -L 3000:127.0.0.1:3000 -L 5678:127.0.0.1:5678 usuario@host-da-vps
 
 Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <http://localhost:3000> e <http://localhost:5678>. Em caso de conflito local, ajuste a porta do túnel. Para o n8n, mantenha a porta local do túnel igual a `N8N_PORT` da VPS para que o editor e os links configurados usem a mesma origem. Webhooks acessados pela internet exigem um endereço público e configuração adicional de HTTPS. Importe os fluxos de homologação pelo [guia do n8n](../n8n/README.md) se precisar habilitá-los na VPS.
 
-## Imagens construídas no runner
+## Imagens no GHCR (build no runner, pull na VPS)
 
-A VPS tem 2 vCPU e 3,9 GB de RAM; `docker compose build` ali esgotou a memória e o deploy estourou o tempo. O fluxo agora é:
+A VPS tem 2 vCPU e 3,9 GB de RAM; `docker compose build` ali esgotou a memória. O envio por `docker save | ssh` também falhou: a imagem do Python tem 1,89 GB (542 MB comprimida) e a banda runner para VPS ficou em ~0,5 MB/s (backend-node levou 13 min, backend-python passou de 15 min). O fluxo atual usa o GitHub Container Registry, sem token novo:
 
-1. O runner gera `compose.deploy.yaml` com `docker/compose-deploy.py <sha>` e roda `docker compose build`. As imagens levam a tag `ficdev-develop/<serviço>:<sha>`.
-2. Cada imagem segue sozinha por `docker save | gzip | ssh ... 'gunzip | docker load'`, com limite de 15 minutos por imagem. Não há registry nem credencial nova.
-3. `deploy-vps.sh` falha, sem tocar na stack, se alguma imagem faltar. Depois aplica as migrations, roda `up -d --no-build --wait` e mantém o rollback para a versão anterior.
-4. Após o sucesso, remove só imagens `ficdev-develop/*` que não são da versão nova nem da anterior. Volumes nunca são removidos.
+1. Job `construir` (paralelo à validação): `docker buildx bake --push` das imagens `ghcr.io/<dono>/<repo>/<serviço>:<sha>` (tudo em minúsculas). O cache de camadas fica no próprio registro (`.../cache:<serviço>`, `mode=max`), então só muda o que mudou: apt, pip e o modelo Whisper vêm do cache quando `Dockerfile` e `requirements.txt` não mudam. O rótulo `org.opencontainers.image.source` liga o pacote ao repositório.
+2. Job `implantar` (depende de `validar` e `construir`): pergunta à VPS quais imagens faltam (`docker image inspect`) e baixa só essas com `docker pull`. O `GITHUB_TOKEN` (`packages: read`) segue pela entrada padrão do SSH e a VPS usa um `DOCKER_CONFIG` temporário, apagado ao fim: nenhuma credencial fica no disco da VPS.
+3. `deploy-vps.sh` recebe o prefixo, falha sem tocar na stack se faltar imagem, aplica migrations, roda `up -d --no-build --wait` e mantém o rollback.
+4. Depois do sucesso, remove só imagens do projeto que não são da versão nova nem da anterior (prefixo novo e o legado `ficdev-develop/*`). Volumes nunca são removidos.
 
-Para incluir o Superset, defina a variável de repositório `DEV_COMPOSE_PROFILES=superset` (igual ao `COMPOSE_PROFILES` do `.env` da VPS). Sem ela, as imagens do Superset não são construídas nem enviadas.
+Na primeira execução com o GHCR, pacotes novos nascem privados e ligados ao repositório pelo rótulo; o `GITHUB_TOKEN` do repositório consegue ler. Se o pull falhar com `denied`, abra Packages do repositório e confira o acesso do repositório ao pacote (Manage Actions access).
 
-Riscos: o primeiro deploy envia todas as imagens (a de Python com Whisper `base`, OCR e ffmpeg é a maior; Superset também é grande), então pode levar vários minutos conforme a banda. Os envios seguintes reaproveitam o cache de camadas só no runner; a VPS recebe a imagem inteira de novo. O disco da VPS precisa comportar duas versões.
+Para incluir o Superset, defina a variável de repositório `DEV_COMPOSE_PROFILES=superset` (igual ao `COMPOSE_PROFILES` do `.env` da VPS).
+
+Estimativas de tempo: primeiro deploy, build sem cache ~6 min no runner mais push das camadas e pull na VPS de alguns minutos; deploys seguintes só de código, com cache: validação ~3 min (em paralelo ao build), build 1 a 2 min, pull de poucas camadas (as pesadas ficam em cache), subida ~1 min.
 
 Memória do Python: limite de 1 GB no Compose e Whisper `base` por padrão (`WHISPER_MODELO`, argumento de build). Áudio ou vídeo que estoura memória ou tempo fica como evidência para o gestor. Só uma tarefa pesada roda por vez.
 
