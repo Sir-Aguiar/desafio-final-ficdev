@@ -14,7 +14,7 @@ import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   buscarItem,
@@ -41,6 +41,10 @@ const rotulosDaDecisao: Record<Decisao, string> = {
 
 export function DetalheDoItem({ id }: { id: string }) {
   const router = useRouter();
+  const volta =
+    useSearchParams().get("volta") === "solicitacoes"
+      ? "/solicitacoes"
+      : "/manifestacoes";
   const [item, setItem] = useState<Item | null>(null);
   const [fontes, setFontes] = useState<Fonte[]>([]);
   const [orientacao, setOrientacao] = useState("");
@@ -138,8 +142,8 @@ export function DetalheDoItem({ id }: { id: string }) {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap justify-between gap-2">
-        <Button component={Link} href="/manifestacoes">
-          Voltar à lista
+        <Button component={Link} href={volta}>
+          {volta === "/solicitacoes" ? "Voltar às solicitações" : "Voltar à lista"}
         </Button>
       </div>
 

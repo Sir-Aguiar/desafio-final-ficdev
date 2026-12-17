@@ -11,12 +11,33 @@ import {
 export { baixarDocumento, mensagemDaFalha, FalhaConsulta };
 export type { DocumentoListado };
 
+export type OrigemTrecho = {
+  pagina?: number;
+  linha?: number;
+  paragrafo?: number;
+  tabela?: number;
+  aba?: string;
+};
+
 export type Trecho = {
   indice: number;
   conteudo: string;
   modeloEmbedding: string;
   criadoEm: string;
+  origem: OrigemTrecho | null;
+  versao: number | null;
 };
+
+export function textoDaOrigem(origem: OrigemTrecho | null) {
+  if (!origem) return "Origem não registrada";
+  const partes: string[] = [];
+  if (origem.aba) partes.push(`Aba ${origem.aba}`);
+  if (origem.pagina) partes.push(`Página ${origem.pagina}`);
+  if (origem.tabela) partes.push(`Tabela ${origem.tabela}`);
+  if (origem.paragrafo) partes.push(`Parágrafo ${origem.paragrafo}`);
+  if (origem.linha) partes.push(`Linha ${origem.linha}`);
+  return partes.length > 0 ? partes.join(", ") : "Origem não registrada";
+}
 
 export type PaginaTrechos = {
   data: Trecho[];
@@ -25,6 +46,19 @@ export type PaginaTrechos = {
   limit: number;
   totalPages: number;
 };
+
+function origemDoItem(valor: unknown): OrigemTrecho | null {
+  if (!registro(valor)) return null;
+  const origem: OrigemTrecho = {};
+  for (const campo of ["pagina", "linha", "paragrafo", "tabela"] as const) {
+    const numero = valor[campo];
+    if (typeof numero === "number" && Number.isInteger(numero) && numero > 0) {
+      origem[campo] = numero;
+    }
+  }
+  if (typeof valor.aba === "string" && valor.aba.trim()) origem.aba = valor.aba.trim();
+  return Object.keys(origem).length > 0 ? origem : null;
+}
 
 function registro(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null;
@@ -81,6 +115,8 @@ export async function listarTrechos(id: string, page: number) {
         conteudo: item.conteudo,
         modeloEmbedding: item.modeloEmbedding,
         criadoEm: item.criadoEm,
+        origem: origemDoItem(item.origem),
+        versao: typeof item.versao === "number" ? item.versao : null,
       };
     });
     const pagina: PaginaTrechos = {
