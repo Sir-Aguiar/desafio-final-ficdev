@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as esperar } from 'node:timers/promises';
 import {
   Inject,
@@ -37,6 +37,8 @@ const AVISO_PROTOTIPO = 'Este não é um protocolo oficial da SES.';
 const INATIVIDADE_MS = 10 * 60 * 1000;
 const JANELA_SEGUNDOS = 10 * 60;
 const LIMITE_MENSAGENS = 30;
+/** Folga para várias pessoas atrás do mesmo IP (rede de unidade, CGNAT). */
+const LIMITE_MENSAGENS_POR_IP = 150;
 const DIA_SEGUNDOS = 24 * 60 * 60;
 const LIMITE_REGISTROS = 3;
 const PRAZOS = 'chatbot:wa:prazos';
@@ -503,6 +505,17 @@ export class ConversaService {
 
   private async ocupada(sessaoRef: string) {
     return !!(await this.redis.client.get(chaveDaTrava(sessaoRef)));
+  }
+
+  /**
+   * Chat web: limite por IP do cidadão (só contra abuso em massa, janela de 10 minutos).
+   * Guarda só o hash do IP, e a urgência nunca passa por aqui.
+   */
+  async dentroDoLimiteDoIp(ip: string) {
+    const chave = `chatbot:web:limite:ip:${createHash('sha256').update(ip).digest('hex').slice(0, 32)}`;
+    const total = await this.redis.client.incr(chave);
+    if (total === 1) await this.redis.client.expire(chave, JANELA_SEGUNDOS);
+    return total <= LIMITE_MENSAGENS_POR_IP;
   }
 
   private async contarMensagem(sessaoRef: string) {

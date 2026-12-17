@@ -6,20 +6,28 @@ import {
   Get,
   Header,
   HttpCode,
+  HttpException,
+  HttpStatus,
   Inject,
   NotFoundException,
   Post,
   Query,
+  Req,
   ServiceUnavailableException,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
+import { AnexoService } from '../anexo/anexo.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { ChatbotGuard } from './chatbot.guard.js';
+import { ANEXO_RECEBIDO, AVISOS_ANEXO } from './anexo-avisos.js';
+import { temUrgencia } from './conversa.js';
 import { ConversaService } from './conversa.service.js';
 import { fluxoN8n } from './fluxo-n8n.js';
+import { ipDoCidadao } from './ip-cidadao.js';
 import { gerarMinuta } from './minuta.js';
 
 const sessao = z.uuidv4();
@@ -29,6 +37,16 @@ const mensagem = z.object({
   texto: z.string().trim().min(1).max(4000),
 });
 const soSessao = z.object({ sessao });
+const anexo = z.object({
+  sessao,
+  mensagem: z.uuidv4(),
+  tipo: z.enum(['IMAGEM', 'AUDIO', 'VIDEO']),
+});
+/** Teto do chat web (decisão do usuário): 50 MB. A duração máxima fica com o worker. */
+const TETO_ANEXO_BYTES = 50 * 1024 * 1024;
+const AVISO_GRANDE = 'O arquivo passa de 50 MB. Envie um menor.';
+const AVISO_LIMITE_IP =
+  'Muitas mensagens em pouco tempo. Aguarde alguns minutos e tente de novo.';
 
 function validar<T>(schema: z.ZodType<T>, corpo: unknown): T {
   const dados = schema.safeParse(corpo);
@@ -47,12 +65,19 @@ export class WebController {
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(ConversaService) private readonly conversa: ConversaService,
+    @Inject(AnexoService) private readonly anexos: AnexoService,
   ) {}
 
   @Post('mensagem')
   @HttpCode(200)
-  async enviar(@Body() corpo: unknown) {
+  async enviar(@Body() corpo: unknown, @Req() req: Request) {
     const dados = validar(mensagem, corpo);
+    // O IP real chega pelo Streamlit (rede interna). A urgência nunca é barrada.
+    if (
+      !temUrgencia(dados.texto) &&
+      !(await this.conversa.dentroDoLimiteDoIp(ipDoCidadao(req)))
+    )
+      throw new HttpException(AVISO_LIMITE_IP, HttpStatus.TOO_MANY_REQUESTS);
     const hmlKey = this.env.get('WA_N8N_HEADER_KEY');
     if (!hmlKey)
       throw new ServiceUnavailableException('Atendimento indisponível.');
@@ -82,6 +107,44 @@ export class WebController {
       resposta,
       minuta: !!(await this.conversa.lerMinuta(dados.sessao)),
     };
+  }
+
+  /**
+   * Anexo do chat web: o mesmo fluxo do WhatsApp (coleta ativa, ciência dada, sem denúncia,
+   * tipo real conferido, disco). O arquivo vem cru no corpo; o Streamlit só o repassa.
+   */
+  @Post('anexo')
+  @HttpCode(200)
+  async receberAnexo(@Query() consulta: unknown, @Req() req: Request) {
+    const dados = validar(anexo, consulta);
+    const recusa = (resposta: string) => ({ resposta, aceito: false });
+    if (Number(req.headers['content-length'] ?? 0) > TETO_ANEXO_BYTES)
+      return recusa(AVISO_GRANDE);
+    const situacao = await this.conversa.situacaoParaAnexo(dados.sessao);
+    if (situacao !== 'ok') return recusa(AVISOS_ANEXO[situacao]);
+    const inicio = Date.now();
+    let resultado;
+    try {
+      resultado = await this.anexos.receberDoWeb(
+        {
+          sessaoRef: dados.sessao,
+          origemId: dados.mensagem,
+          categoria: dados.tipo,
+        },
+        req,
+        TETO_ANEXO_BYTES,
+      );
+    } catch {
+      throw new BadGatewayException('Falha no atendimento.');
+    }
+    if (!resultado.ok)
+      return recusa(
+        resultado.motivo === 'GRANDE'
+          ? AVISO_GRANDE
+          : AVISOS_ANEXO[resultado.motivo],
+      );
+    await this.conversa.conciliarAnexo(dados.sessao, inicio);
+    return { resposta: ANEXO_RECEBIDO, aceito: true };
   }
 
   /** A coleta ainda vale? Depois de 10 minutos sem mensagem, não. */

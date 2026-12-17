@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { open, mkdir, rename, rm, stat, statfs } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join, resolve, sep } from 'node:path';
 import {
   Inject,
@@ -26,6 +28,8 @@ const RETENCAO_COLETA_MS = 24 * 60 * 60 * 1000;
 const RETENCAO_DECISAO_MS = 90 * 24 * 60 * 60 * 1000;
 const INTERVALO_MS = 60 * 60 * 1000;
 const FINAIS = ['PROCESSADO', 'SEM_TEXTO', 'FALHOU', 'EVIDENCIA'];
+
+class FalhaDeTamanho extends Error {}
 
 export type Recebimento =
   | { ok: true; duplicado: boolean }
@@ -97,10 +101,55 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
     return this.guardar(temporario, entrada);
   }
 
+  /** Chat web: o arquivo chega pelo corpo da requisição, com teto em bytes lido aos poucos. */
+  async receberDoWeb(
+    entrada: Omit<EntradaDaMeta, 'mediaId' | 'canal'>,
+    corpo: Readable,
+    tetoBytes: number,
+  ): Promise<Recebimento | { ok: false; motivo: 'GRANDE' }> {
+    if (
+      await this.prisma.anexo.findUnique({
+        where: { origemId: entrada.origemId },
+      })
+    )
+      return { ok: true, duplicado: true };
+    if ((await this.usoDeDisco()) >= DISCO_BLOQUEIO)
+      return { ok: false, motivo: 'DISCO' };
+    const temporario = join(this.diretorio(), `.tmp-${randomUUID()}`);
+    let lidos = 0;
+    const limite = new Transform({
+      transform(parte: Buffer, _codificacao, pronto) {
+        lidos += parte.length;
+        if (lidos > tetoBytes) pronto(new FalhaDeTamanho());
+        else pronto(null, parte);
+      },
+    });
+    try {
+      await pipeline(
+        corpo,
+        limite,
+        createWriteStream(temporario, { mode: 0o666 }),
+      );
+    } catch (erro) {
+      await rm(temporario, { force: true });
+      if (erro instanceof FalhaDeTamanho)
+        return { ok: false, motivo: 'GRANDE' };
+      this.logger.warn(
+        `Anexo web não recebido (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
+      );
+      return { ok: false, motivo: 'DOWNLOAD' };
+    }
+    return this.guardar(temporario, entrada);
+  }
+
   /** Confere o tipo real, dá nome próprio ao arquivo e registra o anexo. */
   async guardar(
     temporario: string,
-    { sessaoRef, origemId, categoria }: EntradaDaMeta,
+    {
+      sessaoRef,
+      origemId,
+      categoria,
+    }: Pick<EntradaDaMeta, 'sessaoRef' | 'origemId' | 'categoria'>,
   ): Promise<Recebimento> {
     const cabecalho = Buffer.alloc(32);
     const arquivo = await open(temporario, 'r');

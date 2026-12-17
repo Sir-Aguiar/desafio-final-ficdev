@@ -1,0 +1,124 @@
+import contextlib
+import unittest
+from unittest import mock
+
+from streamlit.testing.v1 import AppTest
+
+import cliente
+
+SID = "3f2c8e0a-9b1d-4c6e-8a7f-1d2e3f4a5b6c"
+VAZIO = {"bloqueado": False, "dado": None}
+
+
+@contextlib.contextmanager
+def tela(lido=VAZIO):
+    gravar = mock.Mock()
+    with mock.patch("armazenamento.ler", return_value=lido), mock.patch("armazenamento.gravar", gravar):
+        yield gravar
+
+
+class Entrada:
+    """O AppTest ainda não simula `st.chat_input(accept_file=True)`: a entrada vem desta fila."""
+
+    def __init__(self, text="", files=()):
+        self.text = text
+        self.files = list(files)
+
+
+def digitar(*entradas):
+    fila = list(entradas)
+    return mock.patch("streamlit.chat_input", side_effect=lambda *a, **k: fila.pop(0) if fila else None)
+
+
+def abrir():
+    return AppTest.from_file("app.py", default_timeout=10).run()
+
+
+def textos(at):
+    return [m.value for m in at.markdown]
+
+
+class App(unittest.TestCase):
+    def test_espera_o_navegador_responder(self):
+        with tela(None):
+            at = abrir()
+        self.assertEqual([c.value for c in at.caption], ["Carregando a conversa..."])
+
+    def test_envia_e_mostra_resposta_como_texto(self):
+        with tela(), digitar(None, Entrada("<script>alert(1)</script>")), mock.patch(
+            "cliente.enviar", return_value=cliente.Resposta("Olá <b>x</b>")
+        ) as enviar:
+            at = abrir()
+            at.run()
+        enviar.assert_called_once()
+        sessao, mensagem, texto, _ip = enviar.call_args.args
+        self.assertEqual(texto, "<script>alert(1)</script>")
+        self.assertNotEqual(sessao, mensagem)
+        self.assertIn("<script>alert(1)</script>", textos(at))
+        self.assertEqual(len(at.exception), 0)
+
+    def test_reenvio_usa_o_mesmo_id_e_nao_duplica_a_mensagem(self):
+        falha = cliente.Falha(cliente.FALHA_PADRAO)
+        with tela(), digitar(None, Entrada("oi"), Entrada("oi")), mock.patch(
+            "cliente.enviar", side_effect=[falha, cliente.Resposta("ok")]
+        ) as enviar:
+            at = abrir()
+            at.run()
+            self.assertEqual(at.error[0].value, cliente.FALHA_PADRAO)
+            at.run()
+        ids = [c.args[1] for c in enviar.call_args_list]
+        self.assertEqual(ids[0], ids[1])
+        self.assertEqual([m["t"] for m in at.session_state.mensagens], ["oi", "ok"])
+
+    def test_texto_acima_de_4000_avisa_e_nao_envia(self):
+        with tela(), digitar(None, Entrada("a" * 4001)), mock.patch("cliente.enviar") as enviar:
+            at = abrir()
+            at.run()
+        enviar.assert_not_called()
+        self.assertIn("4000", at.warning[0].value)
+
+    def test_retoma_historico_guardado(self):
+        lido = {"bloqueado": False, "dado": {"sid": SID, "ocioso_ms": 1000, "mensagens": [{"a": "c", "t": "oi", "m": False}]}}
+        with tela(lido):
+            at = abrir()
+        self.assertEqual(at.session_state.sid, SID)
+        self.assertIn("oi", textos(at))
+
+    def test_historico_apos_10_min_mostra_encerramento_e_nova_sessao(self):
+        lido = {
+            "bloqueado": False,
+            "dado": {"sid": SID, "ocioso_ms": 11 * 60 * 1000, "mensagens": [{"a": "c", "t": "oi", "m": False}]},
+        }
+        with tela(lido):
+            at = abrir()
+        self.assertNotEqual(at.session_state.sid, SID)
+        self.assertIn("Encerrei o atendimento", at.session_state.mensagens[-1]["t"])
+
+    def test_apagar_zera_a_sessao_e_o_historico(self):
+        lido = {"bloqueado": False, "dado": {"sid": SID, "ocioso_ms": 0, "mensagens": [{"a": "c", "t": "oi", "m": False}]}}
+        with tela(lido) as armazem, mock.patch("cliente.apagar") as apagar:
+            at = abrir()
+            at.button[0].click().run()
+        apagar.assert_called_once_with(SID)
+        self.assertEqual(at.session_state.mensagens, [])
+        self.assertNotEqual(at.session_state.sid, SID)
+        self.assertEqual(armazem.call_args.args[0]["mensagens"], [])
+
+    def test_armazenamento_bloqueado_avisa_e_nao_grava(self):
+        with tela({"bloqueado": True, "dado": None}) as armazem:
+            at = abrir()
+        armazem.assert_not_called()
+        self.assertIn("não volta se você recarregar", " ".join(c.value for c in at.caption))
+
+    def test_minuta_so_com_protocolo(self):
+        resposta = cliente.Resposta("Registrado. Protocolo: MT-AB12", True)
+        with tela(), digitar(None, Entrada("confirmo")), mock.patch("cliente.enviar", return_value=resposta), mock.patch(
+            "cliente.minuta", return_value=b"%PDF"
+        ):
+            at = abrir()
+            at.run()
+        self.assertTrue(at.session_state.mensagens[-1]["m"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -206,18 +206,44 @@ services:
       start_period: 15s
       retries: 5
 
+  # Chat web (/atendimento/conversa): só a tela. O Next.js repassa /chat/ (inclusive o websocket)
+  # a este serviço, no mesmo host. Toda regra fica no backend; aqui só HTTP em /chatbot/web/*.
+  chat-streamlit:
+    build: ./chat-streamlit
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend-node:3000
+      # Só o servidor do Streamlit usa o token: o navegador nunca o vê.
+      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+    # A VPS tem ~1,4 GB livres: se estourar, cai só o chat e o resto da stack segue.
+    mem_limit: 400m
+    cpus: 0.5
+    ports:
+      - "127.0.0.1:${CHAT_PORT:-8501}:8501"
+    networks: [api]
+    depends_on:
+      backend-node:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/chat/_stcore/health', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      start_period: 20s
+      retries: 5
+
   frontend:
     build:
       context: ./frontend
       args:
         NODE_API_URL: http://backend-node:3000
         PYTHON_API_URL: http://backend-python:8000
+        CHAT_API_URL: http://chat-streamlit:8501
     environment:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
       NODE_API_URL: http://backend-node:3000
-      # Chat web (/atendimento/conversa): só o servidor do Next usa o token.
-      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
+      # Chat web: o Streamlit (CHAT_API_URL) é embutido por iframe; a página confere se ele está no ar.
+      CHAT_API_URL: http://chat-streamlit:8501
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088
       SUPERSET_PUBLIC_URL: ${SUPERSET_PUBLIC_URL:-http://localhost:8088}

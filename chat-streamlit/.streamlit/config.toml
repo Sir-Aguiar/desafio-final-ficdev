@@ -1,0 +1,26 @@
+# Só tela: sem estatísticas, sem observador de arquivos, sem erro detalhado, log mínimo.
+[server]
+headless = true
+port = 8501
+address = "0.0.0.0"
+# Mesmo host do portal: o Next repassa /chat/ para este serviço.
+baseUrlPath = "chat"
+fileWatcherType = "none"
+runOnSave = false
+enableXsrfProtection = true
+enableCORS = true
+# Teto de anexo do chat web (MB). O backend confere de novo.
+maxUploadSize = 50
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = false
+toolbarMode = "minimal"
+
+[logger]
+level = "warning"
+
+[theme]
+primaryColor = "#0048b6"

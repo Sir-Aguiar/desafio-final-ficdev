@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+// Guarda o histórico do chat no localStorage do navegador (mesma origem do portal).
+// Só texto das últimas 30 mensagens e o UUID da sessão. Nunca anexo nem token.
+// Fechada a aba, o registro vale por mais 15 minutos (batida de 30 s enquanto aberta).
+const CHAVE = "atendimento:conversa";
+const VALIDADE_MS = 15 * 60 * 1000;
+const BATIDA_MS = 30 * 1000;
+const MAXIMO = 30;
+
+const mandar = (type, extra) =>
+  window.parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+
+function ler() {
+  try {
+    const bruto = localStorage.getItem(CHAVE);
+    const d = bruto ? JSON.parse(bruto) : null;
+    if (!d || typeof d.vistoEm !== "number" || Date.now() - d.vistoEm > VALIDADE_MS) {
+      localStorage.removeItem(CHAVE);
+      return { bloqueado: false, dado: null };
+    }
+    return {
+      bloqueado: false,
+      dado: { sid: d.sid, mensagens: d.mensagens, ocioso_ms: Date.now() - d.ultimaEm },
+    };
+  } catch {
+    return { bloqueado: true, dado: null };
+  }
+}
+
+function gravar(sessao) {
+  try {
+    if (!sessao || !Array.isArray(sessao.mensagens) || sessao.mensagens.length === 0) {
+      localStorage.removeItem(CHAVE);
+      return;
+    }
+    const mensagens = sessao.mensagens.slice(-MAXIMO).map((m) => ({
+      a: m.a === "c" ? "c" : "r",
+      t: String(m.t),
+      m: m.m === true,
+    }));
+    const antes = JSON.parse(localStorage.getItem(CHAVE) || "null");
+    const mudou = !antes || antes.sid !== sessao.sid || JSON.stringify(antes.mensagens) !== JSON.stringify(mensagens);
+    const agora = Date.now();
+    localStorage.setItem(
+      CHAVE,
+      JSON.stringify({ sid: sessao.sid, mensagens, ultimaEm: mudou ? agora : antes.ultimaEm, vistoEm: agora }),
+    );
+  } catch {
+    // Armazenamento bloqueado ou cheio: o chat segue sem guardar.
+  }
+}
+
+function bater() {
+  try {
+    const d = JSON.parse(localStorage.getItem(CHAVE) || "null");
+    if (d) localStorage.setItem(CHAVE, JSON.stringify({ ...d, vistoEm: Date.now() }));
+  } catch {
+    // Sem armazenamento, nada a manter.
+  }
+}
+
+let modoLido = false;
+window.addEventListener("message", (evento) => {
+  if (evento.data.type !== "streamlit:render") return;
+  const { modo, sessao } = evento.data.args;
+  if (modo === "ler") {
+    if (modoLido) return;
+    modoLido = true;
+    mandar("streamlit:setComponentValue", { value: ler(), dataType: "json" });
+  } else {
+    gravar(sessao);
+  }
+});
+setInterval(bater, BATIDA_MS);
+window.addEventListener("pagehide", bater);
+mandar("streamlit:componentReady", { apiVersion: 1 });
+mandar("streamlit:setFrameHeight", { height: 0 });
+</script>

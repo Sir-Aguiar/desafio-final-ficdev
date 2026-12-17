@@ -1,5 +1,6 @@
 import { ConversaService } from './conversa.service.js';
 import { temUrgencia } from './conversa.js';
+import { ANEXO_RECEBIDO, AVISOS_ANEXO } from './anexo-avisos.js';
 import { AnexoService } from '../anexo/anexo.service.js';
 import type { TipoAnexo } from '../anexo/tipo-real.js';
 import { fluxoN8n } from './fluxo-n8n.js';
@@ -66,19 +67,6 @@ const AVISO_ESPERA_MS = 7_000;
 const AVISO_ESPERA = 'Recebi sua mensagem. Já respondo.';
 
 const midias = new Set(['audio', 'image', 'video', 'document', 'sticker']);
-
-const ANEXO_RECEBIDO = 'Recebi seu arquivo e vou analisá-lo. Pode continuar.';
-const AVISOS_ANEXO = {
-  sem_coleta:
-    'Só recebo arquivos durante uma solicitação ou manifestação. Envie "menu" para começar uma.',
-  responder_antes: 'Responda a pergunta atual e depois envie o arquivo.',
-  denuncia:
-    'Arquivos não são aceitos em denúncia por enquanto. Descreva em texto.',
-  DOWNLOAD:
-    'Não consegui baixar o arquivo. Envie uma versão menor ou escreva em texto.',
-  TIPO: 'Não consegui ler esse arquivo. Envie outro ou escreva em texto.',
-  DISCO: 'Não estou aceitando arquivos agora. Continue sem o anexo.',
-} as const;
 
 const categorias: Record<string, TipoAnexo> = {
   image: 'IMAGEM',

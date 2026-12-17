@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { EnvService } from '../../config/env.service.js';
 import type { FilaService } from '../../infra/fila/fila.service.js';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { Readable } from 'node:stream';
 import { AnexoService } from './anexo.service.js';
 
 type Linha = Record<string, unknown>;
@@ -178,5 +179,57 @@ describe('AnexoService', () => {
     await expect(
       servico.abrir(linhas[0]!.id as string, 'u1', false),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  describe('chat web', () => {
+    const entradaWeb = {
+      sessaoRef: 's1',
+      origemId: 'w1',
+      categoria: 'IMAGEM' as const,
+    };
+
+    it('grava o corpo como no WhatsApp: tipo real, nome gerado, fila', async () => {
+      const { servico, linhas, fila } = montar(dir);
+      await expect(
+        servico.receberDoWeb(entradaWeb, Readable.from([jpeg]), 1024),
+      ).resolves.toEqual({ ok: true, duplicado: false });
+      expect(linhas[0]).toMatchObject({
+        tipo: 'IMAGEM',
+        mimeType: 'image/jpeg',
+      });
+      expect(fila.publish).toHaveBeenCalledTimes(1);
+      expect(await readdir(dir)).toEqual([`${String(linhas[0]!.id)}.jpg`]);
+    });
+
+    it('recusa acima do teto sem deixar arquivo', async () => {
+      const { servico, linhas } = montar(dir);
+      const partes = Readable.from([jpeg, jpeg, jpeg]);
+      await expect(
+        servico.receberDoWeb(entradaWeb, partes, jpeg.length * 2),
+      ).resolves.toEqual({ ok: false, motivo: 'GRANDE' });
+      expect(linhas).toHaveLength(0);
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it('recusa tipo diferente do declarado', async () => {
+      const { servico } = montar(dir);
+      await expect(
+        servico.receberDoWeb(
+          { ...entradaWeb, categoria: 'AUDIO' },
+          Readable.from([jpeg]),
+          1024,
+        ),
+      ).resolves.toEqual({ ok: false, motivo: 'TIPO' });
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it('reenvio com o mesmo id não duplica', async () => {
+      const { servico, linhas } = montar(dir);
+      await servico.receberDoWeb(entradaWeb, Readable.from([jpeg]), 1024);
+      await expect(
+        servico.receberDoWeb(entradaWeb, Readable.from([jpeg]), 1024),
+      ).resolves.toEqual({ ok: true, duplicado: true });
+      expect(linhas).toHaveLength(1);
+    });
   });
 });

@@ -1,0 +1,158 @@
+"""Chat web do cidadão (Streamlit). É só tela: toda regra fica no backend NestJS e no n8n."""
+
+import streamlit as st
+
+import armazenamento
+import cliente
+import logica
+
+AVISO_INICIAL = (
+    "Converse com suas palavras, como no WhatsApp. Sou um assistente virtual em protótipo: use somente dados "
+    "fictícios. Para entender mensagens curtas que não reconheço, uso um serviço externo de IA (OpenAI): ele "
+    "recebe só esse texto, sem e-mails nem números longos. Perguntas sobre serviços também vão a ele, com trechos "
+    "de documentos públicos. Para fazer uma denúncia, diga \"denúncia\": aí o relato não vai à IA. Em emergência, "
+    "ligue 192 (saúde) ou 190 (polícia). Envie \"menu\" para ver as opções."
+)
+AVISO_GUARDA = (
+    "A conversa fica guardada neste navegador por até 15 minutos depois que você fechar a aba. "
+    "\"Apagar esta conversa\" remove tudo. Para acompanhar, envie \"consultar\" e o protocolo."
+)
+AVISO_SEM_GUARDA = "Este navegador não permite guardar a conversa: ela não volta se você recarregar a página."
+ENCERRADO = (
+    "Encerrei o atendimento por falta de resposta. Os dados não confirmados foram apagados; "
+    "o que já foi registrado continua."
+)
+MINUTA_INDISPONIVEL = "A minuta não está mais disponível. Guarde o protocolo informado."
+
+st.set_page_config(page_title="Conversa", layout="centered", initial_sidebar_state="collapsed")
+estado = st.session_state
+
+
+def recomecar(mensagens: list[dict] | None = None, sid: str | None = None) -> None:
+    estado.sid = sid or logica.nova_sessao()
+    estado.mensagens = mensagens or []
+    estado.pendente = None
+
+
+def abrir(lido: dict) -> None:
+    """Primeira execução desta aba: retoma o histórico guardado no navegador, se ainda vale."""
+    estado.guarda_bloqueada = lido.get("bloqueado") is True
+    guardado = logica.historico_valido(lido.get("dado"))
+    if not guardado:
+        return recomecar()
+    sid, mensagens = guardado
+    if lido["dado"].get("ocioso_ms", 0) > logica.INATIVIDADE_MS:
+        # A coleta não confirmada já foi descartada no servidor (10 min): mostra o histórico e recomeça.
+        recomecar(mensagens + [{"a": "r", "t": ENCERRADO, "m": False}])
+    else:
+        recomecar(mensagens, sid)
+
+
+def acrescentar(autor: str, texto: str, minuta: bool = False) -> None:
+    estado.mensagens.append({"a": autor, "t": texto, "m": minuta})
+
+
+def mostrar(autor: str, texto: str) -> None:
+    with st.chat_message("user" if autor == "c" else "assistant"):
+        st.markdown(logica.exibivel(texto))
+
+
+def ip_atual() -> str | None:
+    try:
+        return logica.ip_do_cidadao(st.context.headers)
+    except Exception:  # sem contexto de requisição (testes): vale o IP do contêiner
+        return None
+
+
+def minuta_da_sessao() -> bytes | None:
+    cache = estado.setdefault("minutas", {})
+    if estado.sid not in cache:
+        cache[estado.sid] = cliente.minuta(estado.sid)
+    return cache[estado.sid]
+
+
+def enviar_texto(texto: str) -> None:
+    pendente = estado.pendente
+    if pendente and pendente["texto"] == texto:
+        # Reenvio de uma tentativa que falhou: mesmo `mensagem`, o servidor não duplica.
+        mensagem = pendente["id"]
+    else:
+        mensagem = logica.nova_sessao()
+        acrescentar("c", texto)
+        mostrar("c", texto)
+    estado.pendente = {"id": mensagem, "texto": texto}
+    with st.chat_message("assistant"):
+        with st.spinner("Digitando..."):
+            try:
+                resposta = cliente.enviar(estado.sid, mensagem, texto, ip_atual())
+            except cliente.Falha as falha:
+                if not falha.reenviar:
+                    estado.pendente = None
+                st.error(falha.mensagem)
+                return
+    estado.pendente = None
+    acrescentar("r", resposta.texto, resposta.minuta and logica.tem_protocolo(resposta.texto))
+    mostrar("r", resposta.texto)
+
+
+def enviar_arquivo(arquivo) -> None:
+    categoria = logica.categoria_do_anexo(arquivo.type)
+    if not categoria:
+        st.warning("Envie uma imagem, um áudio ou um vídeo.")
+        return
+    if arquivo.size > logica.MAXIMO_ANEXO_BYTES:
+        st.warning("O arquivo passa de 50 MB. Envie um menor.")
+        return
+    with st.chat_message("assistant"):
+        with st.spinner("Enviando o arquivo..."):
+            try:
+                texto, aceito = cliente.enviar_anexo(
+                    estado.sid, logica.nova_sessao(), categoria, arquivo.getvalue(), ip_atual()
+                )
+            except cliente.Falha as falha:
+                st.error(falha.mensagem)
+                return
+    if aceito:
+        # No histórico guardado fica só a frase, nunca o arquivo.
+        acrescentar("c", logica.ANEXO_ENVIADO)
+        mostrar("c", logica.ANEXO_ENVIADO)
+    acrescentar("r", texto)
+    mostrar("r", texto)
+
+
+if "sid" not in estado:
+    lido = armazenamento.ler()
+    if lido is None:
+        st.caption("Carregando a conversa...")
+        st.stop()
+    abrir(lido)
+
+st.caption(AVISO_INICIAL)
+st.caption(AVISO_SEM_GUARDA if estado.guarda_bloqueada else AVISO_GUARDA)
+if st.button("Apagar esta conversa"):
+    cliente.apagar(estado.sid)
+    recomecar()
+    estado.minutas = {}
+
+for posicao, mensagem in enumerate(estado.mensagens):
+    mostrar(mensagem["a"], mensagem["t"])
+    if mensagem["m"]:
+        pdf = minuta_da_sessao()
+        if pdf:
+            st.download_button("Baixar minuta", pdf, "minuta.pdf", "application/pdf", key=f"minuta_{posicao}")
+        else:
+            st.caption(MINUTA_INDISPONIVEL)
+
+entrada = st.chat_input("Escreva sua mensagem", accept_file=True, file_type=logica.EXTENSOES)
+if entrada:
+    texto = (entrada.text or "").strip()
+    if len(texto) > logica.MAXIMO_TEXTO:
+        st.warning("A mensagem passa de 4000 caracteres. Resuma e envie de novo.")
+        texto = ""
+    for arquivo in entrada.files or []:
+        enviar_arquivo(arquivo)
+    if texto:
+        enviar_texto(texto)
+
+if not estado.guarda_bloqueada:
+    armazenamento.gravar({"sid": estado.sid, "mensagens": estado.mensagens})

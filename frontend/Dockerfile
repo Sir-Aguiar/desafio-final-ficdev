@@ -6,6 +6,7 @@ RUN npm ci
 COPY . .
 ARG NODE_API_URL
 ARG PYTHON_API_URL
+ARG CHAT_API_URL
 RUN npm run build && npm prune --omit=dev && rm -rf .next/cache
 
 FROM node:24.24.0-bookworm-slim AS runtime
