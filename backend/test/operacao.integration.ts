@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { ItemModule } from '../src/modules/item/item.module.js';
 import { ItemService } from '../src/modules/item/item.service.js';
 import { cenarios, type Cenario } from '../src/modules/item/item.js';
+import { RelatorioModule } from '../src/modules/relatorio/relatorio.module.js';
+import { RelatorioService } from '../src/modules/relatorio/relatorio.service.js';
+import { AuditoriaModule } from '../src/modules/auditoria/auditoria.module.js';
+import { AuditoriaService } from '../src/modules/auditoria/auditoria.service.js';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -126,6 +130,8 @@ describe('Operação no PostgreSQL', () => {
         UserModule,
         DocumentoModule,
         ItemModule,
+        RelatorioModule,
+        AuditoriaModule,
       ],
     }).compile();
     await modulo.init();
@@ -1256,4 +1262,84 @@ describe('Operação no PostgreSQL', () => {
     );
   });
 
+  it('persiste ferramentas/fontes idempotentes e bloqueia alteração dos eventos', async () => {
+    const auditoria = modulo.get(AuditoriaService);
+    const evento = {
+      chave: randomUUID(),
+      referenciaId: randomUUID(),
+      referenciaTipo: 'SOLICITACAO' as const,
+      etapa: 'CONSULTA_ACERVO' as const,
+      executorTipo: 'AGENTE' as const,
+      resultado: 'CONCLUIDA' as const,
+      ferramenta: 'BUSCAR_TRECHOS',
+      duracaoMs: 15,
+      fontes: [{ documentoId: randomUUID(), versao: 'V1' }],
+      modelo: { nome: 'LOCAL', instrucoes: 'TRIAGEM', versao: 1 },
+    };
+    await auditoria.receber(evento);
+    await auditoria.receber(evento);
+    expect(
+      await prisma.eventoAuditoria.count({ where: { chave: evento.chave } }),
+    ).toBe(1);
+    const permissoes =
+      await prisma.$queryRaw`SELECT has_table_privilege(current_user, 'operacao."EventoAuditoria"', 'SELECT') AS leitura, has_table_privilege(current_user, 'operacao."EventoAuditoria"', 'UPDATE') AS alteracao, has_table_privilege(current_user, 'operacao."EventoAuditoria"', 'DELETE') AS exclusao`;
+    expect(permissoes).toEqual([
+      { leitura: true, alteracao: false, exclusao: false },
+    ]);
+    await expect(
+      auditoria.receber({ ...evento, duracaoMs: 99 }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      prisma.$executeRaw`UPDATE operacao."EventoAuditoria" SET resultado = 'FALHOU' WHERE chave = ${evento.chave}`,
+    ).rejects.toBeDefined();
+    await expect(
+      prisma.$executeRaw`DELETE FROM operacao."EventoAuditoria" WHERE chave = ${evento.chave}`,
+    ).rejects.toBeDefined();
+  });
+
+  it('revisa relatório independentemente, corrige e publica somente a versão aprovada', async () => {
+    const relatorios = modulo.get(RelatorioService);
+    const pacote = {
+      periodo: { inicio: '2026-11-01', fim: '2026-11-30' },
+      filtros: { categoria: null },
+      versaoDados: {
+        extraidoEm: '2026-12-01T00:00:00Z',
+        ultimoEventoEm: '2026-11-30T00:00:00Z',
+      },
+      indicadores: [],
+      fontes: [],
+      limitacoes: ['Sintético'],
+      texto: 'Minuta inicial',
+    };
+    const chave = randomUUID();
+    const recebido = await relatorios.receber(chave, pacote);
+    await expect(relatorios.publicada(recebido.id)).rejects.toMatchObject({
+      status: 422,
+    });
+    await relatorios.decidir(
+      recebido.id,
+      { versao: 1, decisao: 'CORRECAO', justificativa: 'Revisar' },
+      randomUUID(),
+    );
+    const revisado = await relatorios.receber(randomUUID(), {
+      ...pacote,
+      texto: 'Minuta corrigida',
+      relatorioId: recebido.id,
+      versaoEsperada: 1,
+    });
+    expect(revisado.versaoAtual).toBe(2);
+    await relatorios.decidir(
+      recebido.id,
+      { versao: 2, decisao: 'APROVADO' },
+      randomUUID(),
+    );
+    expect(await relatorios.publicada(recebido.id)).toMatchObject({
+      versao: 2,
+      texto: 'Minuta corrigida',
+    });
+    expect((await relatorios.receber(chave, pacote)).id).toBe(recebido.id);
+    await expect(
+      relatorios.receber(chave, { ...pacote, texto: 'Outro texto' }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
 });

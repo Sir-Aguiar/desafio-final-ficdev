@@ -11,7 +11,7 @@ export class PrismaAuditoriaRepository implements AuditoriaRepository {
   receber(dados: EventoDto) {
     return persistir(() =>
       this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${dados.chave}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dados.chave}))`;
         const anterior = await tx.eventoAuditoria.findUnique({
           where: { chave: dados.chave },
         });

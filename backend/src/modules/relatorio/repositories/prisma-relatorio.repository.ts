@@ -42,7 +42,7 @@ export class PrismaRelatorioRepository implements RelatorioRepository {
   ) {
     return persistir(() =>
       this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${chave}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chave}))`;
         const reciboChave = `recebimento-relatorio:${chave}`;
         const hash = createHash('sha256')
           .update(JSON.stringify({ pacote, versoes, id, versaoEsperada }))
