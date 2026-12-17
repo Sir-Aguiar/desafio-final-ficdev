@@ -1,3 +1,5 @@
+import type { OrigemTrecho } from '../../documento/origem-trecho.js';
+
 export type TrechoEncontrado = {
   conteudo: string;
   titulo: string;
@@ -5,6 +7,7 @@ export type TrechoEncontrado = {
   nomeArquivo: string;
   indice: number;
   distancia: number;
+  origem: OrigemTrecho | null;
 };
 
 export type BuscaTrechos = {

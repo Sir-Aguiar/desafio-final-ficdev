@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../../common/errors/application-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { origemDoTrecho } from '../../documento/origem-trecho.js';
 import {
   TrechoRepository,
   type BuscaTrechos,
@@ -18,6 +19,7 @@ type Linha = {
   nomeArquivo: string;
   indice: number;
   distancia: number | string;
+  metadados: unknown;
 };
 
 @Injectable()
@@ -46,6 +48,7 @@ export class PrismaTrechoRepository implements TrechoRepository {
             t."documentoId",
             t."nomeArquivo",
             t.indice,
+            t.metadados,
             (t."embeddingPequeno" <=> CAST(${vetor} AS public.vector)) AS distancia
           FROM operacao."TrechoDocumento" t
           JOIN operacao."Documento" d
@@ -106,5 +109,6 @@ function paraTrecho(linha: Linha): TrechoEncontrado {
     nomeArquivo: linha.nomeArquivo,
     indice: linha.indice,
     distancia,
+    origem: origemDoTrecho(linha.metadados),
   };
 }

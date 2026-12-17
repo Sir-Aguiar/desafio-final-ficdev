@@ -27,7 +27,19 @@ const duvida = z.object({
   pergunta: z.string().min(1).max(1000),
   trechos: z
     .array(
-      z.object({ titulo: z.string().max(300), texto: z.string().max(6000) }),
+      z.object({
+        titulo: z.string().max(300),
+        texto: z.string().max(6000),
+        origem: z
+          .object({
+            pagina: z.number().int().positive().optional(),
+            linha: z.number().int().positive().optional(),
+            paragrafo: z.number().int().positive().optional(),
+            tabela: z.number().int().positive().optional(),
+            aba: z.string().max(120).optional(),
+          })
+          .nullish(),
+      }),
     )
     .max(5),
 });

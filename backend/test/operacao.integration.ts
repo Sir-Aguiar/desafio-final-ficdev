@@ -237,6 +237,7 @@ describe('Operação no PostgreSQL', () => {
         'ConteudoProcesso',
         'Documento',
         'EventoAuditoria',
+        'JobIngestao',
         'MovimentacaoProcesso',
         'PendenciaProcesso',
         'Processo',

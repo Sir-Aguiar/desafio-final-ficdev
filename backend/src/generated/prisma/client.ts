@@ -92,6 +92,11 @@ export type RecuperacaoSenha = Prisma.RecuperacaoSenhaModel
  */
 export type Documento = Prisma.DocumentoModel
 /**
+ * Model JobIngestao
+ * Uma tentativa de indexação. No máximo uma fica aberta por documento.
+ */
+export type JobIngestao = Prisma.JobIngestaoModel
+/**
  * Model RequisitoDocumental
  * 
  */

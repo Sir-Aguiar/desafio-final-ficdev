@@ -61,6 +61,7 @@ export const ModelName = {
   User: 'User',
   RecuperacaoSenha: 'RecuperacaoSenha',
   Documento: 'Documento',
+  JobIngestao: 'JobIngestao',
   RequisitoDocumental: 'RequisitoDocumental',
   PendenciaProcesso: 'PendenciaProcesso',
   VersaoRespostaProcesso: 'VersaoRespostaProcesso',
@@ -241,6 +242,24 @@ export const DocumentoScalarFieldEnum = {
 } as const
 
 export type DocumentoScalarFieldEnum = (typeof DocumentoScalarFieldEnum)[keyof typeof DocumentoScalarFieldEnum]
+
+
+export const JobIngestaoScalarFieldEnum = {
+  id: 'id',
+  documentoId: 'documentoId',
+  versao: 'versao',
+  situacao: 'situacao',
+  parametros: 'parametros',
+  mensagemFila: 'mensagemFila',
+  trechos: 'trechos',
+  codigoErro: 'codigoErro',
+  motivo: 'motivo',
+  criadoEm: 'criadoEm',
+  iniciadoEm: 'iniciadoEm',
+  concluidoEm: 'concluidoEm'
+} as const
+
+export type JobIngestaoScalarFieldEnum = (typeof JobIngestaoScalarFieldEnum)[keyof typeof JobIngestaoScalarFieldEnum]
 
 
 export const RequisitoDocumentalScalarFieldEnum = {

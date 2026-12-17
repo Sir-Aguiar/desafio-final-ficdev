@@ -31,6 +31,9 @@ describe('POST /acervo/documentos', () => {
   const buscar = vi.fn();
   const buscarGestao = vi.fn();
   const listarTrechos = vi.fn();
+  const abrirJob = vi.fn();
+  const registrarFila = vi.fn();
+  const marcarFalha = vi.fn();
 
   beforeEach(async () => {
     gravar.mockReset();
@@ -43,6 +46,18 @@ describe('POST /acervo/documentos', () => {
     buscar.mockReset();
     buscarGestao.mockReset();
     listarTrechos.mockReset();
+    abrirJob.mockReset();
+    registrarFila.mockReset();
+    marcarFalha.mockReset();
+    abrirJob.mockResolvedValue({
+      job: {
+        id: '11111111-1111-4111-8111-111111111111',
+        documentoId: servicoId,
+        versao: 1,
+        situacao: 'ENFILEIRADO',
+      },
+      novo: true,
+    });
 
     const modulo = await Test.createTestingModule({
       controllers: [DocumentoController],
@@ -50,7 +65,16 @@ describe('POST /acervo/documentos', () => {
         DocumentoService,
         {
           provide: DocumentoRepository,
-          useValue: { criar, listar, buscar, buscarGestao, listarTrechos },
+          useValue: {
+            criar,
+            listar,
+            buscar,
+            buscarGestao,
+            listarTrechos,
+            abrirJob,
+            registrarFila,
+            marcarFalha,
+          },
         },
         {
           provide: CatalogoRepository,

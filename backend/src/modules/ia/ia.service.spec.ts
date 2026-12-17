@@ -157,10 +157,29 @@ describe('IaService', () => {
     );
 
     expect(resposta).toBe('O exame exige pedido médico.\n\nFonte: Manual');
+    expect(enviado(fetchMock)).toContain('(Manual)');
     const corpo = enviado(fetchMock);
     expect(corpo).toContain('Manual');
     expect(corpo).not.toContain('99999');
     expect(usos[0]).toMatchObject({ workflow: 'WF-02', etapa: 'responder' });
+  });
+
+  it('cita página e linha junto do título da fonte', async () => {
+    responderCom({
+      encontrou: true,
+      resposta: 'Leve a receita.',
+      fontes: [1],
+    });
+    const resposta = await montar().servico.responderDuvida('WEB', 'pergunta', [
+      {
+        titulo: 'Manual',
+        texto: 'Leve a receita.',
+        origem: { pagina: 2, linha: 4 },
+      },
+    ]);
+    expect(resposta).toBe(
+      'Leve a receita.\n\nFonte: Manual (Página 2, Linha 4)',
+    );
   });
 
   it('diz que não encontrou base quando os trechos não respondem', async () => {

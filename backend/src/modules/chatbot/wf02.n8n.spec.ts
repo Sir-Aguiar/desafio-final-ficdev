@@ -77,6 +77,24 @@ describe('WF-02: dúvida com o acervo', () => {
     });
   });
 
+  it('no trecho cru, cita a página gravada na origem', () => {
+    const resposta = decidir({
+      acervo: {
+        trechos: [
+          {
+            texto: 'O exame exige pedido.',
+            titulo: 'Manual',
+            origem: { pagina: 3 },
+          },
+        ],
+      },
+      gerada: { ok: false },
+    });
+    expect(resposta.mensagem).toBe(
+      'O exame exige pedido.\n\nFonte: Manual (Página 3)',
+    );
+  });
+
   it.each([{ trechos: [] }, { error: 'status 503' }, undefined])(
     'sem trecho ou sem a rota mantém a resposta anterior',
     (acervo) => {

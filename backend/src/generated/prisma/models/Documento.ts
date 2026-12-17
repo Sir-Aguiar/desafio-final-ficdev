@@ -318,6 +318,7 @@ export type DocumentoWhereInput = {
   atualizadoEm?: Prisma.DateTimeFilter<"Documento"> | Date | string
   servico?: Prisma.XOR<Prisma.ServicoScalarRelationFilter, Prisma.ServicoWhereInput>
   cadastradoPor?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
+  jobs?: Prisma.JobIngestaoListRelationFilter
 }
 
 export type DocumentoOrderByWithRelationInput = {
@@ -341,6 +342,7 @@ export type DocumentoOrderByWithRelationInput = {
   atualizadoEm?: Prisma.SortOrder
   servico?: Prisma.ServicoOrderByWithRelationInput
   cadastradoPor?: Prisma.UserOrderByWithRelationInput
+  jobs?: Prisma.JobIngestaoOrderByRelationAggregateInput
 }
 
 export type DocumentoWhereUniqueInput = Prisma.AtLeast<{
@@ -367,6 +369,7 @@ export type DocumentoWhereUniqueInput = Prisma.AtLeast<{
   atualizadoEm?: Prisma.DateTimeFilter<"Documento"> | Date | string
   servico?: Prisma.XOR<Prisma.ServicoScalarRelationFilter, Prisma.ServicoWhereInput>
   cadastradoPor?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
+  jobs?: Prisma.JobIngestaoListRelationFilter
 }, "id">
 
 export type DocumentoOrderByWithAggregationInput = {
@@ -438,6 +441,7 @@ export type DocumentoCreateInput = {
   atualizadoEm?: Date | string
   servico: Prisma.ServicoCreateNestedOneWithoutDocumentosInput
   cadastradoPor?: Prisma.UserCreateNestedOneWithoutDocumentosInput
+  jobs?: Prisma.JobIngestaoCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoUncheckedCreateInput = {
@@ -459,6 +463,7 @@ export type DocumentoUncheckedCreateInput = {
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  jobs?: Prisma.JobIngestaoUncheckedCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoUpdateInput = {
@@ -480,6 +485,7 @@ export type DocumentoUpdateInput = {
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   servico?: Prisma.ServicoUpdateOneRequiredWithoutDocumentosNestedInput
   cadastradoPor?: Prisma.UserUpdateOneWithoutDocumentosNestedInput
+  jobs?: Prisma.JobIngestaoUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoUncheckedUpdateInput = {
@@ -501,6 +507,7 @@ export type DocumentoUncheckedUpdateInput = {
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  jobs?: Prisma.JobIngestaoUncheckedUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoCreateManyInput = {
@@ -651,6 +658,11 @@ export type DocumentoSumOrderByAggregateInput = {
   tamanhoBytes?: Prisma.SortOrder
 }
 
+export type DocumentoScalarRelationFilter = {
+  is?: Prisma.DocumentoWhereInput
+  isNot?: Prisma.DocumentoWhereInput
+}
+
 export type DocumentoCreateNestedManyWithoutServicoInput = {
   create?: Prisma.XOR<Prisma.DocumentoCreateWithoutServicoInput, Prisma.DocumentoUncheckedCreateWithoutServicoInput> | Prisma.DocumentoCreateWithoutServicoInput[] | Prisma.DocumentoUncheckedCreateWithoutServicoInput[]
   connectOrCreate?: Prisma.DocumentoCreateOrConnectWithoutServicoInput | Prisma.DocumentoCreateOrConnectWithoutServicoInput[]
@@ -744,6 +756,20 @@ export type DocumentoUpdatetagsInput = {
   push?: string | string[]
 }
 
+export type DocumentoCreateNestedOneWithoutJobsInput = {
+  create?: Prisma.XOR<Prisma.DocumentoCreateWithoutJobsInput, Prisma.DocumentoUncheckedCreateWithoutJobsInput>
+  connectOrCreate?: Prisma.DocumentoCreateOrConnectWithoutJobsInput
+  connect?: Prisma.DocumentoWhereUniqueInput
+}
+
+export type DocumentoUpdateOneRequiredWithoutJobsNestedInput = {
+  create?: Prisma.XOR<Prisma.DocumentoCreateWithoutJobsInput, Prisma.DocumentoUncheckedCreateWithoutJobsInput>
+  connectOrCreate?: Prisma.DocumentoCreateOrConnectWithoutJobsInput
+  upsert?: Prisma.DocumentoUpsertWithoutJobsInput
+  connect?: Prisma.DocumentoWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.DocumentoUpdateToOneWithWhereWithoutJobsInput, Prisma.DocumentoUpdateWithoutJobsInput>, Prisma.DocumentoUncheckedUpdateWithoutJobsInput>
+}
+
 export type DocumentoCreateWithoutServicoInput = {
   id?: string
   titulo: string
@@ -762,6 +788,7 @@ export type DocumentoCreateWithoutServicoInput = {
   criadoEm?: Date | string
   atualizadoEm?: Date | string
   cadastradoPor?: Prisma.UserCreateNestedOneWithoutDocumentosInput
+  jobs?: Prisma.JobIngestaoCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoUncheckedCreateWithoutServicoInput = {
@@ -782,6 +809,7 @@ export type DocumentoUncheckedCreateWithoutServicoInput = {
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  jobs?: Prisma.JobIngestaoUncheckedCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoCreateOrConnectWithoutServicoInput = {
@@ -852,6 +880,7 @@ export type DocumentoCreateWithoutCadastradoPorInput = {
   criadoEm?: Date | string
   atualizadoEm?: Date | string
   servico: Prisma.ServicoCreateNestedOneWithoutDocumentosInput
+  jobs?: Prisma.JobIngestaoCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoUncheckedCreateWithoutCadastradoPorInput = {
@@ -872,6 +901,7 @@ export type DocumentoUncheckedCreateWithoutCadastradoPorInput = {
   ativo?: boolean
   criadoEm?: Date | string
   atualizadoEm?: Date | string
+  jobs?: Prisma.JobIngestaoUncheckedCreateNestedManyWithoutDocumentoInput
 }
 
 export type DocumentoCreateOrConnectWithoutCadastradoPorInput = {
@@ -898,6 +928,106 @@ export type DocumentoUpdateWithWhereUniqueWithoutCadastradoPorInput = {
 export type DocumentoUpdateManyWithWhereWithoutCadastradoPorInput = {
   where: Prisma.DocumentoScalarWhereInput
   data: Prisma.XOR<Prisma.DocumentoUpdateManyMutationInput, Prisma.DocumentoUncheckedUpdateManyWithoutCadastradoPorInput>
+}
+
+export type DocumentoCreateWithoutJobsInput = {
+  id?: string
+  titulo: string
+  tipo: string
+  descricao?: string | null
+  autor?: string | null
+  inicioVigencia?: Date | string | null
+  fimVigencia?: Date | string | null
+  tags?: Prisma.DocumentoCreatetagsInput | string[]
+  modeloEmbedding: string
+  chaveArquivo: string
+  nomeArquivo: string
+  mimeType: string
+  tamanhoBytes: number
+  ativo?: boolean
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+  servico: Prisma.ServicoCreateNestedOneWithoutDocumentosInput
+  cadastradoPor?: Prisma.UserCreateNestedOneWithoutDocumentosInput
+}
+
+export type DocumentoUncheckedCreateWithoutJobsInput = {
+  id?: string
+  titulo: string
+  tipo: string
+  servicoId: string
+  cadastradoPorId?: string | null
+  descricao?: string | null
+  autor?: string | null
+  inicioVigencia?: Date | string | null
+  fimVigencia?: Date | string | null
+  tags?: Prisma.DocumentoCreatetagsInput | string[]
+  modeloEmbedding: string
+  chaveArquivo: string
+  nomeArquivo: string
+  mimeType: string
+  tamanhoBytes: number
+  ativo?: boolean
+  criadoEm?: Date | string
+  atualizadoEm?: Date | string
+}
+
+export type DocumentoCreateOrConnectWithoutJobsInput = {
+  where: Prisma.DocumentoWhereUniqueInput
+  create: Prisma.XOR<Prisma.DocumentoCreateWithoutJobsInput, Prisma.DocumentoUncheckedCreateWithoutJobsInput>
+}
+
+export type DocumentoUpsertWithoutJobsInput = {
+  update: Prisma.XOR<Prisma.DocumentoUpdateWithoutJobsInput, Prisma.DocumentoUncheckedUpdateWithoutJobsInput>
+  create: Prisma.XOR<Prisma.DocumentoCreateWithoutJobsInput, Prisma.DocumentoUncheckedCreateWithoutJobsInput>
+  where?: Prisma.DocumentoWhereInput
+}
+
+export type DocumentoUpdateToOneWithWhereWithoutJobsInput = {
+  where?: Prisma.DocumentoWhereInput
+  data: Prisma.XOR<Prisma.DocumentoUpdateWithoutJobsInput, Prisma.DocumentoUncheckedUpdateWithoutJobsInput>
+}
+
+export type DocumentoUpdateWithoutJobsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  titulo?: Prisma.StringFieldUpdateOperationsInput | string
+  tipo?: Prisma.StringFieldUpdateOperationsInput | string
+  descricao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  autor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inicioVigencia?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  fimVigencia?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  tags?: Prisma.DocumentoUpdatetagsInput | string[]
+  modeloEmbedding?: Prisma.StringFieldUpdateOperationsInput | string
+  chaveArquivo?: Prisma.StringFieldUpdateOperationsInput | string
+  nomeArquivo?: Prisma.StringFieldUpdateOperationsInput | string
+  mimeType?: Prisma.StringFieldUpdateOperationsInput | string
+  tamanhoBytes?: Prisma.IntFieldUpdateOperationsInput | number
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  servico?: Prisma.ServicoUpdateOneRequiredWithoutDocumentosNestedInput
+  cadastradoPor?: Prisma.UserUpdateOneWithoutDocumentosNestedInput
+}
+
+export type DocumentoUncheckedUpdateWithoutJobsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  titulo?: Prisma.StringFieldUpdateOperationsInput | string
+  tipo?: Prisma.StringFieldUpdateOperationsInput | string
+  servicoId?: Prisma.StringFieldUpdateOperationsInput | string
+  cadastradoPorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  descricao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  autor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inicioVigencia?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  fimVigencia?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  tags?: Prisma.DocumentoUpdatetagsInput | string[]
+  modeloEmbedding?: Prisma.StringFieldUpdateOperationsInput | string
+  chaveArquivo?: Prisma.StringFieldUpdateOperationsInput | string
+  nomeArquivo?: Prisma.StringFieldUpdateOperationsInput | string
+  mimeType?: Prisma.StringFieldUpdateOperationsInput | string
+  tamanhoBytes?: Prisma.IntFieldUpdateOperationsInput | number
+  ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
 export type DocumentoCreateManyServicoInput = {
@@ -938,6 +1068,7 @@ export type DocumentoUpdateWithoutServicoInput = {
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   cadastradoPor?: Prisma.UserUpdateOneWithoutDocumentosNestedInput
+  jobs?: Prisma.JobIngestaoUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoUncheckedUpdateWithoutServicoInput = {
@@ -958,6 +1089,7 @@ export type DocumentoUncheckedUpdateWithoutServicoInput = {
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  jobs?: Prisma.JobIngestaoUncheckedUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoUncheckedUpdateManyWithoutServicoInput = {
@@ -1018,6 +1150,7 @@ export type DocumentoUpdateWithoutCadastradoPorInput = {
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   servico?: Prisma.ServicoUpdateOneRequiredWithoutDocumentosNestedInput
+  jobs?: Prisma.JobIngestaoUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoUncheckedUpdateWithoutCadastradoPorInput = {
@@ -1038,6 +1171,7 @@ export type DocumentoUncheckedUpdateWithoutCadastradoPorInput = {
   ativo?: Prisma.BoolFieldUpdateOperationsInput | boolean
   criadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   atualizadoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  jobs?: Prisma.JobIngestaoUncheckedUpdateManyWithoutDocumentoNestedInput
 }
 
 export type DocumentoUncheckedUpdateManyWithoutCadastradoPorInput = {
@@ -1061,6 +1195,35 @@ export type DocumentoUncheckedUpdateManyWithoutCadastradoPorInput = {
 }
 
 
+/**
+ * Count Type DocumentoCountOutputType
+ */
+
+export type DocumentoCountOutputType = {
+  jobs: number
+}
+
+export type DocumentoCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  jobs?: boolean | DocumentoCountOutputTypeCountJobsArgs
+}
+
+/**
+ * DocumentoCountOutputType without action
+ */
+export type DocumentoCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the DocumentoCountOutputType
+   */
+  select?: Prisma.DocumentoCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * DocumentoCountOutputType without action
+ */
+export type DocumentoCountOutputTypeCountJobsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.JobIngestaoWhereInput
+}
+
 
 export type DocumentoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1083,6 +1246,8 @@ export type DocumentoSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   atualizadoEm?: boolean
   servico?: boolean | Prisma.ServicoDefaultArgs<ExtArgs>
   cadastradoPor?: boolean | Prisma.Documento$cadastradoPorArgs<ExtArgs>
+  jobs?: boolean | Prisma.Documento$jobsArgs<ExtArgs>
+  _count?: boolean | Prisma.DocumentoCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["documento"]>
 
 export type DocumentoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1156,6 +1321,8 @@ export type DocumentoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs 
 export type DocumentoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   servico?: boolean | Prisma.ServicoDefaultArgs<ExtArgs>
   cadastradoPor?: boolean | Prisma.Documento$cadastradoPorArgs<ExtArgs>
+  jobs?: boolean | Prisma.Documento$jobsArgs<ExtArgs>
+  _count?: boolean | Prisma.DocumentoCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type DocumentoIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   servico?: boolean | Prisma.ServicoDefaultArgs<ExtArgs>
@@ -1171,6 +1338,7 @@ export type $DocumentoPayload<ExtArgs extends runtime.Types.Extensions.InternalA
   objects: {
     servico: Prisma.$ServicoPayload<ExtArgs>
     cadastradoPor: Prisma.$UserPayload<ExtArgs> | null
+    jobs: Prisma.$JobIngestaoPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1587,6 +1755,7 @@ export interface Prisma__DocumentoClient<T, Null = never, ExtArgs extends runtim
   readonly [Symbol.toStringTag]: "PrismaPromise"
   servico<T extends Prisma.ServicoDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ServicoDefaultArgs<ExtArgs>>): Prisma.Prisma__ServicoClient<runtime.Types.Result.GetResult<Prisma.$ServicoPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   cadastradoPor<T extends Prisma.Documento$cadastradoPorArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Documento$cadastradoPorArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  jobs<T extends Prisma.Documento$jobsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Documento$jobsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$JobIngestaoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2051,6 +2220,30 @@ export type Documento$cadastradoPorArgs<ExtArgs extends runtime.Types.Extensions
    */
   include?: Prisma.UserInclude<ExtArgs> | null
   where?: Prisma.UserWhereInput
+}
+
+/**
+ * Documento.jobs
+ */
+export type Documento$jobsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the JobIngestao
+   */
+  select?: Prisma.JobIngestaoSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the JobIngestao
+   */
+  omit?: Prisma.JobIngestaoOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.JobIngestaoInclude<ExtArgs> | null
+  where?: Prisma.JobIngestaoWhereInput
+  orderBy?: Prisma.JobIngestaoOrderByWithRelationInput | Prisma.JobIngestaoOrderByWithRelationInput[]
+  cursor?: Prisma.JobIngestaoWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.JobIngestaoScalarFieldEnum | Prisma.JobIngestaoScalarFieldEnum[]
 }
 
 /**

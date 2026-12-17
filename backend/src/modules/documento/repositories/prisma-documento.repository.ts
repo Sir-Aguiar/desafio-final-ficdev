@@ -3,12 +3,17 @@ import { ApplicationError } from '../../../common/errors/application-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { persistir } from '../../../infra/prisma/db.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { origemDoTrecho, versaoDoTrecho } from '../origem-trecho.js';
 import {
   DocumentoRepository,
   type AtualizacaoDocumento,
   type CadastroDocumento,
   type DocumentoGestao,
   type FiltroDocumento,
+  type FiltroIngestao,
+  type JobAberto,
+  type JobListado,
+  type OrigemDoJob,
 } from './documento.repository.js';
 
 const selecaoDocumento = {
@@ -43,7 +48,10 @@ const selecaoTrecho = {
   conteudo: true,
   modeloEmbedding: true,
   criadoEm: true,
+  metadados: true,
 } satisfies Prisma.TrechoDocumentoSelect;
+
+const PRAZO_JOB_ABERTO_MS = 10 * 60 * 1000;
 
 type LinhaGestao = Prisma.DocumentoGetPayload<{ select: typeof selecaoGestao }>;
 type Banco = Prisma.TransactionClient;
@@ -240,7 +248,7 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
     const where = { documentoId };
     return persistir(() =>
       this.prisma.$transaction(async (tx) => {
-        const [trechos, total] = await Promise.all([
+        const [linhas, total] = await Promise.all([
           tx.trechoDocumento.findMany({
             where,
             select: selecaoTrecho,
@@ -250,7 +258,14 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
           }),
           tx.trechoDocumento.count({ where }),
         ]);
-        return { trechos, total };
+        return {
+          trechos: linhas.map(({ metadados, ...trecho }) => ({
+            ...trecho,
+            origem: origemDoTrecho(metadados),
+            versao: versaoDoTrecho(metadados),
+          })),
+          total,
+        };
       }),
     );
   }
@@ -311,4 +326,173 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
       }),
     );
   }
+
+  abrirJob(documento: OrigemDoJob) {
+    return persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${documento.id}))`;
+        const aberto = await tx.jobIngestao.findFirst({
+          where: {
+            documentoId: documento.id,
+            situacao: { in: ['ENFILEIRADO', 'PROCESSANDO'] },
+          },
+          select: selecaoJob,
+        });
+        const agora = new Date();
+        if (aberto && !jobExpirado(aberto, agora)) {
+          return { job: paraJob(aberto), novo: false };
+        }
+        if (aberto) {
+          await tx.jobIngestao.update({
+            where: { id: aberto.id },
+            data: {
+              situacao: 'FALHOU',
+              codigoErro: 'TEMPO_ESGOTADO',
+              motivo:
+                'A indexação anterior não terminou no prazo. Uma nova tentativa foi enfileirada.',
+              concluidoEm: agora,
+            },
+          });
+        }
+        const ultimo = await tx.jobIngestao.aggregate({
+          where: { documentoId: documento.id },
+          _max: { versao: true },
+        });
+        const criado = await tx.jobIngestao.create({
+          data: {
+            documentoId: documento.id,
+            versao: (ultimo._max.versao ?? 0) + 1,
+            situacao: 'ENFILEIRADO',
+            parametros: parametrosDoJob(documento),
+          },
+          select: selecaoJob,
+        });
+        return { job: paraJob(criado), novo: true };
+      }),
+    );
+  }
+
+  registrarFila(id: string, mensagemFila: string) {
+    return persistir(async () => {
+      await this.prisma.jobIngestao.update({
+        where: { id },
+        data: { mensagemFila },
+      });
+    });
+  }
+
+  marcarFalha(id: string, codigoErro: string, motivo: string) {
+    return persistir(async () => {
+      await this.prisma.jobIngestao.updateMany({
+        where: { id, situacao: { not: 'INDEXADO' } },
+        data: {
+          situacao: 'FALHOU',
+          codigoErro,
+          motivo,
+          concluidoEm: new Date(),
+        },
+      });
+    });
+  }
+
+  listarJobs({ page, limit, situacao }: FiltroIngestao) {
+    const where = situacao ? { situacao } : {};
+    return persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        const [linhas, total] = await Promise.all([
+          tx.jobIngestao.findMany({
+            where,
+            select: selecaoJobLista,
+            orderBy: [{ criadoEm: 'desc' }, { versao: 'desc' }],
+            skip: (page - 1) * limit,
+            take: limit,
+          }),
+          tx.jobIngestao.count({ where }),
+        ]);
+        return {
+          jobs: linhas.map(paraJobLista),
+          total,
+        };
+      }),
+    );
+  }
+}
+
+const selecaoJob = {
+  id: true,
+  documentoId: true,
+  versao: true,
+  situacao: true,
+  criadoEm: true,
+  iniciadoEm: true,
+} satisfies Prisma.JobIngestaoSelect;
+
+const selecaoJobLista = {
+  id: true,
+  documentoId: true,
+  versao: true,
+  situacao: true,
+  parametros: true,
+  trechos: true,
+  codigoErro: true,
+  motivo: true,
+  criadoEm: true,
+  iniciadoEm: true,
+  concluidoEm: true,
+  documento: { select: { titulo: true, ativo: true } },
+} satisfies Prisma.JobIngestaoSelect;
+
+type LinhaJob = Prisma.JobIngestaoGetPayload<{ select: typeof selecaoJob }>;
+type LinhaJobLista = Prisma.JobIngestaoGetPayload<{
+  select: typeof selecaoJobLista;
+}>;
+
+function paraJob(linha: LinhaJob): JobAberto {
+  return {
+    id: linha.id,
+    documentoId: linha.documentoId,
+    versao: linha.versao,
+    situacao: linha.situacao,
+  };
+}
+
+function paraJobLista(linha: LinhaJobLista): JobListado {
+  const { documento, ...job } = linha;
+  return {
+    ...job,
+    documentoTitulo: documento.titulo,
+    documentoAtivo: documento.ativo,
+  };
+}
+
+function jobExpirado(
+  job: { criadoEm: Date; iniciadoEm: Date | null },
+  agora: Date,
+) {
+  const marco = job.iniciadoEm ?? job.criadoEm;
+  return agora.getTime() - marco.getTime() > PRAZO_JOB_ABERTO_MS;
+}
+
+function parametrosDoJob(documento: OrigemDoJob): Prisma.InputJsonValue {
+  return {
+    titulo: documento.titulo,
+    tipo: documento.tipo,
+    servicoId: documento.servicoId,
+    modeloEmbedding: documento.modeloEmbedding,
+    nomeArquivo: documento.nomeArquivo,
+    mimeType: documento.mimeType,
+    tamanhoBytes: documento.tamanhoBytes,
+    descricao: documento.descricao ?? null,
+    autor: documento.autor ?? null,
+    inicioVigencia: dataIso(documento.inicioVigencia),
+    fimVigencia: dataIso(documento.fimVigencia),
+    tags: documento.tags ?? [],
+  };
+}
+
+function dataIso(data?: Date | null) {
+  if (!data) return null;
+  const dia = String(data.getUTCDate()).padStart(2, '0');
+  const mes = String(data.getUTCMonth() + 1).padStart(2, '0');
+  return `${data.getUTCFullYear()}-${mes}-${dia}`;
 }

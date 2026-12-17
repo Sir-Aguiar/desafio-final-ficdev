@@ -407,6 +407,7 @@ export const ModelName = {
   User: 'User',
   RecuperacaoSenha: 'RecuperacaoSenha',
   Documento: 'Documento',
+  JobIngestao: 'JobIngestao',
   RequisitoDocumental: 'RequisitoDocumental',
   PendenciaProcesso: 'PendenciaProcesso',
   VersaoRespostaProcesso: 'VersaoRespostaProcesso',
@@ -432,7 +433,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1173,6 +1174,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.DocumentoCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.DocumentoCountAggregateOutputType> | number
+        }
+      }
+    }
+    JobIngestao: {
+      payload: Prisma.$JobIngestaoPayload<ExtArgs>
+      fields: Prisma.JobIngestaoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.JobIngestaoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.JobIngestaoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        findFirst: {
+          args: Prisma.JobIngestaoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.JobIngestaoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        findMany: {
+          args: Prisma.JobIngestaoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>[]
+        }
+        create: {
+          args: Prisma.JobIngestaoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        createMany: {
+          args: Prisma.JobIngestaoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.JobIngestaoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>[]
+        }
+        delete: {
+          args: Prisma.JobIngestaoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        update: {
+          args: Prisma.JobIngestaoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        deleteMany: {
+          args: Prisma.JobIngestaoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.JobIngestaoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.JobIngestaoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>[]
+        }
+        upsert: {
+          args: Prisma.JobIngestaoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JobIngestaoPayload>
+        }
+        aggregate: {
+          args: Prisma.JobIngestaoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateJobIngestao>
+        }
+        groupBy: {
+          args: Prisma.JobIngestaoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.JobIngestaoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.JobIngestaoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.JobIngestaoCountAggregateOutputType> | number
         }
       }
     }
@@ -2109,6 +2184,24 @@ export const DocumentoScalarFieldEnum = {
 export type DocumentoScalarFieldEnum = (typeof DocumentoScalarFieldEnum)[keyof typeof DocumentoScalarFieldEnum]
 
 
+export const JobIngestaoScalarFieldEnum = {
+  id: 'id',
+  documentoId: 'documentoId',
+  versao: 'versao',
+  situacao: 'situacao',
+  parametros: 'parametros',
+  mensagemFila: 'mensagemFila',
+  trechos: 'trechos',
+  codigoErro: 'codigoErro',
+  motivo: 'motivo',
+  criadoEm: 'criadoEm',
+  iniciadoEm: 'iniciadoEm',
+  concluidoEm: 'concluidoEm'
+} as const
+
+export type JobIngestaoScalarFieldEnum = (typeof JobIngestaoScalarFieldEnum)[keyof typeof JobIngestaoScalarFieldEnum]
+
+
 export const RequisitoDocumentalScalarFieldEnum = {
   id: 'id',
   servicoId: 'servicoId',
@@ -2497,6 +2590,20 @@ export type ListEnumEventoFieldRefInput<$PrismaModel> = FieldRefInputType<$Prism
 
 
 /**
+ * Reference to a field of type 'SituacaoIngestao'
+ */
+export type EnumSituacaoIngestaoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SituacaoIngestao'>
+    
+
+
+/**
+ * Reference to a field of type 'SituacaoIngestao[]'
+ */
+export type ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SituacaoIngestao[]'>
+    
+
+
+/**
  * Reference to a field of type 'TipoPendencia'
  */
 export type EnumTipoPendenciaFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TipoPendencia'>
@@ -2712,6 +2819,7 @@ export type GlobalOmitConfig = {
   user?: Prisma.UserOmit
   recuperacaoSenha?: Prisma.RecuperacaoSenhaOmit
   documento?: Prisma.DocumentoOmit
+  jobIngestao?: Prisma.JobIngestaoOmit
   requisitoDocumental?: Prisma.RequisitoDocumentalOmit
   pendenciaProcesso?: Prisma.PendenciaProcessoOmit
   versaoRespostaProcesso?: Prisma.VersaoRespostaProcessoOmit
