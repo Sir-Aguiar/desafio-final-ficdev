@@ -10,6 +10,7 @@ import {
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
 import { cenarios, situacoes, TIPO_DENUNCIA, vereditos } from '../item/item.js';
+import { pareceDenuncia } from '../ia/protecao-denuncia.js';
 import { AnexoService } from '../anexo/anexo.service.js';
 import type { Minuta } from './minuta.js';
 import {
@@ -388,7 +389,10 @@ export class ConversaService {
         registroDisponivel: await this.itens.disponivel(),
       });
       // N-1: com coleta em andamento, o texto nunca vai ao workflow de dúvida.
-      if (decisao.acao === 'duvida' && emColeta(atual))
+      if (
+        decisao.acao === 'duvida' &&
+        (emColeta(atual) || (texto !== null && pareceDenuncia(texto)))
+      )
         throw new Error('Ação recusada.');
     } catch (erro) {
       this.registrarFalha('conduzir', erro);

@@ -14,17 +14,15 @@ async function bootstrap() {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const inicio = Date.now();
     res.on('finish', () => {
+      const rota: unknown = req.route?.path;
       http.log(
-        `${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - inicio}ms`,
+        `${req.method} ${typeof rota === 'string' ? rota : '(sem rota)'} ${res.statusCode} ${Date.now() - inicio}ms`,
       );
     });
     next();
   });
 
-  app.useGlobalFilters(
-    new ZodValidationFilter(),
-    new ArquivoGrandeFilter(),
-  );
+  app.useGlobalFilters(new ZodValidationFilter(), new ArquivoGrandeFilter());
   app.enableShutdownHooks();
 
   // CORS

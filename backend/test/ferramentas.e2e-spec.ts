@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/infra/prisma/prisma.service.js';
 import { RedisService } from './../src/infra/redis/redis.service.js';
+import { RespostaService } from './../src/modules/rag/resposta.service.js';
 import { RagService } from './../src/modules/rag/rag.service.js';
 
 process.env.REDIS_URL ??= 'redis://127.0.0.1:6379';
@@ -16,6 +17,7 @@ process.env.CHATBOT_API_TOKEN = 't'.repeat(40);
 describe('Ferramentas do n8n (e2e)', () => {
   let app: INestApplication<App>;
   const buscar = vi.fn();
+  const responder = vi.fn();
 
   beforeAll(async () => {
     const modulo = await Test.createTestingModule({ imports: [AppModule] })
@@ -25,6 +27,8 @@ describe('Ferramentas do n8n (e2e)', () => {
       .useValue({ client: {} })
       .overrideProvider(RagService)
       .useValue({ buscar })
+      .overrideProvider(RespostaService)
+      .useValue({ responder })
       .compile();
     app = modulo.createNestApplication();
     await app.init();
@@ -32,7 +36,7 @@ describe('Ferramentas do n8n (e2e)', () => {
 
   afterAll(() => app.close());
 
-  it.each(['registrar', 'consultar', 'buscar-trechos'])(
+  it.each(['registrar', 'consultar', 'buscar-trechos', 'responder'])(
     '%s exige o token',
     async (nome) => {
       const rota = `/chatbot/ferramentas/${nome}`;
@@ -82,6 +86,7 @@ describe('Ferramentas do n8n (e2e)', () => {
         },
       ],
     });
+    expect(resposta.text).not.toMatch(/[^ -~]/);
     expect(JSON.stringify(resposta.body)).not.toContain('embedding');
     expect(buscar).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -90,6 +95,38 @@ describe('Ferramentas do n8n (e2e)', () => {
         limite: 4,
       }),
     );
+  });
+
+  it('envia terapêutica como JSON ASCII e preserva o canal Web', async () => {
+    const resultado = {
+      resposta: 'Confira a orientação terapêutica.',
+      fontes: [{ titulo: 'Guia de orientação', documentoId: 'ficticio' }],
+      servicoCodigo: 'SES04',
+      servicoNome: 'Consulta',
+    };
+    responder.mockResolvedValue(resultado);
+    const entrada = {
+      pergunta: 'Onde encontro orientação terapêutica?',
+      servicoCodigo: 'SES04',
+      canal: 'WEB',
+      limite: 5,
+    };
+    const resposta = await request(app.getHttpServer())
+      .post('/chatbot/ferramentas/responder')
+      .set('Authorization', `Bearer ${'t'.repeat(40)}`)
+      .send(entrada)
+      .expect(200);
+
+    expect(resposta.text).not.toMatch(/[^ -~]/);
+    expect(resposta.body).toEqual(resultado);
+    expect(responder).toHaveBeenCalledWith(entrada);
+  });
+
+  it('retira a rota duplicada de geração', async () => {
+    await request(app.getHttpServer())
+      .post('/chatbot/ferramentas/responder-duvida')
+      .set('Authorization', `Bearer ${'t'.repeat(40)}`)
+      .expect(404);
   });
 
   it.each([

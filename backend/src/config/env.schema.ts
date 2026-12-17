@@ -91,11 +91,11 @@ export const envSchema = z
     // Conversa e respostas geradas (F-20, F-22). Preços em USD por 1 milhão de tokens,
     // só para estimar o custo gravado em F-21.
     OPENAI_MODELO: z.preprocess(
-      (valor) => (valor === undefined || valor === '' ? 'gpt-4o-mini' : valor),
+      (valor) => (valor === undefined || valor === '' ? 'gpt-4.1-mini' : valor),
       z.string().trim().min(1),
     ),
-    OPENAI_PRECO_ENTRADA: preco('0.15'),
-    OPENAI_PRECO_SAIDA: preco('0.6'),
+    OPENAI_PRECO_ENTRADA: preco('0.40'),
+    OPENAI_PRECO_SAIDA: preco('1.60'),
     RAG_DISTANCIA_MAXIMA: z.preprocess(
       (valor) => (valor === undefined || valor === '' ? '0.6' : valor),
       z

@@ -9,6 +9,12 @@ import {
 } from './trecho.repository.js';
 
 const DIMENSAO = 1536;
+
+const servicoSelect = {
+  codigo: true,
+  nome: true,
+  descricao: true,
+} satisfies Prisma.ServicoSelect;
 const MENSAGEM = 'Não foi possível consultar o acervo.';
 
 type Linha = {
@@ -23,6 +29,20 @@ type Linha = {
 @Injectable()
 export class PrismaTrechoRepository implements TrechoRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  async servicosAtivos() {
+    return consultar(() =>
+      this.prisma.servico.findMany({
+        // Só serviços que oferecem orientação: a dúvida é registrada nessa categoria.
+        where: {
+          ativo: true,
+          categorias: { some: { categoriaCodigo: 'ORIENTACOES', ativo: true } },
+        },
+        select: servicoSelect,
+        orderBy: { codigo: 'asc' },
+      }),
+    );
+  }
 
   async servicoAtivoPorCodigo(codigo: string): Promise<{ id: string } | null> {
     return consultar(() =>

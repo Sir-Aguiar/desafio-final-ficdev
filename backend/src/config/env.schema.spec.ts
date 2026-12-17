@@ -69,9 +69,9 @@ describe('validateEnv', () => {
       ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
-      OPENAI_MODELO: 'gpt-4o-mini',
-      OPENAI_PRECO_ENTRADA: 0.15,
-      OPENAI_PRECO_SAIDA: 0.6,
+      OPENAI_MODELO: 'gpt-4.1-mini',
+      OPENAI_PRECO_ENTRADA: 0.40,
+      OPENAI_PRECO_SAIDA: 1.60,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
@@ -97,9 +97,9 @@ describe('validateEnv', () => {
       ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
-      OPENAI_MODELO: 'gpt-4o-mini',
-      OPENAI_PRECO_ENTRADA: 0.15,
-      OPENAI_PRECO_SAIDA: 0.6,
+      OPENAI_MODELO: 'gpt-4.1-mini',
+      OPENAI_PRECO_ENTRADA: 0.40,
+      OPENAI_PRECO_SAIDA: 1.60,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });

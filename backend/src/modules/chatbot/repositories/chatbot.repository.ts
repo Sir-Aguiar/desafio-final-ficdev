@@ -1,7 +1,11 @@
 import type {
+  Canal,
   CodigoCategoria,
   Prisma,
 } from '../../../generated/prisma/client.js';
+
+/** Atendimento de orientação lido pelas views do painel (`analitico`). */
+export type OrientacaoRegistrada = { canal: Canal };
 
 export type RecebimentoChatbot = {
   id: string;
@@ -22,5 +26,7 @@ export abstract class ChatbotRepository {
     tipo: string;
     servicoCategoriaId?: string;
     resumo: Prisma.InputJsonObject;
+    /** Só na primeira gravação do recebimento: reentrega não duplica. */
+    orientacao?: OrientacaoRegistrada;
   }): Promise<RecebimentoChatbot>;
 }

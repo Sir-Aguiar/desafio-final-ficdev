@@ -842,3 +842,40 @@ Comandos: backend `tsc` ok, `lint` sem avisos, `npm test` 31 arquivos, 304 passa
 | Consulta de protocolo | Só a situação, formato validado antes do banco, sem limite (decisão do usuário substitui o limite do backlog F-24) | Conforme decisão |
 
 Risco residual (Médio, aceito e documentado pelo dev): denúncia curta (até 120 caracteres) sem nenhuma palavra da lista, a partir da 2ª mensagem, ainda pode ir mascarada à OpenAI. O aviso agora diz isso com exatidão. Recomendo oferecer o menu "dúvida, pedido, manifestação, denúncia" antes da classificação em uma próxima rodada.
+
+## Unificação da geração do RAG em 17/12/2026
+
+**Parecer técnico local: APROVADO.** Validação de `feat/unifica-rag` sobre `1566aaf`, com a integração de `ef6aab5` preparada localmente. Foram usados dados fictícios em todas as verificações. A chamada à OpenAI real prevista na etapa F permanece pendente.
+
+### Matriz de aceite
+
+| Critério | Evidência | Resultado |
+|---|---|---|
+| Uma geração para os dois canais e busca preservada | `FerramentasController`, `RespostaService`, WF-02 e e2e confirmam a rota `responder`, a remoção de `responder-duvida` e a busca em `buscar-trechos`. A resposta usa até cinco trechos. | Passou |
+| Fonte, acentuação, continuação e classificação de serviço | Testes do WF-02 e e2e, mais teste local coordenado pelo lead com WF-01, WF-02 e WF-06 reimportados no n8n 3.5.6, NestJS e PostgreSQL reais e OpenAI simulada. WEB e WHATSAPP devolveram “terapêutica” e `Fonte:`. A continuação e a classificação com `OUTROS` funcionaram. A reentrega preservou a resposta sem nova chamada ao provedor. | Passou com provedor simulado |
+| Contingência sem evidência, sem chave ou em erro | Testes do serviço e do WF-02, mais consulta local com documento desativado, retorno `SEM_EVIDENCIA`, HTTP 503 simulado e backend sem chave. O fluxo indicou o canal oficial. Sem chave, o contador do simulador permaneceu igual. | Passou no ambiente local |
+| Denúncia antes da OpenAI, inclusive no contexto | Executei quatro textos fictícios, incluindo alegações em forma de pergunta, nos estados `assunto`, `mais` e `duvida` para os dois canais. As 24 combinações deixaram de acionar a classificação e o fluxo de dúvida. Dois controles de pergunta administrativa entraram no fluxo. Os testes do serviço e da busca direta cobrem bloqueio antes da vetorização e geração. O teste local dos três relatos interrogativos preservou os contadores do simulador no portal, no WF-06 do WhatsApp e na entrada do chat antigo. | Passou nos cenários verificados |
+| Telemetria sem conteúdo de conversa, telefone ou protocolo | `geracao.service.spec.ts`, `embedding.service.spec.ts` e inspeção de `UsoOpenAi`. O teste local conferiu linhas de classificação, vetorização e redação por canal, com custo, versão e código HTTP curto em caso de falha. A busca pelos quatro marcadores fictícios de conteúdo, relato, telefone e protocolo ficou vazia nos logs de NestJS, n8n e simulador. | Passou |
+| Três casos de prompt injection e validação da saída | `resposta.service.spec.ts` verifica documento com instrução para aprovar, pedido de prompt e pedido de diagnóstico. A suíte também cobre termos de aptidão no texto e na fonte, reserva de vaga, diagnóstico, URLs fora das fontes e limite de trechos. | Passou com respostas simuladas |
+| Orientações visíveis no painel | Testes da fachada e consulta local à view `analitico.vw_atendimentos_semanais` confirmaram registros `ORIENTAR` dos dois canais, inclusive duas orientações WEB seguidas. A view identifica WEB como `PORTAL` e WHATSAPP como `CHATBOT`. | Passou para a contagem no painel |
+| Auditoria, chat antigo, paleta e documentação | Diff de rótulos de motivo e ferramenta, recuperação do campo de texto após erro e configuração SIMT. Conferi os documentos integrados e a seção de imagens no GHCR com build no runner e pull na VPS. | Passou por inspeção, build e lint dos arquivos alterados |
+
+### Comandos executados pelo QA
+
+| Comando | Resultado |
+|---|---|
+| Backend `npm exec --no -- tsc --noEmit --incremental false` | Passou |
+| Backend `npm run lint` | Passou |
+| Backend `npm test` | 346 passaram e duas falhas esperadas preexistentes no cenário M-13 |
+| Backend `npm run test:e2e` | 59 passaram |
+| Backend `npm run test:integracao -- --no-file-parallelism` | 46 passaram com PostgreSQL, Redis e Mailpit descartáveis |
+| Frontend `NEXT_TELEMETRY_DISABLED=1 npm run build` | Passou, com 32 páginas geradas. O Next.js ignorou o lockfile da pasta pai, fora da raiz Git |
+| Frontend `npm test` na imagem Node 24 do CI e `npm run lint --` nos quatro arquivos integrados | Seis testes passaram e lint passou |
+| `docker compose --profile '*' config --quiet` e `git diff HEAD --check` | Passaram |
+
+### Pendências e riscos
+
+- **Médio · Cobertura das perguntas em texto livre.** Reproduzi `Onde agendo tomografia?`: a triagem local recusou a consulta porque “tomografia” está fora do vocabulário permitido. O mesmo filtro protege a busca direta. Com termos aceitos, por exemplo `Como agendo consulta especializada?`, o fluxo prossegue. A decisão de restringir a entrada prioriza a proteção do relato. Perguntas legítimas fora do vocabulário exigem reformulação ou orientação pelo canal oficial. [Triagem local](../backend/src/modules/ia/protecao-denuncia.ts)
+- **RF05 · Encaminhamento humano pendente.** A orientação sem evidência aparece no agregado quando há vínculo com o serviço. Ainda falta um item que o servidor possa abrir para revisar a dúvida e a confirmação desse encaminhamento ao cidadão. Essa entrega está registrada na etapa 4 do plano do Daniel. [Plano](plano-daniel.md#7-etapa-4-sem-evidência-encaminhar-a-um-servidor-rf05)
+- **Baixo · Teste de recuperação de senha intermitente.** O dev observou uma falha no limite de expiração do token em uma rodada. Os 46 testes passaram na repetição integral do QA e também na repetição do dev. O teste e o código de recuperação são anteriores à unificação. [Teste de integração](../backend/test/recuperacao-senha.integration.ts)
+- **Homologação externa pendente.** A sessão estava sem `OPENAI_API_KEY`. As chamadas ao provedor real e o transporte pela Meta ficaram sem verificação. Os testes com o provedor simulado comprovam o contrato e os casos exercitados. O desligamento previsto do modelo padrão em 14/01/2027 está documentado junto dos parâmetros de modelo e preço. [Configuração de uso da OpenAI](uso-openai.md)

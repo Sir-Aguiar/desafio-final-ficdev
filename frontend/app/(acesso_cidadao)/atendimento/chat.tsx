@@ -97,6 +97,8 @@ export default function Atendimento() {
       });
       const resposta = (await retorno.json()) as Resposta;
       if (!retorno.ok) {
+        // Devolve o texto ao campo para corrigir ou reenviar.
+        setTexto((atual) => atual || turno.texto || "");
         setErro(resposta.mensagem || "Tente enviar de novo.");
         if (retorno.status === 400) setPendente(undefined);
         return;
@@ -122,8 +124,8 @@ export default function Atendimento() {
         ),
       );
       setPendente(undefined);
-      setTexto("");
     } catch {
+      setTexto((atual) => atual || turno.texto || "");
       setErro("Sua mensagem continua aqui. Tente enviar de novo.");
     } finally {
       setOcupado(false);
@@ -152,6 +154,8 @@ export default function Atendimento() {
     e.preventDefault();
     const mensagem = texto.trim();
     if (!mensagem) return;
+    // O campo esvazia no envio: a pergunta já aparece na conversa.
+    setTexto("");
     if (rascunho?.texto === mensagem && conversa) {
       void transmitir(conversa, rascunho);
       return;
@@ -162,7 +166,7 @@ export default function Atendimento() {
       !conversa?.mensagens.length && grupo?.codigos.length === 1
         ? grupo.codigos[0]
         : undefined;
-    const alvo = conversa ?? iniciar(false, texto);
+    const alvo = conversa ?? iniciar();
     enviar({ tipo: "ORIENTAR" }, mensagem, mensagem, alvo, servico);
   }
 

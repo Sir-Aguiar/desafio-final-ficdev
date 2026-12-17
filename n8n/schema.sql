@@ -215,6 +215,8 @@ BEGIN
     INSERT INTO chatbot_hml.atendimentos (atendimento_id, envelope)
     VALUES (atendimento, event_envelope) RETURNING chatbot_hml.atendimentos.event_id INTO event_id;
     IF action IN ('CREATE_MINUTA_SOLICITACAO', 'CREATE_MANIFESTACAO')
+       OR (p->'classificacao'->>'macrofluxo' = 'ORIENTACAO'
+           AND starts_with(response->>'desfecho', 'ORIENTACAO_'))
        OR previous_outcome IS DISTINCT FROM response->>'desfecho' THEN
       INSERT INTO chatbot_hml.api_outbox (id, path, payload)
       VALUES (event_id, 'atendimentos', event_envelope);

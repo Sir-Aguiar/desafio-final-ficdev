@@ -173,13 +173,13 @@ describe('conversa sem menu (WF-06)', () => {
       tipo: 'Reclamação',
     }));
     await conversar('oi');
-    await expect(conversar('o posto me tratou mal ontem')).resolves.toContain(
+    await expect(conversar('horário da farmácia')).resolves.toContain(
       'registrar: reclamação. É isso?',
     );
     expect(classificar).toHaveBeenCalledOnce();
     expect(classificar).toHaveBeenCalledWith({
       canal: 'WHATSAPP',
-      texto: 'o posto me tratou mal ontem',
+      texto: 'horário da farmácia',
     });
     expect(itens.registrar).not.toHaveBeenCalled();
   });
@@ -191,7 +191,7 @@ describe('conversa sem menu (WF-06)', () => {
       tipo: 'Denúncia',
     }));
     await conversar('oi');
-    const resposta = await conversar('o posto me tratou mal ontem');
+    const resposta = await conversar('horário da farmácia');
     expect(resposta).toContain('registrar uma manifestação. É isso?');
   });
 
@@ -205,12 +205,27 @@ describe('conversa sem menu (WF-06)', () => {
   });
 
   it.each([
+    'O atendente pediu cinquenta reais para liberar minha guia.',
+    'O chefe fica com os remédios da fila.',
+    'Onde registro que o gerente da unidade põe só familiares na fila?',
+    'Como agendo consulta se o funcionário só marca para quem dá cesta de presente?',
+  ])(
+    'não envia possível relato à IA com dúvida ou assunto aberto: %j',
+    async (relato) => {
+      const { conversar, classificar, duvida } = montar();
+      await conversar('oi', relato, 'não', 'tirar uma dúvida', relato);
+      expect(classificar).not.toHaveBeenCalled();
+      expect(duvida).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ['falha da OpenAI', async () => ({ ok: false })],
     ['erro de rede', async () => Promise.reject(new Error('rede'))],
   ] as const)('cai no menu numerado quando há %s', async (_nome, falha) => {
     const { conversar, enviar, servico } = montar(falha);
     await conversar('oi');
-    const resposta = await conversar('o posto me tratou mal ontem');
+    const resposta = await conversar('horário da farmácia');
     expect(resposta).toContain('Não consegui entender sua mensagem agora.');
     expect(resposta).toContain('1. Tirar uma dúvida');
     // A conversa não se perdeu: o número do menu segue valendo.
@@ -239,7 +254,7 @@ describe('conversa sem menu (WF-06)', () => {
       assunto: 'duvida',
     }));
     await conversar('oi');
-    await conversar('a regra mudou semana passada, será verdade');
+    await conversar('horário da farmácia');
     expect(duvida).toHaveBeenCalledOnce();
   });
 

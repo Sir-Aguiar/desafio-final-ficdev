@@ -1,7 +1,10 @@
 import { EmbeddingService } from './embedding.service.js';
+import type { UsoOpenAiService } from '../../modules/ia/uso-openai.service.js';
 import type { EnvService } from '../../config/env.service.js';
 
 const mensagem = 'Não foi possível consultar o acervo.';
+
+const contexto = { canal: 'WEB', workflow: 'WF-02' } as const;
 
 function servico(
   valores: Partial<Record<'OPENAI_API_KEY' | 'OPENAI_BASE_URL', string>> = {},
@@ -11,7 +14,8 @@ function servico(
       valores[chave] ??
       (chave === 'OPENAI_BASE_URL' ? 'http://openai.test/v1' : undefined),
   } as EnvService;
-  return new EmbeddingService(env);
+  const uso = { registrar: vi.fn().mockResolvedValue(undefined) };
+  return new EmbeddingService(env, uso as unknown as UsoOpenAiService);
 }
 
 function resposta(corpo: unknown, ok = true) {
@@ -35,7 +39,7 @@ describe('EmbeddingService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('insulina'),
+      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('insulina', contexto),
     ).resolves.toEqual(embedding);
     expect(fetchMock).toHaveBeenCalledWith(
       'http://openai.test/v1/embeddings',
@@ -53,7 +57,7 @@ describe('EmbeddingService', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(servico().vetorizar('oi')).rejects.toMatchObject({
+    await expect(servico().vetorizar('oi', contexto)).rejects.toMatchObject({
       status: 503,
       message: mensagem,
     });
@@ -72,7 +76,7 @@ describe('EmbeddingService', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(corpo)));
 
     await expect(
-      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('oi'),
+      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('oi', contexto),
     ).rejects.toMatchObject({ status: 503, message: mensagem });
   });
 
@@ -80,7 +84,7 @@ describe('EmbeddingService', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta({}, false)));
 
     await expect(
-      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('oi'),
+      servico({ OPENAI_API_KEY: 'sk' }).vetorizar('oi', contexto),
     ).rejects.toMatchObject({ status: 503, message: mensagem });
   });
 
@@ -100,7 +104,10 @@ describe('EmbeddingService', () => {
       ),
     );
 
-    const pendente = servico({ OPENAI_API_KEY: 'sk' }).vetorizar('oi');
+    const pendente = servico({ OPENAI_API_KEY: 'sk' }).vetorizar(
+      'oi',
+      contexto,
+    );
     const falha = expect(pendente).rejects.toMatchObject({
       status: 503,
       message: mensagem,

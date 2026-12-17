@@ -596,3 +596,22 @@ Medições locais do `backend-python` sem cache (legacy builder): total 147 s; a
 - `compose-deploy.py <sha> <prefixo>`: tag `ghcr.io/<dono>/<repo>/<serviço>:<sha>`; `deploy-vps.sh` recebe o prefixo, confere as imagens, mantém migrations, rollback e limpeza (nunca volumes).
 - Python: `mem_limit: 1g`, Whisper `base` (`WHISPER_MODELO`). Divisão leve/pesado não feita: com o registro, o cache de camadas já faz o pull das camadas pesadas só uma vez.
 - Verificado: `compose config`, `compose-deploy.py`, `bash -n`, parse YAML. buildx, actionlint e shellcheck indisponíveis localmente; o fluxo de bake e pull só valida no CI.
+
+## Unificação da geração do RAG
+
+- O WF-02 chama uma única ferramenta de geração em `POST /chatbot/ferramentas/responder`. A busca pgvector continua no `RagService`. A rota reaproveita a classificação de serviço quando recebe `OUTROS`, a pergunta anterior para continuação e até cinco trechos de documentos ativos e vigentes.
+- A redação deve citar os trechos escolhidos no JSON de saída. O backend valida comprimento, referências, URLs e termos proibidos, incluindo títulos. O WF-02 acrescenta `Fonte:` e orienta o canal oficial em caso de ausência de evidência, chave ou resposta válida. Os dois endpoints do acervo devolvem JSON ASCII para evitar caracteres corrompidos no n8n.
+- A triagem local trata relatos e coleta de denúncia antes das ferramentas. A entrada externa fica restrita a consultas com forma e vocabulário administrativos. Perguntas fora desse vocabulário podem precisar ser reformuladas ou enviadas ao canal oficial. Os filtros de saída se somam às instruções do modelo. A cobertura é a dos cenários automatizados e de homologação.
+- A geração e a classificação de serviço registram canal, etapa, modelo, tokens, custo, duração, status e versão do prompt em `UsoOpenAi`. A vetorização de consulta também tem registro de uso. A tabela e os logs ficam sem pergunta, resposta, telefone e protocolo. Valores padrão e data de desligamento do modelo estão em [uso-openai.md](uso-openai.md).
+- A fachada registra orientações no painel de modo idempotente, inclusive turnos consecutivos com o mesmo desfecho. O Web usa a categoria de canal existente `PORTAL` e o WhatsApp usa `CHATBOT`, preservando a compatibilidade com os dados históricos e o rollback. O recebimento do chatbot e o uso da OpenAI preservam o canal original.
+- A tela de auditoria exibe motivo e ferramentas. O chat antigo preserva o texto digitado quando ocorre erro no envio. O Superset usa a paleta SIMT. A documentação de deploy preserva o fluxo das imagens pelo GHCR.
+
+### Etapa 4 do plano do Daniel · RF05
+
+O painel Informativos contabiliza a orientação sem evidência quando existe um vínculo operacional do serviço. O evento de auditoria da consulta fica disponível como encaminhado, e o cidadão recebe a indicação do canal oficial. O painel exibe um agregado por serviço e canal. A etapa 4 fica aberta para registrar a pergunta mascarada numa fila de revisão humana, com motivo e item acionável por servidor, inclusive com serviço ainda sem classificação. A etapa estará concluída quando o gestor puder abrir o item individual e o cidadão receber a confirmação de que a dúvida foi encaminhada. [Plano do Daniel](plano-daniel.md)
+
+### Validação
+
+Execute tipos, lint, testes unitários, e2e e integração no backend, `next build` no frontend e `docker compose config` com valores fictícios. Para conferir no n8n isolado, reimporte WF-01, WF-02 e WF-06, reaplique o schema com WF-05 e envie uma consulta administrativa fictícia nos dois canais. Verifique a fonte, o acento em “terapêutica”, o fallback sem acervo e a gravação de metadados em `UsoOpenAi`. [Parecer de QA](qa.md)
+
+Na validação do desenvolvimento, tipos e lint passaram. O backend teve 346 testes unitários aprovados e dois marcados como falhas esperadas da Parte 3, 59 e2e e 46 de integração. Uma rodada anterior teve falha intermitente no teste preexistente de expiração exata do token de recuperação de senha. A repetição integral passou. O `next build` gerou 32 páginas, e o Compose validou com valores fictícios.

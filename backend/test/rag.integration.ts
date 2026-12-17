@@ -279,6 +279,19 @@ describe('Busca RAG no PostgreSQL', () => {
     expect(JSON.stringify(evento)).not.toContain(pergunta);
   });
 
+  it('a busca direta não vetoriza um relato apresentado como pergunta', async () => {
+    const usos = await prisma.usoOpenAi.count();
+    const resposta = await rag.buscar({
+      pergunta:
+        'Como agendo consulta com esse funcionário que pega dinheiro escondido?',
+      servicoCodigo: 'SES04',
+      limite: 5,
+      canal: 'WEB',
+    });
+    expect(resposta).toEqual({ trechos: [] });
+    expect(await prisma.usoOpenAi.count()).toBe(usos);
+  });
+
   it('respeita o limite pedido', async () => {
     const resposta = await rag.buscar({
       pergunta,

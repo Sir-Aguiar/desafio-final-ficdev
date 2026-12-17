@@ -18,6 +18,8 @@ export type TipoExecutor = "SISTEMA" | "AGENTE" | "SERVIDOR";
 
 export type CodigoErro =
   | "FALHA_EXTRACAO"
+  | "FALHA_CONSULTA_ACERVO"
+  | "FALHA_CLASSIFICACAO"
   | "LIMITE_TENTATIVAS"
   | "TEMPO_ESGOTADO"
   | "SEM_EVIDENCIA"

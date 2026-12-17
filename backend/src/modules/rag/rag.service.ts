@@ -6,6 +6,8 @@ import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
 import { EmbeddingService } from '../../infra/openai/embedding.service.js';
 import type { BuscarTrechosDto } from './dto/buscar-trechos.dto.js';
+import { mascarar } from '../ia/mascarar.js';
+import { buscaAdministrativa } from '../ia/protecao-denuncia.js';
 import { TrechoRepository } from './repositories/trecho.repository.js';
 
 @Injectable()
@@ -69,13 +71,33 @@ export class RagService {
     };
   }
 
-  private async recuperar(dados: BuscarTrechosDto) {
+  /** Catálogo para a classificação automática da pergunta. */
+  servicosAtivos() {
+    return this.trechos.servicosAtivos();
+  }
+
+  /** Também usado pela RespostaService, que redige a resposta. */
+  async recuperar(
+    dados: Pick<
+      BuscarTrechosDto,
+      'pergunta' | 'servicoCodigo' | 'limite' | 'canal'
+    >,
+    sinal?: AbortSignal,
+  ) {
+    if (!buscaAdministrativa(dados.pergunta)) return [];
+    const pergunta = mascarar(dados.pergunta);
+    if (!pergunta) return [];
+
     const servico = await this.trechos.servicoAtivoPorCodigo(
       dados.servicoCodigo,
     );
     if (!servico) throw new ApplicationError(404, 'Serviço não encontrado.');
 
-    const vetor = await this.embeddings.vetorizar(dados.pergunta);
+    const vetor = await this.embeddings.vetorizar(pergunta, {
+      canal: dados.canal ?? 'SISTEMA',
+      workflow: sinal ? 'WF-02' : 'BUSCAR_TRECHOS',
+      sinal,
+    });
     return this.trechos.buscar({
       vetor,
       servicoId: servico.id,

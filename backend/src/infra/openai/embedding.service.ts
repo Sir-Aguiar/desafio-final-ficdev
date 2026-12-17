@@ -2,39 +2,88 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
 
+import {
+  UsoOpenAiService,
+  type CanalDeUso,
+} from '../../modules/ia/uso-openai.service.js';
+import { tokensValidos } from './tokens-openai.js';
+
 const MODELO = 'text-embedding-3-small';
+const PRECO_ENTRADA_USD_POR_MILHAO = 0.02;
 const DIMENSAO = 1536;
 const TIMEOUT_MS = 15_000;
 const MENSAGEM = 'Não foi possível consultar o acervo.';
 
 @Injectable()
 export class EmbeddingService {
-  constructor(@Inject(EnvService) private readonly env: EnvService) {}
+  constructor(
+    @Inject(EnvService) private readonly env: EnvService,
+    @Inject(UsoOpenAiService) private readonly uso: UsoOpenAiService,
+  ) {}
 
-  async vetorizar(texto: string): Promise<number[]> {
+  async vetorizar(
+    texto: string,
+    contexto: {
+      canal: CanalDeUso;
+      workflow: 'WF-02' | 'BUSCAR_TRECHOS';
+      sinal?: AbortSignal;
+    },
+  ): Promise<number[]> {
     const chave = this.env.get('OPENAI_API_KEY');
-    if (!chave) throw new ApplicationError(503, MENSAGEM);
+    if (!chave || contexto.sinal?.aborted)
+      throw new ApplicationError(503, MENSAGEM);
 
     const base = this.env.get('OPENAI_BASE_URL').replace(/\/$/, '');
+    const inicio = Date.now();
+    let tokensEntrada = 0;
+    let codigoErro: string | undefined;
     const controle = new AbortController();
     const timer = setTimeout(() => controle.abort(), TIMEOUT_MS);
+    const sinal = contexto.sinal
+      ? AbortSignal.any([contexto.sinal, controle.signal])
+      : controle.signal;
     try {
       const resposta = await fetch(`${base}/embeddings`, {
         method: 'POST',
-        signal: controle.signal,
+        signal: sinal,
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${chave}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ model: MODELO, input: texto }),
       });
-      if (!resposta.ok) throw new ApplicationError(503, MENSAGEM);
-      return validarEmbedding(await resposta.json());
-    } catch (erro) {
-      if (erro instanceof ApplicationError) throw erro;
-      throw new ApplicationError(503, MENSAGEM, erro);
+      if (!resposta.ok) {
+        codigoErro = `HTTP_${resposta.status}`;
+        throw new ApplicationError(503, MENSAGEM);
+      }
+      codigoErro = 'RESPOSTA_INVALIDA';
+      const corpo = (await resposta.json()) as {
+        usage?: { prompt_tokens?: unknown };
+      } | null;
+      tokensEntrada = tokensValidos(corpo?.usage?.prompt_tokens);
+      const vetor = validarEmbedding(corpo);
+      codigoErro = undefined;
+      return vetor;
+    } catch {
+      codigoErro = sinal.aborted ? 'TEMPO_ESGOTADO' : (codigoErro ?? 'REDE');
+      throw new ApplicationError(503, MENSAGEM);
     } finally {
       clearTimeout(timer);
+      await this.uso.registrar({
+        canal: contexto.canal,
+        workflow: contexto.workflow,
+        etapa: 'vetorizar-pergunta',
+        modelo: MODELO,
+        tokensEntrada,
+        tokensSaida: 0,
+        custoEstimadoUsd:
+          (tokensEntrada * PRECO_ENTRADA_USD_POR_MILHAO) / 1_000_000,
+        duracaoMs: Date.now() - inicio,
+        sucesso: !codigoErro,
+        codigoErro,
+        versaoPrompt: 'embedding-v1',
+      });
     }
   }
 }

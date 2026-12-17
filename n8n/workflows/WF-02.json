@@ -18,7 +18,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Entrada WF-02').first().json;\nconst sources = $('Buscar trechos homologados').first().json.sources ?? [];\n// Trechos do acervo (RAG) e resposta gerada a partir deles. Nó que não rodou ou falhou: vale o comportamento anterior (trecho cru).\nconst saida = (nome) => { try { return $(nome).first().json; } catch { return {}; } };\nconst acervo = saida('Buscar no acervo').trechos?.[0];\nconst gerada = saida('Gerar resposta');\nconst code = ctx.classificacao.servico_codigo;\nconst portal = {titulo:'Fale Cidadão de Mato Grosso',url:'https://ouvidoria.cge.mt.gov.br/'};\nlet action = 'LOG_ATENDIMENTO';\nlet nextState = ctx.state;\nlet purge = false;\nlet response;\nconst reply = (desfecho,mensagem,fontes=[]) => ({http_status:200,desfecho,mensagem,fontes});\nswitch (ctx.notice) {\n  case 'MEDICA':\n    response = reply('ORIENTACAO_EMERGENCIA_192','Em caso de emergência médica, ligue imediatamente para o SAMU no 192.',\n      [{titulo:'SAMU 192',url:'https://www.gov.br/saude/pt-br/composicao/saes/samu-192/'}]);\n    break;\n  case 'POLICIAL':\n    response = reply('ORIENTACAO_EMERGENCIA_190','Em caso de crime ou violência em andamento, ligue imediatamente para a Polícia Militar no 190.');\n    break;\n  case 'CANCELAR':\n    nextState = {};\n    purge = ctx.anonymous;\n    response = reply('CANCELADO','Coleta de homologação encerrada.');\n    break;\n  case 'HUMANO':\n    response = reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure a equipe responsável pelo serviço. Para falar com a Ouvidoria de Mato Grosso, acesse o Fale Cidadão.',[portal]);\n    break;\n  case 'CLINICO':\n    response = reply('ORIENTACAO_PROFISSIONAL_SAUDE','Procure a equipe de saúde que acompanha seu caso para avaliação e orientação clínica.');\n    break;\n  case 'STATUS':\n    action = 'GET_PROTOCOLO_STATUS';\n    response = reply('CONSULTA_PELO_CANAL_OFICIAL','Para acompanhar uma manifestação estadual, acesse o Fale Cidadão com os dados solicitados pelo portal.',[portal]);\n    break;\n  default: {\n    if (acervo && !ctx.notice && gerada.ok === true && gerada.mensagem) {\n      response = reply('ORIENTACAO_COM_FONTE', gerada.mensagem);\n    } else if (acervo && !ctx.notice) {\n      const texto = acervo.texto.length > 3000 ? acervo.texto.slice(0, 3000) + '…' : acervo.texto;\n      response = reply('ORIENTACAO_COM_FONTE', texto + '\\n\\nFonte: ' + acervo.titulo);\n    } else if (sources.length > 0 && !ctx.notice) {\n      response = reply('ORIENTACAO_COM_FONTE',sources.map(source => source.texto).join('\\n\\n'),\n        sources.map(({titulo,url}) => ({titulo,url})));\n    } else if (['SES09','SES10'].includes(code)) {\n      response = reply('ORIENTACAO_CANAL_OFICIAL','O Fale Cidadão é o canal da Ouvidoria de Mato Grosso para registro e acompanhamento.',[portal]);\n    } else if (code === 'OUTROS') {\n      const failures = (ctx.state.failures ?? 0) + 1;\n      nextState = {...ctx.state, failures, awaiting_topic:true};\n      response = failures >= 3\n        ? reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure o atendimento humano do serviço. Se precisar da Ouvidoria estadual, acesse o Fale Cidadão.',[portal])\n        : reply('CONFIRMAR_ASSUNTO','Qual serviço você precisa? Digite o número ou o nome.\\n\\n' + ctx.menu);\n    } else {\n      const message = ctx.notice === 'SOMENTE_ORIENTACAO'\n        ? 'Este serviço segue pelo fluxo de orientação. Consulte o canal responsável para instruções.'\n        : 'A base de homologação ainda não tem um trecho vigente para esta pergunta. Consulte o canal oficial do serviço.';\n      response = reply('ORIENTACAO_SEM_TRECHO_HOMOLOGADO',message);\n    }\n    if (['SES01','SES03'].includes(code) && !ctx.notice) {\n      response.sugerir_transicao = 'SOLICITACAO';\n    }\n    if (code !== 'OUTROS') nextState = {};\n  }\n}\nreturn [{json:{...ctx,action,next_state:nextState,purge,response}}];"
+        "jsCode": "const ctx = $('Entrada WF-02').first().json;\n// A resposta ao cidadão usa somente texto validado pelo backend.\nconst rag = $input.first().json;\nconst acervo = rag.resposta && rag.fontes?.length\n  ? {texto: rag.resposta, titulo: [...new Set((rag.fontes ?? []).map(f => f.titulo))].join('; ')}\n  : undefined;\n// Com OUTROS, vale o serviço que o agente identificou no backend.\nconst code = ctx.classificacao.servico_codigo === 'OUTROS' && rag.servicoCodigo\n  ? rag.servicoCodigo\n  : ctx.classificacao.servico_codigo;\nconst portal = {titulo:'Fale Cidadão de Mato Grosso',url:'https://ouvidoria.cge.mt.gov.br/'};\nlet action = 'LOG_ATENDIMENTO';\nlet nextState = ctx.state;\nlet purge = false;\nlet response;\nconst reply = (desfecho,mensagem,fontes=[]) => ({http_status:200,desfecho,mensagem,fontes});\nswitch (ctx.notice) {\n  case 'MEDICA':\n    response = reply('ORIENTACAO_EMERGENCIA_192','Em caso de emergência médica, ligue imediatamente para o SAMU no 192.',\n      [{titulo:'SAMU 192',url:'https://www.gov.br/saude/pt-br/composicao/saes/samu-192/'}]);\n    break;\n  case 'POLICIAL':\n    response = reply('ORIENTACAO_EMERGENCIA_190','Em caso de crime ou violência em andamento, ligue imediatamente para a Polícia Militar no 190.');\n    break;\n  case 'CANCELAR':\n    nextState = {};\n    purge = ctx.anonymous;\n    response = reply('CANCELADO','Coleta de homologação encerrada.');\n    break;\n  case 'HUMANO':\n    response = reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure a equipe responsável pelo serviço. Para falar com a Ouvidoria de Mato Grosso, acesse o Fale Cidadão.',[portal]);\n    break;\n  case 'CLINICO':\n    response = reply('ORIENTACAO_PROFISSIONAL_SAUDE','Procure a equipe de saúde que acompanha seu caso para avaliação e orientação clínica.');\n    break;\n  case 'STATUS':\n    action = 'GET_PROTOCOLO_STATUS';\n    response = reply('CONSULTA_PELO_CANAL_OFICIAL','Para acompanhar uma manifestação estadual, acesse o Fale Cidadão com os dados solicitados pelo portal.',[portal]);\n    break;\n  default: {\n    if (acervo && !ctx.notice) {\n      const texto = acervo.texto.length > 3000 ? acervo.texto.slice(0, 3000) + '…' : acervo.texto;\n      response = reply('ORIENTACAO_COM_FONTE', texto + '\\n\\nFonte: ' + acervo.titulo);\n    } else if (['SES09','SES10'].includes(code)) {\n      response = reply('ORIENTACAO_CANAL_OFICIAL','O Fale Cidadão é o canal da Ouvidoria de Mato Grosso para registro e acompanhamento.',[portal]);\n    } else if (code === 'OUTROS' && !rag.falha && !rag.error && Object.hasOwn(rag, 'resposta') && !ctx.notice) {\n      const failures = (ctx.state.failures ?? 0) + 1;\n      // Guarda a primeira pergunta para buscar com ela quando o serviço for escolhido.\n      nextState = {...ctx.state, failures, awaiting_topic:true, pergunta: ctx.state.pergunta ?? ctx.text};\n      response = failures >= 3\n        ? reply('ATENDIMENTO_HUMANO_ORIENTADO','Procure o atendimento humano do serviço. Se precisar da Ouvidoria estadual, acesse o Fale Cidadão.',[portal])\n        : reply('CONFIRMAR_ASSUNTO','Qual serviço você precisa? Digite o número ou o nome.\\n\\n' + ctx.menu + '\\n\\nSe preferir, consulte o canal oficial do serviço ou o Fale Cidadão.',[portal]);\n    } else {\n      const message = ctx.notice === 'SOMENTE_ORIENTACAO'\n        ? 'Este serviço segue pelo fluxo de orientação. Consulte o canal responsável para instruções.'\n        : 'Não encontrei base nos documentos para responder essa dúvida. Consulte o canal oficial do serviço ou o Fale Cidadão de Mato Grosso.';\n      response = reply('ORIENTACAO_SEM_TRECHO_HOMOLOGADO',message,[portal]);\n    }\n    if (['SES01','SES03'].includes(code) && !ctx.notice) {\n      response.sugerir_transicao = 'SOLICITACAO';\n    }\n    // Guarda a última pergunta respondida para entender a continuação (\"e aqui em MT?\").\n    if (acervo && !ctx.notice) nextState = ctx.text ? {ultima_pergunta: String(ctx.termo_busca || ctx.text).slice(0, 500)} : {};\n    else if (response.desfecho !== 'CONFIRMAR_ASSUNTO') nextState = {};\n  }\n}\n// O serviço identificado pelo agente vai para o registro do atendimento (painel).\nconst classificacao = rag.servicoNome && code !== ctx.classificacao.servico_codigo\n  ? {...ctx.classificacao, servico_codigo: code, servico_nome: rag.servicoNome}\n  : ctx.classificacao;\nreturn [{json:{...ctx,classificacao,action,next_state:nextState,purge,response}}];"
       },
       "id": "80a46ede-05de-5fbf-9330-40f7677b1db2",
       "name": "Preparar decisão WF-02",
@@ -53,23 +53,6 @@
     },
     {
       "parameters": {
-        "operation": "executeQuery",
-        "query": "SELECT * FROM chatbot_hml.find_guidance($1::text, $2::text, $3::text)",
-        "options": {
-          "queryReplacement": "={{ [$json.classificacao.servico_codigo, $json.termo_busca ?? $json.text, $json.municipio] }}"
-        }
-      },
-      "id": "6cbc3df4-d94a-5920-8aad-f96fce1d2e36",
-      "name": "Buscar trechos homologados",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        210,
-        0
-      ]
-    },
-    {
-      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -80,7 +63,7 @@
           "conditions": [
             {
               "id": "ficdev-wf02-if",
-              "leftValue": "={{ (() => { const c = $('Entrada WF-02').first().json; return !c.notice && !c.anonymous && c.text && c.classificacao.servico_codigo !== 'OUTROS' ? 'sim' : 'nao'; })() }}",
+              "leftValue": "={{ (() => {\n  const c = $('Entrada WF-02').first().json;\n  const suspeita = /\\b(denunc\\w*|desvi\\w*|fraud\\w*|corrup\\w*|propina|suborn\\w*|assedi\\w*|abus\\w*|crime\\w*|ilegal\\w*|irregularidades?|roub\\w*|furt\\w*|agress\\w*|viol\\w*|cobra\\w*|cobranca|extors\\w*|ameac\\w*|maus tratos|discrimin\\w*|racis\\w*|favorec\\w*|superfatur\\w*|esquema|vend(e|endo|em|eu)|pagamento por fora|prevaric\\w*|negligen\\w*|mal tratad\\w*|(?:pediu|pediram|exigiu|exigiram)\\b.{0,55}\\b(?:reais|dinheiro|pix)|(?:fica|ficam|ficou|ficaram) com os|tratou mal|(?:onde|como) (?:registro|relato|informo|reporto|reclamo) que|(?:so|apenas|somente) (?:os |seus )?(?:parentes|familiares|amigos)|(?:parentes|familiares|amigos) (?:na|para a|na frente da) fila)\\b/;\n  const oracaoAdicional = /\\b(se|porque|pois|ja que|mas|porem|contudo|apesar de|mesmo que|sendo que|para quem)\\b/;\n  const vocabulario = new Set([\"a\",\"abrir\",\"acesso\",\"acessar\",\"acompanhar\",\"agendamento\",\"agendar\",\"agendo\",\"agilidade\",\"agora\",\"alto\",\"ampla\",\"analise\",\"antes\",\"ao\",\"apos\",\"apresentar\",\"apresento\",\"aqui\",\"as\",\"atestado\",\"ate\",\"atende\",\"atendem\",\"atendimento\",\"atraves\",\"atual\",\"atualizacao\",\"atualizar\",\"aguardo\",\"autorizacao\",\"aval\",\"avaliacao\",\"basica\",\"basico\",\"buscar\",\"busco\",\"cadastro\",\"cadastrar\",\"canal\",\"canais\",\"caracteristicas\",\"caro\",\"caros\",\"cartao\",\"central\",\"ceaf\",\"certidao\",\"cidadao\",\"como\",\"consigo\",\"conseguir\",\"comprovar\",\"comprovante\",\"com\",\"comprovacao\",\"consultar\",\"consulta\",\"consulto\",\"consultas\",\"conferencia\",\"conferir\",\"confiro\",\"contato\",\"credenciamento\",\"criterios\",\"cronograma\",\"custo\",\"da\",\"das\",\"de\",\"deferimento\",\"dele\",\"dela\",\"demora\",\"descricao\",\"desejar\",\"devo\",\"dia\",\"dias\",\"dispensa\",\"dispensacao\",\"disponivel\",\"disponibilidade\",\"dispensa\",\"do\",\"dois\",\"dos\",\"documentos\",\"documento\",\"documentacao\",\"e\",\"e-mail\",\"email\",\"em\",\"encaminhamento\",\"encontro\",\"encontrar\",\"endereco\",\"entregar\",\"entrego\",\"entrega\",\"etapas\",\"etapa\",\"existe\",\"exames\",\"exame\",\"exibe\",\"exigencia\",\"exigencias\",\"expedicao\",\"faco\",\"farmacia\",\"farmaceutica\",\"farmacia\",\"fechada\",\"feriado\",\"fica\",\"ficam\",\"ficticia\",\"ficticio\",\"fila\",\"ficha\",\"fluxo\",\"formulario\",\"forma\",\"fora\",\"fornecimento\",\"fornecem\",\"funciona\",\"funcionam\",\"funcionamento\",\"guia\",\"guias\",\"habilitacao\",\"horario\",\"horarios\",\"ha\",\"hospital\",\"hoje\",\"informacao\",\"informacoes\",\"informo\",\"iniciar\",\"inicio\",\"inscrever\",\"inscricao\",\"inscricoes\",\"insulina\",\"interesse\",\"intermunicipal\",\"interestadual\",\"ir\",\"ja\",\"la\",\"laudo\",\"laudos\",\"lei\",\"levo\",\"levar\",\"lme\",\"liberacao\",\"limite\",\"lista\",\"link\",\"local\",\"locais\",\"mais\",\"manual\",\"manuais\",\"marcacao\",\"marcar\",\"marco\",\"mato\",\"grosso\",\"mt\",\"meio\",\"minha\",\"minhas\",\"meu\",\"meus\",\"municipio\",\"municipal\",\"municipios\",\"nascimento\",\"na\",\"nas\",\"nao\",\"necessaria\",\"necessarias\",\"necessario\",\"necessarios\",\"necessidade\",\"nacional\",\"no\",\"nos\",\"nota\",\"normas\",\"novo\",\"nova\",\"num\",\"numero\",\"o\",\"obtem\",\"obter\",\"oficial\",\"online\",\"onde\",\"orientacao\",\"orientacoes\",\"os\",\"ou\",\"ouvidoria\",\"para\",\"pedir\",\"peco\",\"pela\",\"pelas\",\"pelo\",\"pelos\",\"periodicidade\",\"periodo\",\"perto\",\"posso\",\"posto\",\"prazo\",\"preco\",\"preencho\",\"preencher\",\"preenchimento\",\"preferencial\",\"prescricao\",\"precisa\",\"preciso\",\"presenca\",\"primeira\",\"primeiro\",\"prioritario\",\"prioridade\",\"procedimento\",\"procedimentos\",\"processo\",\"protocolo\",\"protocolos\",\"proximo\",\"proximos\",\"publica\",\"publicacao\",\"publicacoes\",\"publico\",\"qual\",\"quando\",\"quantas\",\"quantos\",\"quanto\",\"quais\",\"que\",\"quero\",\"queria\",\"receita\",\"recebimento\",\"recebo\",\"receber\",\"recentes\",\"reemissao\",\"referencia\",\"referenciada\",\"referentes\",\"regionais\",\"regional\",\"registro\",\"registrar\",\"regulacao\",\"regulamento\",\"regulamentos\",\"renovacao\",\"renovar\",\"renovo\",\"requerimento\",\"requisito\",\"requisitos\",\"responsavel\",\"resultado\",\"resultados\",\"retirada\",\"retirar\",\"retiro\",\"retornar\",\"retorno\",\"revisao\",\"rotina\",\"sabado\",\"saber\",\"saude\",\"segunda\",\"semelhante\",\"sem\",\"semana\",\"semanas\",\"senha\",\"sera\",\"seria\",\"servico\",\"servicos\",\"sim\",\"site\",\"sistema\",\"solicitacao\",\"solicitacoes\",\"solicitar\",\"solicito\",\"solicita\",\"sobre\",\"sus\",\"telefone\",\"telefonico\",\"tempo\",\"tem\",\"terapeutica\",\"terminam\",\"tfd\",\"todos\",\"todas\",\"tratamento\",\"tratamentos\",\"transplante\",\"transplantes\",\"triagem\",\"ultima\",\"ultimo\",\"um\",\"uma\",\"unidade\",\"unidades\",\"uso\",\"usar\",\"usamos\",\"uti\",\"vaga\",\"vagas\",\"validade\",\"ve\",\"vejo\",\"verificar\",\"versao\",\"vigente\",\"vigencia\",\"via\",\"vias\",\"vinculo\",\"web\",\"alto-custo\",\"cuiaba\",\"varzea\",\"grande\",\"sinop\",\"rondonopolis\",\"tangara\",\"caceres\",\"medicamentos\",\"medicamento\",\"remedio\",\"remedios\",\"agendada\",\"agendado\",\"especializada\",\"especializadas\",\"especialista\",\"inicial\",\"estadual\",\"gratuita\",\"gratuito\",\"segunda-feira\",\"terca-feira\",\"quarta-feira\",\"quinta-feira\",\"sexta-feira\",\"segunda\",\"turno\",\"manha\",\"tarde\",\"noite\",\"feira\",\"feriados\",\"aonde\"]);\n  const normalizar = t => t.normalize('NFD').replace(/\\p{Diacritic}/gu, '').toLowerCase().replace(/[^\\p{L}\\p{N}-]+/gu, ' ').trim();\n  if (c.notice || c.anonymous || !c.text || ['SES09', 'SES10'].includes(c.classificacao.servico_codigo)) return 'nao';\n  if ([c.text, c.termo_busca, c.state?.ultima_pergunta].filter(Boolean).some(t => suspeita.test(normalizar(t)))) return 'nao';\n  const autorizado = [c.termo_busca || c.text, c.state?.ultima_pergunta].filter(Boolean).every(t => {\n    const pergunta = normalizar(t);\n    return !oracaoAdicional.test(pergunta) && pergunta.split(' ').every(palavra => vocabulario.has(palavra));\n  });\n  return autorizado ? 'sim' : 'nao';\n})() }}",
               "rightValue": "sim",
               "operator": {
                 "type": "string",
@@ -103,14 +86,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://backend-node:3000/chatbot/ferramentas/buscar-trechos",
+        "url": "http://backend-node:3000/chatbot/ferramentas/responder",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => { const c = $('Entrada WF-02').first().json; return JSON.stringify({ pergunta: String(c.termo_busca || c.classificacao.servico_nome).slice(0, 1000), servicoCodigo: c.classificacao.servico_codigo, limite: 5 }); })() }}",
+        "jsonBody": "={{ (() => { const c = $('Entrada WF-02').first().json; return JSON.stringify({ pergunta: String(c.termo_busca || c.classificacao.servico_nome).slice(0, 1000), servicoCodigo: c.classificacao.servico_codigo, contexto: c.state?.ultima_pergunta ? String(c.state.ultima_pergunta).slice(0, 1000) : undefined, limite: 5, canal: c.canal === 'WEB' ? 'WEB' : (c.canal === 'WHATSAPP' ? 'WHATSAPP' : undefined) }); })() }}",
         "options": {
-          "timeout": 4000
+          "timeout": 12000
         }
       },
       "id": "ficdev-wf02-acervo",
@@ -119,29 +102,6 @@
       "typeVersion": 4.2,
       "position": [
         660,
-        -100
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://backend-node:3000/chatbot/ferramentas/responder-duvida",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ (() => { const c = $('Entrada WF-02').first().json; return JSON.stringify({ canal: c.canal === 'WEB' ? 'WEB' : 'WHATSAPP', pergunta: String(c.text || c.termo_busca || c.classificacao.servico_nome).slice(0, 1000), trechos: ($input.first().json.trechos ?? []).slice(0, 5).map((t) => ({ titulo: t.titulo, texto: t.texto })) }); })() }}",
-        "options": {
-          "timeout": 8000
-        }
-      },
-      "id": "ficdev-wf02-gerar",
-      "name": "Gerar resposta",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        780,
         -100
       ],
       "onError": "continueRegularOutput"
@@ -160,17 +120,6 @@
       ]
     },
     "Entrada WF-02": {
-      "main": [
-        [
-          {
-            "node": "Buscar trechos homologados",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Buscar trechos homologados": {
       "main": [
         [
           {
@@ -200,17 +149,6 @@
       ]
     },
     "Buscar no acervo": {
-      "main": [
-        [
-          {
-            "node": "Gerar resposta",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Gerar resposta": {
       "main": [
         [
           {

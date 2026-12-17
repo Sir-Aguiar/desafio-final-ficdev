@@ -360,7 +360,7 @@ function Detalhes({ id, registro }: { id: string; registro: RegistroAuditoria })
     });
   }
   if (registro.codigoErro) {
-    itens.push({ rotulo: "Motivo", valor: rotulosDoErro[registro.codigoErro] });
+    itens.push({ rotulo: "Motivo", valor: rotulosDoErro[registro.codigoErro] ?? registro.codigoErro });
   }
   if (registro.modelo) {
     itens.push({

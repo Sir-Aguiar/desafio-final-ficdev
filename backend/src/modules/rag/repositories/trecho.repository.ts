@@ -20,4 +20,8 @@ export abstract class TrechoRepository {
   ): Promise<{ id: string } | null>;
 
   abstract buscar(busca: BuscaTrechos): Promise<TrechoEncontrado[]>;
+
+  abstract servicosAtivos(): Promise<
+    { codigo: string; nome: string; descricao: string }[]
+  >;
 }
