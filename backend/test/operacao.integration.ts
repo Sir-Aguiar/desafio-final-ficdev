@@ -226,6 +226,8 @@ describe('Operação no PostgreSQL', () => {
     ).toBe(true);
     expect(tabelas.rows.map((t) => t.nome)).toEqual(
       [
+        'AcessoAnexo',
+        'Anexo',
         'Atendimento',
         'Categoria',
         'ConteudoProcesso',
@@ -241,6 +243,7 @@ describe('Operação no PostgreSQL', () => {
         'Servico',
         'ServicoCategoria',
         'TrechoDocumento',
+        'UsoOpenAi',
         'User',
         'VersaoRespostaProcesso',
       ].sort(),
@@ -1141,6 +1144,7 @@ describe('Operação no PostgreSQL', () => {
         situacao: 'Aprovado',
         resultadoTriagem: 'NAO_VIAVEL',
         texto: 'Resposta negativa aprovada',
+        tipo: dados.tipo,
       });
       await expect(
         itens.salvarTexto(id, decidido.versao, 'Alteração', autor),
@@ -1193,6 +1197,7 @@ describe('Operação no PostgreSQL', () => {
       situacao: 'Aguardando análise',
       resultadoTriagem: null,
       texto: undefined,
+      tipo: dados.tipo,
     });
     const novamente = await itens.decidir(
       id,
