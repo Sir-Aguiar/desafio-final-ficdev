@@ -87,24 +87,22 @@ describe('QA Parte 5: chat web', () => {
     expect(new Set([a, b, c]).size).toBe(1);
     expect(itens.consultar).toHaveBeenCalledTimes(1);
   });
-  it('consulta web nunca devolve texto, nome ou telefone', async () => {
+  it('consulta web nunca devolve texto interno, nome ou telefone', async () => {
     const { servico, itens } = montar();
     itens.consultar.mockResolvedValue({
       situacao: 'Aprovado',
       resultadoTriagem: 'VIAVEL',
       texto: 'RESPOSTA SECRETA',
+      atualizadoEm: new Date(),
+      pendencias: [],
+      minuta_resposta: null,
     });
     const r = await servico.consultar('s', 'MT-ABC', true);
     expect(r).not.toContain('RESPOSTA SECRETA');
   });
-  it('denúncia sem resposta publicada tem a mesma frase do inexistente', async () => {
+  it('registros indisponíveis recebem a mesma frase na web', async () => {
     const { servico, itens } = montar();
-    itens.consultar.mockResolvedValue({
-      situacao: 'Aguardando análise',
-      resultadoTriagem: null,
-      texto: undefined,
-      tipo: 'Denúncia',
-    });
+    itens.consultar.mockResolvedValue(null);
     const r = await servico.consultar('s', 'MT-ABC', true);
     itens.consultar.mockResolvedValue(null);
     expect(r).toBe(await servico.consultar('s', 'MT-XYZ', true));

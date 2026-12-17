@@ -13,7 +13,26 @@ export const rotulosDoVeredito: Record<Veredito, string> = {
   NAO_VIAVEL: "Não viável",
 };
 
+export const estados: Record<string, string> = {
+  RECEBIDO: "Recebida",
+  EM_TRIAGEM: "Em triagem",
+  EM_ANALISE: "Em análise",
+  EM_REVISAO: "Aguardando revisão",
+  AGUARDANDO_COMPLEMENTO: "Aguardando complemento",
+  EM_CORRECAO: "Em correção",
+  ERRO_PROCESSAMENTO: "Erro de processamento",
+  APROVADO: "Aprovada",
+  RESPONDIDO: "Respondida",
+  ENCERRADO: "Encerrada",
+};
+export type Fonte = {
+  documento_id: string;
+  titulo: string;
+  versao: string;
+  trecho_ref: string;
+};
 export type ResumoDoItem = {
+  estado: string;
   id: string;
   protocolo: string;
   fluxo: "solicitacao" | "manifestacao";
@@ -26,6 +45,36 @@ export type ResumoDoItem = {
 };
 
 export type Item = ResumoDoItem & {
+  complementos: {
+    orientacao: string;
+    resposta: string | null;
+    data: string | null;
+  }[];
+  versoes: { numero: number; dicionario: Item["dicionario"] }[];
+  dicionario: {
+    versao_esquema: number;
+    versao: number;
+    situacao: string;
+    servico_codigo: string;
+    gerado_em: string;
+    dados_extraidos: Record<string, { valor: string; origem: string } | null>;
+    verificacoes: { codigo: string; detalhe: string }[];
+    pendencias: {
+      requisito_ou_campo: string;
+      situacao: string;
+      tipo: string;
+    }[];
+    fontes: Fonte[];
+    revisao: {
+      decisao: Decisao;
+      responsavel: string;
+      data: string;
+      versao_aprovada: number | null;
+      justificativa: string | null;
+    } | null;
+    resultado_proposto: { triagem: Veredito; motivo: string | null } | null;
+    minuta_resposta: string | null;
+  } | null;
   classificacao: string | null;
   classificacaoSugerida: string | null;
   orgaoSugerido: string | null;
@@ -97,8 +146,31 @@ export async function buscarItem(id: string): Promise<Item> {
   return (await chamar(`itens/${encodeURIComponent(id)}`)).json();
 }
 
-export async function salvarTexto(item: Item, texto: string): Promise<Item> {
-  const corpo = { versao: item.versao, texto };
+export async function pedirComplemento(
+  item: Item,
+  orientacao: string,
+): Promise<Item> {
+  return (
+    await chamar(`itens/${item.id}/complemento`, "POST", {
+      versao: item.versao,
+      orientacao,
+    })
+  ).json();
+}
+export async function buscarFontes(
+  id: string,
+  busca: string,
+): Promise<(Fonte & { texto: string })[]> {
+  return (
+    await chamar(`itens/${id}/fontes?busca=${encodeURIComponent(busca)}`)
+  ).json();
+}
+export async function salvarTexto(
+  item: Item,
+  texto: string,
+  trechos: string[],
+): Promise<Item> {
+  const corpo = { versao: item.versao, texto, trechos };
   return (await chamar(`itens/${item.id}/texto`, "PUT", corpo)).json();
 }
 
@@ -106,12 +178,13 @@ export async function decidirItem(
   item: Item,
   dados: {
     decisao: Decisao;
+    trechos: string[];
     texto: string;
     justificativa?: string;
     resultadoTriagem?: Veredito;
   },
 ): Promise<Item> {
-  const corpo = corpoDaDecisao(item, dados);
+  const corpo = { ...corpoDaDecisao(item, dados), trechos: dados.trechos };
   return (await chamar(`itens/${item.id}/decisao`, "POST", corpo)).json();
 }
 

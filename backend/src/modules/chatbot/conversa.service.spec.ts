@@ -15,6 +15,7 @@ function montar() {
     disponivel: vi.fn(async () => true),
     registrar: vi.fn(),
     consultar: vi.fn(),
+    complementar: vi.fn(),
   };
   const servico = new ConversaService(
     redis as unknown as RedisService,
@@ -104,13 +105,15 @@ describe('ConversaService', () => {
 
   it('não mostra texto de item não aprovado', async () => {
     const { enviar, itens } = montar();
-    itens.consultar.mockResolvedValue({ situacao: 'Aguardando análise' });
+    itens.consultar.mockResolvedValue({
+      situacao: 'Em análise',
+      pendencias: [],
+      atualizadoEm: new Date(),
+    });
     await enviar('menu');
     await enviar('4');
-    await expect(enviar('mt-abc')).resolves.toBe(
-      'Situação: Aguardando análise.',
-    );
-    expect(itens.consultar).toHaveBeenCalledWith('MT-ABC', 'sessao');
+    await expect(enviar('mt-abc')).resolves.toContain('Situação: Em análise.');
+    expect(itens.consultar).toHaveBeenCalledWith('MT-ABC', 'sessao', false);
   });
 
   describe('web', () => {
@@ -136,18 +139,38 @@ describe('ConversaService', () => {
       );
     });
 
-    it('consulta só pelo protocolo e mostra só a situação', async () => {
+    it('entrega somente a projeção aprovada e o andamento', async () => {
       const { servico, itens, orquestrar } = montar();
       itens.consultar.mockResolvedValue({
-        situacao: 'Aprovado',
-        resultadoTriagem: 'VIAVEL',
-        texto: 'Texto com dados pessoais de Maria Teste',
+        situacao: 'Respondida',
+        pendencias: [],
+        atualizadoEm: new Date('2026-12-17T15:00:00Z'),
+        minuta_resposta: 'Texto público',
+        justificativa: 'Maria Teste',
       });
       const resposta = await servico.consultar('web-1', 'MT-ABC123', true);
-      expect(itens.consultar).toHaveBeenCalledWith('MT-ABC123');
-      expect(resposta).toContain('Situação: Aprovado.');
-      expect(resposta).toContain('Viável');
+      expect(itens.consultar).toHaveBeenCalledWith('MT-ABC123', 'web-1', true);
+      expect(resposta).toContain('Situação: Respondida.');
+      expect(resposta).toContain('17/12/2026');
+      expect(resposta).toContain('Texto público');
       expect(resposta).not.toContain('Maria');
+      expect(orquestrar).not.toHaveBeenCalled();
+    });
+
+    it('intercepta complemento antes de chamar o n8n nos dois canais', async () => {
+      const { itens, enviar, servico, orquestrar } = montar();
+      itens.complementar.mockResolvedValue(true);
+      const texto = 'complementar MT-ABC 3 Novo dado';
+      expect(await enviar(texto)).toContain('Complemento recebido');
+      expect(await web(servico, texto, 'web-id', orquestrar)).toContain(
+        'Complemento recebido',
+      );
+      expect(itens.complementar).toHaveBeenCalledWith(
+        'MT-ABC',
+        'web-1',
+        3,
+        'Novo dado',
+      );
       expect(orquestrar).not.toHaveBeenCalled();
     });
 

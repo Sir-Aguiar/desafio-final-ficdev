@@ -300,7 +300,7 @@ export function montarProcesso(
     },
   ];
   const pendencias: PendenciaProcesso[] = [];
-  const versoes: VersaoRespostaProcesso[] = [];
+  const versoes: Omit<VersaoRespostaProcesso, 'dicionario'>[] = [];
 
   for (const [indice, etapa] of etapas.entries()) {
     const revisaoAtual = processo.revisao;
@@ -365,6 +365,8 @@ export function montarProcesso(
     if (!('situacao' in etapa)) continue;
     if (etapa.pendencia === 'ABRIR') {
       pendencias.push({
+        orientacao: null,
+        complemento: null,
         id: idDemo(`${chave}:pendencia:${novaRevisao}`),
         processoId,
         tipo: 'DADO_AUSENTE',

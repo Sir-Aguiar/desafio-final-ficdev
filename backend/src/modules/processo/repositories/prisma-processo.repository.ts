@@ -305,15 +305,21 @@ export class PrismaProcessoRepository implements ProcessoRepository {
       return this.registrarMovimentacao(tx, atual, movimento, nova, agora);
     }).catch(async (erro) => {
       if (erro instanceof ApplicationError && erro.status === 422) {
-        const processo = await persistir(() => this.prisma.processo.findUnique({
-          where: { id: dados.processoId }, select: { servicoCategoria: { select: { categoriaCodigo: true } } },
-        }));
+        const processo = await persistir(() =>
+          this.prisma.processo.findUnique({
+            where: { id: dados.processoId },
+            select: { servicoCategoria: { select: { categoriaCodigo: true } } },
+          }),
+        );
         await persistir(() =>
           this.prisma.eventoAuditoria.create({
             data: {
               chave: randomUUID(),
               referenciaId: dados.processoId,
-              referenciaTipo: processo?.servicoCategoria.categoriaCodigo === 'MANIFESTACOES' ? 'MANIFESTACAO' : 'SOLICITACAO',
+              referenciaTipo:
+                processo?.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
+                  ? 'MANIFESTACAO'
+                  : 'SOLICITACAO',
               etapa: 'PUBLICACAO',
               executorTipo: 'SISTEMA',
               resultado: 'BLOQUEADA',
@@ -329,7 +335,14 @@ export class PrismaProcessoRepository implements ProcessoRepository {
   buscarRespostaPublicada(processoId: string) {
     return persistir(() =>
       this.prisma.versaoRespostaProcesso.findFirst({
-        where: { processoId, publicadaEm: { not: null } },
+        where: {
+          processoId,
+          processo: { situacao: 'RESPONDIDO' },
+          publicadaEm: { not: null },
+          decisao: 'APROVADA',
+          revisorRef: { not: null },
+          decididaEm: { not: null },
+        },
         orderBy: { numero: 'desc' },
       }),
     );
@@ -349,6 +362,18 @@ export class PrismaProcessoRepository implements ProcessoRepository {
         if (atual.revisao !== dados.revisaoEsperada) {
           throw new ApplicationError(409, 'Revisão desatualizada.');
         }
+        // Itens do painel exigem a validação e o versionamento do dicionário.
+        if (
+          !('evento' in dados) &&
+          (await tx.conteudoProcesso.findUnique({
+            where: { processoId: atual.id },
+            select: { processoId: true },
+          }))
+        )
+          throw new ApplicationError(
+            422,
+            'Use a revisão do item para validar o dicionário.',
+          );
         return executar(tx, atual);
       }),
     );

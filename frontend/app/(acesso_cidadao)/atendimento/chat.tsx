@@ -418,21 +418,9 @@ export default function Atendimento() {
             >
               Manifestação anônima
             </button>
-            <button
-              type="button"
-              className={acao}
-              disabled={ocupado}
-              onClick={() =>
-                enviar(
-                  { tipo: "CONSULTAR_STATUS" },
-                  "Acompanhar protocolo",
-                  undefined,
-                  etapa || conversa?.anonima ? iniciar() : conversa,
-                )
-              }
-            >
+            <Link href="/atendimento/conversa" className={acao}>
               Acompanhar protocolo
-            </button>
+            </Link>
             {etapa && (
               <button
                 type="button"
