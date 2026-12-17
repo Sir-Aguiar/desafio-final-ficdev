@@ -166,6 +166,53 @@ describe('DocumentoService', () => {
     });
   });
 
+  it('reenvia o mesmo original sem criar outro documento', async () => {
+    const documento = {
+      id: servicoId,
+      ativo: true,
+      chaveArquivo: 'chave.txt',
+      nomeArquivo: 'manual.txt',
+      titulo: 'Manual',
+      tipo: 'MANUAL',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+    };
+    const publish = vi.fn().mockResolvedValue('2-0');
+    const criar = vi.fn();
+    const service = serviceDe(
+      {},
+      {},
+      { buscarGestao: vi.fn().mockResolvedValue(documento), criar },
+      { publish },
+    );
+    expect(await service.reindexar(servicoId)).toEqual({
+      documentoId: servicoId,
+      mensagemId: '2-0',
+    });
+    expect(publish).toHaveBeenCalledWith(
+      FILA_INGESTAO,
+      expect.objectContaining({
+        documentoId: servicoId,
+        chaveArquivo: 'chave.txt',
+      }),
+    );
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it('recusa reindexação de documento inativo', async () => {
+    const publish = vi.fn();
+    const service = serviceDe(
+      {},
+      {},
+      { buscarGestao: vi.fn().mockResolvedValue({ ativo: false }) },
+      { publish },
+    );
+    await expect(service.reindexar(servicoId)).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('mantém o documento quando a fila não aceita a indexação', async () => {
     const gravar = vi
       .fn()

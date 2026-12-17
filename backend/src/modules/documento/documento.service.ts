@@ -132,6 +132,25 @@ export class DocumentoService {
     return { documento, stream };
   }
 
+  async reindexar(id: string) {
+    const documento = await this.buscar(id);
+    if (!documento.ativo)
+      throw new ApplicationError(422, 'Ative o documento antes de reindexar.');
+    try {
+      const mensagemId = await this.fila.publish(
+        FILA_INGESTAO,
+        mensagemIngestao(documento),
+      );
+      return { documentoId: id, mensagemId };
+    } catch (erro) {
+      throw new ApplicationError(
+        503,
+        'A indexação não foi enfileirada. Tente de novo.',
+        erro,
+      );
+    }
+  }
+
   private async exigirServico(id: string) {
     const servico = await this.catalogo.buscar(id);
     if (!servico) throw new ApplicationError(404, 'Serviço não encontrado.');
