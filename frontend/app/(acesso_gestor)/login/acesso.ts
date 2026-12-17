@@ -25,10 +25,6 @@ export class FalhaAcesso extends Error {
   }
 }
 
-function esperar() {
-  return new Promise((resolve) => setTimeout(resolve, 700));
-}
-
 export function mensagemDaFalha(error: unknown) {
   if (error instanceof FalhaAcesso) return error;
   return new FalhaAcesso("Não foi possível concluir. Tente de novo.");
@@ -86,6 +82,3 @@ export async function solicitarRecuperacao({ email }: { email: string }) {
   }
 }
 
-export async function solicitarMtLogin() {
-  await esperar();
-}
