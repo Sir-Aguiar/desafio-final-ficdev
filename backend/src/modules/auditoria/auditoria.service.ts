@@ -20,9 +20,11 @@ export class AuditoriaService {
         tipo: r.referenciaTipo,
         rotulo: r.referenciaRotulo ?? r.referenciaId,
         href:
-          r.referenciaTipo === 'RELATORIO'
-            ? `/painel/relatorios/${r.referenciaId}`
-            : `/manifestacoes/${r.referenciaId}`,
+          r.referenciaTipo === 'ATENDIMENTO'
+            ? '/acervo/consulta'
+            : r.referenciaTipo === 'RELATORIO'
+              ? `/painel/relatorios/${r.referenciaId}`
+              : `/manifestacoes/${r.referenciaId}`,
       },
       etapa: r.etapa,
       executor: { tipo: r.executorTipo, nome: r.executorNome ?? null },

@@ -12,5 +12,6 @@ import { PrismaAuditoriaRepository } from './repositories/prisma-auditoria.repos
     AuditoriaService,
     { provide: AuditoriaRepository, useClass: PrismaAuditoriaRepository },
   ],
+  exports: [AuditoriaService],
 })
 export class AuditoriaModule {}

@@ -1,4 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { TrechoEncontrado } from './repositories/trecho.repository.js';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
 import { EmbeddingService } from '../../infra/openai/embedding.service.js';
@@ -13,22 +16,47 @@ export class RagService {
     @Inject(EmbeddingService)
     private readonly embeddings: EmbeddingService,
     @Inject(EnvService) private readonly env: EnvService,
+    @Inject(AuditoriaService) private readonly auditoria: AuditoriaService,
   ) {}
 
   async buscar(dados: BuscarTrechosDto) {
-    const servico = await this.trechos.servicoAtivoPorCodigo(
-      dados.servicoCodigo,
-    );
-    if (!servico) throw new ApplicationError(404, 'Serviço não encontrado.');
-
-    const vetor = await this.embeddings.vetorizar(dados.pergunta);
-    const encontrados = await this.trechos.buscar({
-      vetor,
-      servicoId: servico.id,
-      limite: dados.limite,
-      distanciaMaxima: this.env.get('RAG_DISTANCIA_MAXIMA'),
+    const inicio = Date.now();
+    const referenciaId = randomUUID();
+    let encontrados: TrechoEncontrado[];
+    try {
+      encontrados = await this.recuperar(dados);
+    } catch (erro) {
+      await this.auditoria.receber({
+        chave: randomUUID(),
+        referenciaId,
+        referenciaTipo: 'ATENDIMENTO',
+        etapa: 'CONSULTA_ACERVO',
+        executorTipo: 'SISTEMA',
+        resultado: 'FALHOU',
+        ferramenta: 'BUSCAR_TRECHOS',
+        duracaoMs: Date.now() - inicio,
+        codigoErro: 'FALHA_CONSULTA_ACERVO',
+        fontes: [],
+      });
+      throw erro;
+    }
+    await this.auditoria.receber({
+      chave: randomUUID(),
+      referenciaId,
+      referenciaTipo: 'ATENDIMENTO',
+      etapa: 'CONSULTA_ACERVO',
+      executorTipo: 'SISTEMA',
+      resultado: 'CONCLUIDA',
+      ferramenta: 'BUSCAR_TRECHOS',
+      duracaoMs: Date.now() - inicio,
+      // Impressão do conteúdo institucional efetivamente lido; sem pergunta ou texto.
+      fontes: encontrados.map((t) => ({
+        documentoId: t.documentoId,
+        versao:
+          'SHA256_' +
+          createHash('sha256').update(t.conteudo).digest('hex').toUpperCase(),
+      })),
     });
-
     return {
       trechos: encontrados.map((trecho) => ({
         texto: trecho.conteudo,
@@ -39,5 +67,20 @@ export class RagService {
         distancia: trecho.distancia,
       })),
     };
+  }
+
+  private async recuperar(dados: BuscarTrechosDto) {
+    const servico = await this.trechos.servicoAtivoPorCodigo(
+      dados.servicoCodigo,
+    );
+    if (!servico) throw new ApplicationError(404, 'Serviço não encontrado.');
+
+    const vetor = await this.embeddings.vetorizar(dados.pergunta);
+    return this.trechos.buscar({
+      vetor,
+      servicoId: servico.id,
+      limite: dados.limite,
+      distanciaMaxima: this.env.get('RAG_DISTANCIA_MAXIMA'),
+    });
   }
 }

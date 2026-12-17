@@ -36,7 +36,12 @@ export class EventoDto extends createZodDto(
   z.strictObject({
     chave: z.uuid(),
     referenciaId: z.uuid(),
-    referenciaTipo: z.enum(['SOLICITACAO', 'MANIFESTACAO', 'RELATORIO']),
+    referenciaTipo: z.enum([
+      'SOLICITACAO',
+      'MANIFESTACAO',
+      'RELATORIO',
+      'ATENDIMENTO',
+    ]),
     etapa: etapas.exclude(['REVISAO_HUMANA', 'PUBLICACAO']),
     executorTipo: z.enum(['SISTEMA', 'AGENTE']),
     resultado: resultados,

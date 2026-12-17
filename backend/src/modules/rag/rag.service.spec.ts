@@ -1,4 +1,5 @@
 import type { EnvService } from '../../config/env.service.js';
+import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { EmbeddingService } from '../../infra/openai/embedding.service.js';
 import type { BuscarTrechosDto } from './dto/buscar-trechos.dto.js';
 import { RagService } from './rag.service.js';
@@ -19,12 +20,14 @@ function montar() {
   };
   const embeddings = { vetorizar: vi.fn() };
   const env = { get: vi.fn().mockReturnValue(0.6) };
+  const auditoria = { receber: vi.fn().mockResolvedValue({}) };
   const service = new RagService(
     trechos as unknown as TrechoRepository,
     embeddings as unknown as EmbeddingService,
     env as unknown as EnvService,
+    auditoria as unknown as AuditoriaService,
   );
-  return { service, trechos, embeddings, env };
+  return { service, trechos, embeddings, env, auditoria };
 }
 
 describe('RagService', () => {
@@ -50,7 +53,7 @@ describe('RagService', () => {
   });
 
   it('repassa o limite e o corte e não expõe o vetor', async () => {
-    const { service, trechos, embeddings, env } = montar();
+    const { service, trechos, embeddings, env, auditoria } = montar();
     trechos.servicoAtivoPorCodigo.mockResolvedValue({ id: 'servico-1' });
     embeddings.vetorizar.mockResolvedValue([0.2, 0.3]);
     trechos.buscar.mockResolvedValue([
@@ -87,5 +90,35 @@ describe('RagService', () => {
     });
     expect(JSON.stringify(resposta)).not.toContain('embedding');
     expect(resposta.trechos[0]).not.toHaveProperty('vetor');
+    expect(auditoria.receber).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ferramenta: 'BUSCAR_TRECHOS',
+        resultado: 'CONCLUIDA',
+        fontes: [
+          {
+            documentoId: resposta.trechos[0].documentoId,
+            versao: expect.stringMatching(/^SHA256_[A-F0-9]{64}$/),
+          },
+        ],
+      }),
+    );
+    expect(JSON.stringify(auditoria.receber.mock.calls)).not.toContain(
+      pedido().pergunta,
+    );
+  });
+  it('audita falha sem persistir o texto do erro ou pergunta', async () => {
+    const { service, trechos, auditoria } = montar();
+    trechos.servicoAtivoPorCodigo.mockRejectedValue(new Error('dado privado'));
+    await expect(service.buscar(pedido())).rejects.toThrow('dado privado');
+    expect(auditoria.receber).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resultado: 'FALHOU',
+        codigoErro: 'FALHA_CONSULTA_ACERVO',
+        fontes: [],
+      }),
+    );
+    expect(JSON.stringify(auditoria.receber.mock.calls)).not.toContain(
+      'dado privado',
+    );
   });
 });
