@@ -266,6 +266,17 @@ describe('Busca RAG no PostgreSQL', () => {
     expect(resposta.trechos[1].distancia).toBeGreaterThan(0.2);
     expect(resposta.trechos[1].distancia).toBeLessThan(0.5);
     expect(JSON.stringify(resposta)).not.toContain('embedding');
+    const evento = await prisma.eventoAuditoria.findFirstOrThrow({
+      where: { ferramenta: 'BUSCAR_TRECHOS', resultado: 'CONCLUIDA' },
+      orderBy: { ocorridoEm: 'desc' },
+    });
+    expect(evento.fontes).toEqual(
+      resposta.trechos.map((t) => ({
+        documentoId: t.documentoId,
+        versao: expect.stringMatching(/^SHA256_[A-F0-9]{64}$/),
+      })),
+    );
+    expect(JSON.stringify(evento)).not.toContain(pergunta);
   });
 
   it('respeita o limite pedido', async () => {

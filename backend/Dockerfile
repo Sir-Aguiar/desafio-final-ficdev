@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
-RUN npm run build && npm run build:seed && npm prune --omit=dev --omit=optional
+RUN npm run build && npm run build:seed && npm prune --omit=dev --omit=optional --no-audit --no-fund
 
 FROM node:24.24.0-bookworm-slim AS runtime
 WORKDIR /app

@@ -22,22 +22,14 @@ import {
 import { DocumentoModal } from "./modal/documento";
 import { FiltroModal } from "./modal/filtro";
 import { filtroInicial, type FiltroForm } from "./schemas/filtro";
+import {
+  formatarDataHora,
+  formatarTamanho,
+  nomeDe,
+  SeloIndexacao,
+  SeloSituacao,
+} from "./rotulos";
 import { pesquisaSchema, type PesquisaForm } from "./schemas/pesquisa";
-
-const dataHora = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-function quando(valor: string) {
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return valor;
-  return dataHora.format(data);
-}
-
-function nomeDe(opcoes: OpcaoAcervo[], id: string, ausente: string) {
-  return opcoes.find((opcao) => opcao.id === id)?.nome ?? ausente;
-}
 
 function resumo(filtro: FiltroForm, servicos: OpcaoAcervo[]) {
   const servico = filtro.servicoId
@@ -186,16 +178,12 @@ export function ListaDocumentos() {
 
       {pagina && pagina.data.length > 0 ? (
         <div className="overflow-x-auto rounded-control bg-paper shadow-[0px_2px_1px_-1px_#00000033,0px_1px_1px_0px_#00000024,0px_1px_3px_0px_#0000001f]">
-          <table className="w-full min-w-[960px] border-collapse text-left">
+          <table className="w-full min-w-[720px] border-collapse text-left">
             <caption className="sr-only">Documentos do acervo</caption>
             <thead>
               <tr className="border-b border-black/12 text-sm text-muted">
-                <th scope="col" className="px-4 py-3 font-medium">Título</th>
-                <th scope="col" className="px-4 py-3 font-medium">Tipo</th>
-                <th scope="col" className="px-4 py-3 font-medium">Serviço</th>
-                <th scope="col" className="px-4 py-3 font-medium">Arquivo</th>
-                <th scope="col" className="px-4 py-3 font-medium">Modelo</th>
-                <th scope="col" className="px-4 py-3 font-medium">Indexação</th>
+                <th scope="col" className="px-4 py-3 font-medium">Documento</th>
+                <th scope="col" className="px-4 py-3 font-medium">Serviço e tipo</th>
                 <th scope="col" className="px-4 py-3 font-medium">Situação</th>
                 <th scope="col" className="px-4 py-3 font-medium">Atualizado</th>
                 <th scope="col" className="px-4 py-3 font-medium">
@@ -206,27 +194,35 @@ export function ListaDocumentos() {
             <tbody>
               {pagina.data.map((documento) => (
                 <tr key={documento.id} className="border-b border-black/12 last:border-b-0">
-                  <td className="px-4 py-3 align-top">{documento.titulo}</td>
                   <td className="px-4 py-3 align-top">
-                    {nomeDe(tipos, documento.tipo, documento.tipo)}
+                    <div className="flex flex-col gap-1">
+                      <Link
+                        href={`/acervo/${documento.id}`}
+                        className="font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        {documento.titulo}
+                      </Link>
+                      <span className="text-xs leading-4 text-muted break-all">
+                        {documento.nomeArquivo} · {formatarTamanho(documento.tamanhoBytes)}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-4 py-3 align-top">
-                    {documento.servicoNome || "Serviço inativo"}
-                  </td>
-                  <td className="px-4 py-3 align-top">{documento.nomeArquivo}</td>
-                  <td className="px-4 py-3 align-top">{documento.modeloEmbedding}</td>
-                  <td className="px-4 py-3 align-top">
-                    {documento.indexado
-                      ? documento.trechos === 1
-                        ? "1 trecho"
-                        : `${documento.trechos} trechos`
-                      : "Ainda não indexado"}
+                    <div className="flex flex-col gap-1">
+                      <span>{documento.servicoNome || "Serviço inativo"}</span>
+                      <span className="text-xs leading-4 text-muted">
+                        {nomeDe(tipos, documento.tipo, documento.tipo)}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-4 py-3 align-top">
-                    {documento.ativo ? "Ativo" : "Inativo"}
+                    <div className="flex flex-col items-start gap-1">
+                      <SeloSituacao ativo={documento.ativo} />
+                      <SeloIndexacao documento={documento} />
+                    </div>
                   </td>
                   <td className="px-4 py-3 align-top whitespace-nowrap">
-                    {quando(documento.atualizadoEm)}
+                    {formatarDataHora(documento.atualizadoEm)}
                   </td>
                   <td className="px-4 py-3 align-top text-right whitespace-nowrap">
                     <Button
@@ -235,6 +231,7 @@ export function ListaDocumentos() {
                       disabled={ocupado}
                       loading={baixandoId === documento.id}
                       onClick={() => void baixar(documento)}
+                      aria-label={`Baixar ${documento.titulo}`}
                     >
                       Baixar
                     </Button>
@@ -242,6 +239,7 @@ export function ListaDocumentos() {
                       type="button"
                       variant="text"
                       disabled={ocupado}
+                      aria-label={`Editar ${documento.titulo}`}
                       onClick={() => {
                         setSucesso("");
                         setEditando(documento);
@@ -249,12 +247,6 @@ export function ListaDocumentos() {
                     >
                       Editar
                     </Button>
-                    <Link
-                      href={`/acervo/${documento.id}`}
-                      className="ml-2 inline-flex h-9 items-center font-medium text-primary"
-                    >
-                      Abrir
-                    </Link>
                   </td>
                 </tr>
               ))}

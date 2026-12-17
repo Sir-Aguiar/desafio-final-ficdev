@@ -198,6 +198,8 @@ async function principal(modo) {
       process.env.DEV_GESTOR_NOME,
       process.env.DEV_GESTOR_SENHA,
     );
+  } else if (modo === 'aguardar') {
+    await aguardarServidor();
   } else {
     await verificar();
   }

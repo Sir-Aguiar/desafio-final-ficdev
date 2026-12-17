@@ -13,6 +13,11 @@ import { DocumentoService } from './documento.service.js';
 import { DocumentoRepository } from './repositories/documento.repository.js';
 
 const servicoId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const gestor = {
+  id: '3f2b8c1a-5d4e-4f6a-9b7c-2e1d0a9f8b7c',
+  email: 'ana@ses.mt.gov.br',
+  nome: 'Ana',
+};
 
 describe('POST /acervo/documentos', () => {
   let app: INestApplication<App>;
@@ -63,6 +68,10 @@ describe('POST /acervo/documentos', () => {
     }).compile();
 
     app = modulo.createNestApplication();
+    app.use((req: { user?: unknown }, _res: unknown, next: () => void) => {
+      req.user = gestor;
+      next();
+    });
     app.useGlobalPipes(new ZodValidationPipe());
     app.useGlobalFilters(
       new ZodValidationFilter(),
@@ -111,6 +120,7 @@ describe('POST /acervo/documentos', () => {
         titulo: 'Manual',
         tipo: 'MANUAL',
         servicoId,
+        cadastradoPorId: gestor.id,
         chaveArquivo: 'chave.pdf',
         nomeArquivo: 'manual.pdf',
       }),

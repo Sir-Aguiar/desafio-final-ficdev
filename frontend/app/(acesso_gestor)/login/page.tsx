@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FormularioLogin } from "./formulario";
@@ -10,7 +11,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-black">
       <header className="flex h-16 items-center bg-primary px-4 sm:px-6">
-        <img
+        <Image
           src="/gov_logos/_logo_govmt_horizontal.png"
           alt="Governo de Mato Grosso"
           width={94}

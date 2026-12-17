@@ -61,6 +61,8 @@ def gravar(
     linhas = montar_linhas(metadados, nome_arquivo, mime, fatias, vetores)
     with conexao.transaction():
         if metadados.documento_id:
+            # Reentregas concorrentes substituem uma versão por vez.
+            conexao.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (metadados.documento_id,))
             conexao.execute(DELETE, (metadados.documento_id,))
         with conexao.cursor() as cursor:
             cursor.executemany(INSERT, linhas)

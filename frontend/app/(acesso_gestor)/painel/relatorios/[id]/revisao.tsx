@@ -39,7 +39,9 @@ const numero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 function valorDoIndicador(indicador: Indicador) {
   const valor = numero.format(indicador.valor);
-  return indicador.unidade === "%" ? `${valor}%` : `${valor} ${indicador.unidade}`;
+  return indicador.unidade === "%"
+    ? `${valor}%`
+    : `${valor} ${indicador.unidade}`;
 }
 
 function ultimaVersao(relatorio: Relatorio) {
@@ -102,6 +104,18 @@ export function RevisaoDoRelatorio({ id }: { id: string }) {
         </Alert>
       ) : null}
 
+      {relatorio && relatorio.fontes?.length > 0 && (
+        <section className={cartao}>
+          <h2>Fontes do pacote gerencial</h2>
+          <ul>
+            {relatorio.fontes.map((f) => (
+              <li key={`${f.documentoId}:${f.versao}`}>
+                {f.documentoId} — versão {f.versao}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {relatorio ? (
         <Conteudo
           key={`${relatorio.id}-${ultimaVersao(relatorio).versao}-${relatorio.situacao}`}
@@ -202,7 +216,10 @@ function Conteudo({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section aria-labelledby="titulo-indicadores" className={cartao}>
           <div className="flex flex-col gap-1">
-            <h2 id="titulo-indicadores" className="text-xl leading-6 font-medium">
+            <h2
+              id="titulo-indicadores"
+              className="text-xl leading-6 font-medium"
+            >
               Indicadores usados
             </h2>
             <p className="text-xs leading-4 text-muted">
@@ -222,14 +239,14 @@ function Conteudo({
               <TableBody>
                 {relatorio.indicadores.map((indicador) => (
                   <TableRow key={indicador.id}>
-                    <TableCell>
-                      {indicador.nome}
-                    </TableCell>
+                    <TableCell>{indicador.nome}</TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {valorDoIndicador(indicador)}
                     </TableCell>
                     <TableCell>
-                      <span className="block text-sm">{indicador.denominador}</span>
+                      <span className="block text-sm">
+                        {indicador.denominador}
+                      </span>
                       {indicador.n !== null ? (
                         <span className="block text-xs text-muted">
                           n = {numero.format(indicador.n)}
@@ -315,7 +332,9 @@ function Conteudo({
               </div>
             </form>
           ) : (
-            <div className="text-base leading-7 whitespace-pre-wrap">{atual.texto}</div>
+            <div className="text-base leading-7 whitespace-pre-wrap">
+              {atual.texto}
+            </div>
           )}
         </section>
       </div>
@@ -331,7 +350,9 @@ function Conteudo({
             </h2>
             <p
               className={
-                editando ? "text-xs leading-4 text-error" : "text-xs leading-4 text-muted"
+                editando
+                  ? "text-xs leading-4 text-error"
+                  : "text-xs leading-4 text-muted"
               }
             >
               {editando
@@ -415,11 +436,20 @@ function Historico({ relatorio }: { relatorio: Relatorio }) {
       </h2>
       <ol className="flex flex-col gap-4">
         {eventos.map((evento) => (
-          <li key={evento.chave} className="flex flex-col gap-1 border-l-2 border-primary/30 pl-4">
-            <span className="text-xs text-muted">{formatarDataHora(evento.quando)}</span>
-            <span className="text-sm leading-5 font-medium">{evento.titulo}</span>
+          <li
+            key={evento.chave}
+            className="flex flex-col gap-1 border-l-2 border-primary/30 pl-4"
+          >
+            <span className="text-xs text-muted">
+              {formatarDataHora(evento.quando)}
+            </span>
+            <span className="text-sm leading-5 font-medium">
+              {evento.titulo}
+            </span>
             {evento.detalhe ? (
-              <span className="text-sm leading-5 text-muted">{evento.detalhe}</span>
+              <span className="text-sm leading-5 text-muted">
+                {evento.detalhe}
+              </span>
             ) : null}
           </li>
         ))}

@@ -1,4 +1,5 @@
 "use client";
+import { Triagem } from "./triagem";
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -102,7 +103,7 @@ export function DetalheDoItem({ id }: { id: string }) {
       () =>
         decidirItem(item, {
           decisao: "APROVADA",
-          veredito,
+          resultadoTriagem: veredito,
           texto,
           justificativa,
         }),
@@ -122,9 +123,11 @@ export function DetalheDoItem({ id }: { id: string }) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">Situação</dt>
           <dd>
-            {item.veredito
-              ? rotulosDoVeredito[item.veredito]
-              : item.situacao}
+            {item.resultadoTriagem === "VIAVEL"
+              ? "Viável"
+              : item.resultadoTriagem === "NAO_VIAVEL"
+                ? "Não viável"
+                : item.situacao}
           </dd>
           {solicitacao ? (
             <>
@@ -158,10 +161,10 @@ export function DetalheDoItem({ id }: { id: string }) {
               <dd>{item.contatoTelefone ?? "não informado"}</dd>
               <dt className="text-muted">Veredito sugerido</dt>
               <dd>sem base para sugerir</dd>
-              {item.vereditoJustificativa ? (
+              {item.justificativaTriagem ? (
                 <>
                   <dt className="text-muted">Justificativa interna</dt>
-                  <dd className="break-words">{item.vereditoJustificativa}</dd>
+                  <dd className="break-words">{item.justificativaTriagem}</dd>
                 </>
               ) : null}
             </>
@@ -169,6 +172,9 @@ export function DetalheDoItem({ id }: { id: string }) {
         </dl>
       </section>
 
+      {item.fluxo === "manifestacao" && (
+        <Triagem key={item.versao} item={item} onAtualizado={setItem} />
+      )}
       <section className={cartao} aria-label="Análise">
         <TextField
           label={
@@ -223,7 +229,7 @@ export function DetalheDoItem({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outlined"
-            disabled={ocupado}
+            disabled={ocupado || !!item.resultadoTriagem}
             onClick={() =>
               executar(() => salvarTexto(item, texto), "Texto salvo.")
             }
@@ -247,31 +253,46 @@ export function DetalheDoItem({ id }: { id: string }) {
             <>
               <Button
                 variant="contained"
-                disabled={ocupado || !texto.trim()}
+                disabled={ocupado || !!item.resultadoTriagem || !texto.trim()}
                 onClick={() => decidir("APROVADA")}
               >
-                Aprovar
+                {item.fluxo === "solicitacao" ? "Viável" : "Aprovar"}
               </Button>
               <Button
                 variant="outlined"
-                disabled={ocupado || semJustificativa}
-                onClick={() => decidir("CORRECAO_SOLICITADA")}
+                disabled={ocupado || !!item.resultadoTriagem || semJustificativa}
+                style={{
+              display: item.fluxo === "solicitacao" ? "none" : undefined,
+            }}
+            onClick={() => decidir("CORRECAO_SOLICITADA")}
               >
                 Pedir correção
               </Button>
               <Button
                 variant="outlined"
                 color="error"
-                disabled={ocupado || semJustificativa}
+                disabled={ocupado || !!item.resultadoTriagem || semJustificativa}
                 onClick={() => decidir("REPROVADA")}
               >
-                Reprovar
+                {item.fluxo === "solicitacao" ? "Não viável" : "Reprovar"}
               </Button>
             </>
           )}
         </div>
       </section>
 
+      {item.historico.length > 0 && (
+        <section className={cartao}>
+          <h2>Histórico de movimentações</h2>
+          <ul>
+            {item.historico.map((m) => (
+              <li key={m.id}>
+                {m.situacaoNova} em {formatarDataHora(m.registradaEm)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {item.decisoes.length > 0 ? (
         <section className={cartao} aria-label="Histórico de decisões">
           <h2 className="text-lg">Histórico de decisões</h2>

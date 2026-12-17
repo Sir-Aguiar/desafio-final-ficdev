@@ -61,7 +61,11 @@ export class DocumentoService {
     return this.documentos.listarTrechos(id, query);
   }
 
-  async criar(dados: CreateDocumentoDto, arquivo?: ArquivoRecebido) {
+  async criar(
+    dados: CreateDocumentoDto,
+    cadastradoPorId: string,
+    arquivo?: ArquivoRecebido,
+  ) {
     this.validarArquivo(arquivo);
     await this.exigirServico(dados.servico);
     const gravado = await this.arquivos.gravar(
@@ -74,6 +78,7 @@ export class DocumentoService {
         titulo: dados.titulo,
         tipo: dados.tipo,
         servicoId: dados.servico,
+        cadastradoPorId,
         descricao: dados.descricao,
         autor: dados.autor,
         inicioVigencia: dados.inicioVigencia,
@@ -130,6 +135,25 @@ export class DocumentoService {
     const documento = await this.buscar(id);
     const stream = await this.arquivos.abrir(documento.chaveArquivo);
     return { documento, stream };
+  }
+
+  async reindexar(id: string) {
+    const documento = await this.buscar(id);
+    if (!documento.ativo)
+      throw new ApplicationError(422, 'Ative o documento antes de reindexar.');
+    try {
+      const mensagemId = await this.fila.publish(
+        FILA_INGESTAO,
+        mensagemIngestao(documento),
+      );
+      return { documentoId: id, mensagemId };
+    } catch (erro) {
+      throw new ApplicationError(
+        503,
+        'A indexação não foi enfileirada. Tente de novo.',
+        erro,
+      );
+    }
   }
 
   private async exigirServico(id: string) {

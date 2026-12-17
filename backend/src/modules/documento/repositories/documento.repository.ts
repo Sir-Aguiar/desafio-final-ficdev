@@ -33,6 +33,7 @@ export interface FiltroDocumento {
 
 export type DocumentoGestao = Documento & {
   servicoNome: string;
+  cadastradoPorNome: string | null;
   trechos: number;
   indexado: boolean;
 };
