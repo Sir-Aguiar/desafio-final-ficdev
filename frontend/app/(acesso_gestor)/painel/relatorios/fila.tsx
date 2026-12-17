@@ -90,17 +90,13 @@ export function FilaDeRelatorios() {
         </div>
         <Button
           variant="contained"
-          disabled
-          title="Geracao depende da integracao DAN-11"
+          onClick={() => setGerando(true)}
           sx={{ alignSelf: { xs: "flex-start", sm: "auto" }, flexShrink: 0 }}
         >
           Gerar minuta
         </Button>
       </header>
 
-      <Alert severity="info">
-        A geração depende do DAN-11. Relatórios recebidos podem ser revisados.
-      </Alert>
       <div className="w-full sm:max-w-xs">
         <FormControl fullWidth size="small">
           <InputLabel id="filtro-situacao-label">Situação</InputLabel>
@@ -175,9 +171,7 @@ export function FilaDeRelatorios() {
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {formatarPeriodo(relatorio.periodo)}
                     </TableCell>
-                    <TableCell>
-                      {nomeDaCategoria(relatorio.filtros.categoria)}
-                    </TableCell>
+                    <TableCell>{nomeDaCategoria(relatorio.filtros)}</TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {formatarDataHora(relatorio.geradoEm)}
                     </TableCell>

@@ -23,6 +23,8 @@ import {
   type Relatorio,
   type TipoDecisao,
 } from "../acesso";
+import { GerarMinutaModal } from "../modal/gerar";
+import { obterPdf } from "../acesso";
 import { DecisaoModal } from "../modal/decisao";
 import { minutaSchema, type MinutaForm } from "../schemas/minuta";
 import {
@@ -38,6 +40,7 @@ const cartao =
 const numero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 function valorDoIndicador(indicador: Indicador) {
+  if (indicador.valor === null) return "Sem dados";
   const valor = numero.format(indicador.valor);
   return indicador.unidade === "%"
     ? `${valor}%`
@@ -162,6 +165,35 @@ function Conteudo({
     }
   }
 
+  const [gerar, setGerar] = useState(false);
+  const [pdf, setPdf] = useState("");
+  const [falhaPdf, setFalhaPdf] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(
+    () => () => {
+      if (pdf) URL.revokeObjectURL(pdf);
+    },
+    [pdf],
+  );
+  async function abrirPdf(previa: boolean) {
+    setOcupado(true);
+    setFalhaPdf("");
+    try {
+      const url = URL.createObjectURL(await obterPdf(relatorio.id, previa));
+      if (previa) setPdf(url);
+      else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "minuta-gerencial-" + relatorio.periodo.inicio + ".pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    } catch (e) {
+      setFalhaPdf(mensagemDaFalha(e).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
   const decisaoFinal = [...relatorio.decisoes].reverse()[0];
 
   return (
@@ -176,7 +208,7 @@ function Conteudo({
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm leading-5 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <dt className="text-xs text-muted">Categoria</dt>
-            <dd>{nomeDaCategoria(relatorio.filtros.categoria)}</dd>
+            <dd>{nomeDaCategoria(relatorio.filtros)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted">Versão da minuta</dt>
@@ -188,10 +220,50 @@ function Conteudo({
           </div>
           <div>
             <dt className="text-xs text-muted">Último evento nos dados</dt>
-            <dd>{formatarDataHora(relatorio.versaoDados.ultimoEventoEm)}</dd>
+            <dd>
+              {relatorio.versaoDados.ultimoEventoEm
+                ? formatarDataHora(relatorio.versaoDados.ultimoEventoEm)
+                : "Sem registros"}
+            </dd>
           </div>
         </dl>
+        <p>
+          Situações da fila e distribuição atual —{" "}
+          {relatorio.filtros.situacoes?.join(", ") || "Todas"} ·{" "}
+          {relatorio.versaoIndicadores}
+        </p>
       </header>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={ocupado || isDirty}
+          onClick={() => (pdf ? setPdf("") : abrirPdf(true))}
+        >
+          {pdf ? "Fechar prévia" : "Prévia do PDF"}
+        </Button>
+        {relatorio.situacao === "APROVADO" && (
+          <Button disabled={ocupado} onClick={() => abrirPdf(false)}>
+            Baixar PDF aprovado
+          </Button>
+        )}
+        {["EM_CORRECAO", "REPROVADO"].includes(relatorio.situacao) && (
+          <Button onClick={() => setGerar(true)}>Gerar nova versão</Button>
+        )}
+      </div>
+      {ocupado && <LinearProgress />}
+      {falhaPdf && <Alert severity="error">{falhaPdf}</Alert>}
+      {pdf && !isDirty && (
+        <iframe
+          title="Prévia da minuta"
+          className="w-full h-[75vh]"
+          src={pdf}
+        />
+      )}
+      <GerarMinutaModal
+        open={gerar}
+        anterior={relatorio}
+        onClose={() => setGerar(false)}
+        onGerada={() => window.location.reload()}
+      />
 
       {relatorio.situacao === "APROVADO" && decisaoFinal ? (
         <Alert severity="success">
@@ -202,8 +274,7 @@ function Conteudo({
       ) : null}
       {relatorio.situacao === "EM_CORRECAO" ? (
         <Alert severity="warning">
-          Correção solicitada. Uma nova versão será gerada automaticamente e
-          passará por nova revisão.
+          Correção solicitada. Gere uma nova versão para revisão.
         </Alert>
       ) : null}
       {relatorio.situacao === "REPROVADO" ? (
