@@ -1064,6 +1064,7 @@ Como gestor, quero um painel único com indicadores e filtros, para acompanhar o
 - Dada a nova migration de views, quando aplicada, então o leitor do Superset consegue lê-las e uma só migration cobre aptidão e tempo de resposta (G-05). Os painéis são editados no Superset, exportados e versionados em `docker/superset/paineis/`.
 
 ### F-33 Gerar minuta gerencial (RF08)
+Atualização de escopo implementada em [RF08](rf08.md). Vale a visão geral do Superset, com período, categorias e situações. A minuta inclui PDF e informa como limitações os indicadores indisponíveis nessa visão.
 Como gestor, quero gerar sob demanda uma minuta gerencial com os indicadores do período, para revisar e usar em relatórios. Texto fixo, sem OpenAI.
 - Dado o botão "Gerar minuta" com período (padrão: mês anterior) e filtros de categoria, serviço e situação, quando acionado, então os indicadores são calculados por consulta ao banco (as mesmas fontes de F-32) e o pacote de indicadores é montado (C08-01, C08-02).
 - Dado o modelo fixo, quando a minuta é gerada, então tem cabeçalho com logo da SES, período e filtros, e rodapé; e as seções nesta ordem: escopo geral, serviços mais procurados, taxa de aptidão, tempo de resposta (com a meta de 2 dias úteis), pendências, aprovações e reprovações, tendências (se houver período anterior), limitações (C08-03; decisão 5).
@@ -1084,7 +1085,7 @@ Como revisor, quero ver os números e as fontes junto da minuta, para decidir co
 - Dada minuta reprovada, quando gerar de novo com ajuste, então surge nova versão ligada ao histórico e a anterior permanece (C09-04, C08-AC-7).
 - Dada edição depois de aprovada, quando salva, então volta a "aguardando revisão" e a publicação anterior deixa de valer; teste mantido (C08-AC-10).
 - Dada a aprovação da minuta gerencial, quando feita, então nenhum item individual muda, e o contrário também (C09-05).
-- Dada a minuta aprovada, quando baixada, então traz cabeçalho de período, filtros e versão dos dados (C09-06). Formato do arquivo: texto na tela ou o que F-33 já entrega; PDF e DOCX ficam fora (ver fora de escopo).
+- A versão aprovada pode ser baixada em PDF com período, filtros e versão dos dados (C09-06).
 
 ### F-35 Consulta web sem limite, resposta pública mínima
 Como cidadão, quero consultar o andamento só com o protocolo, para saber a situação sem identificação. Ajusta a F-24 (Parte 5).
@@ -1183,7 +1184,7 @@ Vale a Definição de Pronto geral (código revisado, testes passando, critério
 - Limite de gasto da OpenAI; só registrar (decisão do usuário).
 - Limite por IP e de quantidade na consulta web (decisão 6).
 - Painel novo só para o RF07 (decisão 3) e mapa geográfico.
-- Exportar minuta gerencial em PDF ou DOCX e envio por e-mail.
+- Exportar minuta gerencial em DOCX e enviar por e-mail.
 - Registro oficial do protocolo na SES-MT.
 - Mostrar ao cidadão os estados internos além dos rótulos simples.
 - PDF com acentos embaralhados: continua em F-19 (Parte 5).
