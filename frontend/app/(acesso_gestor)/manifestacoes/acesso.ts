@@ -147,3 +147,57 @@ export async function encaminharItem(
     })
   ).json();
 }
+
+export type EstadoDoAnexo =
+  | "RECEBIDO"
+  | "EM_PROCESSAMENTO"
+  | "PROCESSADO"
+  | "SEM_TEXTO"
+  | "FALHOU"
+  | "EVIDENCIA";
+
+export type Anexo = {
+  id: string;
+  tipo: "IMAGEM" | "AUDIO" | "VIDEO";
+  mimeType: string;
+  tamanhoBytes: number;
+  estado: EstadoDoAnexo;
+  textoExtraido: string | null;
+  detalhe: string | null;
+  recebidoEm: string;
+  processadoEm: string | null;
+  excluidoEm: string | null;
+  motivoExclusao: string | null;
+};
+
+export type ResumoDeAnexos = {
+  total: number;
+  usoDeDiscoPercentual: number;
+  alertaDeDisco: boolean;
+  bloqueado: boolean;
+};
+
+export async function listarAnexos(itemId: string): Promise<Anexo[]> {
+  return (await chamar(`itens/${encodeURIComponent(itemId)}/anexos`)).json();
+}
+
+export async function resumoDeAnexos(): Promise<ResumoDeAnexos> {
+  return (await chamar("anexos/resumo")).json();
+}
+
+/** O arquivo exige login: busca com o token e entrega um blob para a tela. */
+export async function abrirAnexo(id: string, baixar = false): Promise<Blob> {
+  return (
+    await chamar(
+      `anexos/${encodeURIComponent(id)}/arquivo${baixar ? "?baixar=1" : ""}`,
+    )
+  ).blob();
+}
+
+export async function reprocessarAnexo(id: string): Promise<void> {
+  await chamar(`anexos/${encodeURIComponent(id)}/reprocessar`, "POST");
+}
+
+export async function apagarAnexo(id: string): Promise<void> {
+  await chamar(`anexos/${encodeURIComponent(id)}`, "DELETE");
+}

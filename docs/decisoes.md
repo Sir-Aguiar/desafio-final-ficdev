@@ -56,3 +56,11 @@ As premissas adotadas pelo Product Owner estão em `docs/backlog.md`, P-11 a P-1
 ## Contato na triagem (16/12/2026, decisão do usuário)
 
 - Na solicitação, o sistema pede também o nome e um telefone de contato, para a área da secretaria que receber o caso viável.
+
+## OpenAI no WF-06 reverte "IA local" para texto mascarado (17/12/2026, decisão do usuário)
+
+- Antes (Parte 2): "IA local, evitar IA externa". Agora a OpenAI entra no WF-06 (WhatsApp e web) e no WF-02, **só com texto já mascarado** (e-mails e números de 7 dígitos ou mais saem antes do envio).
+- Continua local: mídia (OCR, fala, quadros de vídeo). Nenhuma imagem, áudio, vídeo ou texto extraído vai à OpenAI.
+- Regras fixas (urgência, confirmação, registro, limites) seguem fora da IA. O menu numerado é a contingência.
+- Relato de denúncia nunca vai à OpenAI. Nome e telefone nunca vão.
+- Todo uso é registrado em `operacao."UsoOpenAi"` (sem conteúdo, telefone, protocolo ou sessão), sem limite nem teto de gasto, para análise de uso e custo.

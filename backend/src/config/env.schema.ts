@@ -72,6 +72,11 @@ export const envSchema = z
       .trim()
       .min(1, 'Informe ACERVO_DIR.')
       .default('storage/acervo'),
+    ANEXOS_DIR: z
+      .string()
+      .trim()
+      .min(1, 'Informe ANEXOS_DIR.')
+      .default('storage/anexos'),
     OPENAI_API_KEY: opcional(z.string().min(1)),
     OPENAI_BASE_URL: z.preprocess(
       (valor) =>
@@ -83,6 +88,14 @@ export const envSchema = z
         error: 'Informe uma OPENAI_BASE_URL http(s) válida.',
       }),
     ),
+    // Conversa e respostas geradas (F-20, F-22). Preços em USD por 1 milhão de tokens,
+    // só para estimar o custo gravado em F-21.
+    OPENAI_MODELO: z.preprocess(
+      (valor) => (valor === undefined || valor === '' ? 'gpt-4o-mini' : valor),
+      z.string().trim().min(1),
+    ),
+    OPENAI_PRECO_ENTRADA: preco('0.15'),
+    OPENAI_PRECO_SAIDA: preco('0.6'),
     RAG_DISTANCIA_MAXIMA: z.preprocess(
       (valor) => (valor === undefined || valor === '' ? '0.6' : valor),
       z
@@ -144,6 +157,13 @@ export const envSchema = z
       });
     }
   });
+
+function preco(padrao: string) {
+  return z.preprocess(
+    (valor) => (valor === undefined || valor === '' ? padrao : valor),
+    z.coerce.number<string>().min(0, 'Informe um preço maior ou igual a zero.'),
+  );
+}
 
 export type Env = z.infer<typeof envSchema>;
 

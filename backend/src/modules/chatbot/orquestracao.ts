@@ -6,6 +6,7 @@ import type { Conversa } from './conversa.js';
 const conversa = z.object({
   passo: z.enum([
     'livre',
+    'menu',
     'assunto',
     'confirmar',
     'escolher',
@@ -26,7 +27,7 @@ const conversa = z.object({
   cenario: z.enum(chavesDeCenario).optional(),
   tipo: z.string().max(60).optional(),
   municipio: z.string().max(80).optional(),
-  texto: z.string().max(1000).optional(),
+  texto: z.string().max(3000).optional(),
   medicamento: z.string().max(120).optional(),
   nome: z.string().max(80).optional(),
   telefone: z

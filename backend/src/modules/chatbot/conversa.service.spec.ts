@@ -2,10 +2,15 @@ import type { RedisService } from '../../infra/redis/redis.service.js';
 import type { ItemService } from '../item/item.service.js';
 import { ConversaService } from './conversa.service.js';
 import type { Orquestrar } from './orquestracao.js';
+import type { AnexoService } from '../anexo/anexo.service.js';
 import { redisFalso } from '../../../test/redis-falso.js';
 
 function montar() {
   const redis = redisFalso();
+  const anexos = {
+    vincular: vi.fn(async () => 0),
+    descartar: vi.fn(async () => 0),
+  };
   const itens = {
     disponivel: vi.fn(async () => true),
     registrar: vi.fn(),
@@ -14,6 +19,7 @@ function montar() {
   const servico = new ConversaService(
     redis as unknown as RedisService,
     itens as unknown as ItemService,
+    anexos as unknown as AnexoService,
   );
   const duvida = vi.fn(async () => 'resposta do acervo');
   // Sem n8n: vale o menu de contingência.
@@ -27,7 +33,16 @@ function montar() {
     for (const texto of ['menu', '3', '1', '1', 'Cuiabá', 'relato'])
       await enviar(texto);
   };
-  return { itens, duvida, orquestrar, enviar, preencher };
+  return {
+    itens,
+    anexos,
+    servico,
+    redis,
+    duvida,
+    orquestrar,
+    enviar,
+    preencher,
+  };
 }
 
 describe('ConversaService', () => {
@@ -96,5 +111,114 @@ describe('ConversaService', () => {
       'Situação: Aguardando análise.',
     );
     expect(itens.consultar).toHaveBeenCalledWith('MT-ABC', 'sessao');
+  });
+
+  describe('web', () => {
+    const web = (
+      servico: ConversaService,
+      texto: string,
+      id: string,
+      orquestrar: Orquestrar,
+      duvida = vi.fn(async () => 'x'),
+    ) =>
+      servico.responder('web-1', id, texto, duvida, orquestrar, undefined, {
+        web: true,
+      });
+
+    it('pergunta o telefone sem oferecer o número do WhatsApp', async () => {
+      const { servico, orquestrar } = montar();
+      orquestrar.mockResolvedValue({
+        resposta: 'Posso usar o número [[telefone]] para contato? (sim ou não)',
+        conversa: { passo: 'telefone' },
+      });
+      await expect(web(servico, 'Maria Teste', 'a', orquestrar)).resolves.toBe(
+        'Qual telefone com DDD? Por exemplo: 65 99999-0000.',
+      );
+    });
+
+    it('consulta só pelo protocolo e mostra só a situação', async () => {
+      const { servico, itens, orquestrar } = montar();
+      itens.consultar.mockResolvedValue({
+        situacao: 'Aprovado',
+        resultadoTriagem: 'VIAVEL',
+        texto: 'Texto com dados pessoais de Maria Teste',
+      });
+      const resposta = await servico.consultar('web-1', 'MT-ABC123', true);
+      expect(itens.consultar).toHaveBeenCalledWith('MT-ABC123');
+      expect(resposta).toContain('Situação: Aprovado.');
+      expect(resposta).toContain('Viável');
+      expect(resposta).not.toContain('Maria');
+      expect(orquestrar).not.toHaveBeenCalled();
+    });
+
+    it.each(['abc', 'MT-', 'MT-abc def', '<script>'])(
+      'protocolo malformado (%s) e inexistente têm a mesma resposta',
+      async (protocolo) => {
+        const { servico, itens } = montar();
+        itens.consultar.mockResolvedValue(null);
+        const inexistente = await servico.consultar(
+          'web-1',
+          'MT-NAOEXISTE',
+          true,
+        );
+        await expect(servico.consultar('web-1', protocolo, true)).resolves.toBe(
+          inexistente,
+        );
+        expect(inexistente).toContain('Não encontrei um registro');
+      },
+    );
+
+    it('apagar descarta coleta e anexos', async () => {
+      const { servico, anexos, orquestrar } = montar();
+      orquestrar.mockResolvedValue({
+        resposta: 'Qual é o município?',
+        conversa: { passo: 'municipio', fluxo: 'manifestacao' },
+      });
+      await web(servico, 'quero reclamar', 'a', orquestrar);
+      await expect(servico.coletaAtiva('web-1')).resolves.toBe(true);
+      await servico.apagar('web-1');
+      await expect(servico.coletaAtiva('web-1')).resolves.toBe(false);
+      expect(anexos.descartar).toHaveBeenCalledWith('web-1');
+    });
+  });
+
+  describe('M-1: anexo e fim da coleta durante o download', () => {
+    it('descarta o anexo se a coleta terminou sem registro', async () => {
+      const { servico, anexos } = montar();
+      await servico.conciliarAnexo('sessao', Date.now() - 1000);
+      expect(anexos.descartar).toHaveBeenCalledWith('sessao');
+      expect(anexos.vincular).not.toHaveBeenCalled();
+    });
+
+    it('liga o anexo ao item registrado depois do início do download', async () => {
+      const { servico, redis, anexos } = montar();
+      const inicio = Date.now() - 1000;
+      await redis.client.set(
+        'chatbot:wa:registrado:sessao',
+        JSON.stringify({
+          operacaoId: 'op-1',
+          protocolo: 'MT-A',
+          em: Date.now(),
+        }),
+      );
+      await servico.conciliarAnexo('sessao', inicio);
+      expect(anexos.vincular).toHaveBeenCalledWith('sessao', 'op-1');
+      expect(anexos.descartar).not.toHaveBeenCalled();
+    });
+
+    it('não liga a um registro anterior ao download', async () => {
+      const { servico, redis, anexos } = montar();
+      await redis.client.set(
+        'chatbot:wa:registrado:sessao',
+        JSON.stringify({
+          operacaoId: 'op-1',
+          protocolo: 'MT-A',
+          em: Date.now() - 60_000,
+        }),
+      );
+      await servico.conciliarAnexo('sessao', Date.now() - 1000);
+      expect(anexos.vincular).not.toHaveBeenCalled();
+      expect(anexos.descartar).toHaveBeenCalledWith('sessao');
+    });
   });
 });

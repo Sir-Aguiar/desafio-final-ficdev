@@ -2,12 +2,15 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest import mock
 
 from docx import Document
+from fpdf import FPDF
 from openpyxl import Workbook
 
+from ingestao import extrair as modulo_extrair
 from ingestao.erros import ErroIngestao
-from ingestao.extrair import extrair
+from ingestao.extrair import extrair, texto_legivel
 from ingestao.fatiar import fatiar
 from ingestao.metadados import normalizar
 from ingestao.persistir import montar_linhas
@@ -92,6 +95,75 @@ class ExtrairTeste(unittest.TestCase):
             arquivo.write_bytes(b"nao")
             with self.assertRaisesRegex(ErroIngestao, "PDF, DOCX"):
                 extrair(arquivo)
+
+
+def _pdf_fictício(pasta: str) -> Path:
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=12)
+    pdf.cell(text="Orientação terapêutica fictícia")
+    caminho = Path(pasta) / "navegador.pdf"
+    pdf.output(str(caminho))
+    return caminho
+
+
+class PdfTeste(unittest.TestCase):
+    def test_valida_acentos_quebrados(self):
+        self.assertTrue(texto_legivel("Orientação terapêutica, ação e saúde."))
+        self.assertFalse(texto_legivel("terap锚utica"))
+        self.assertFalse(texto_legivel("orienta\u00c3\u00a7\u00c3\u00a3o"))
+        self.assertFalse(texto_legivel("   "))
+        # Letras trocadas, sem caractere de controle.
+        self.assertFalse(texto_legivel("7HUDSXWLFD PHGLFDPHQWRV SDUD R WUDWDPHQWR GD GRHQFD"))
+        # PDF curto e válido não é reprovado; quebra de página não conta como estranha.
+        self.assertTrue(texto_legivel("Ata nº 3"))
+        self.assertTrue(texto_legivel("Orientação sobre medicamentos para o tratamento da doença.\f"))
+
+    def test_pdf_bom_nao_chama_alternativos(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            with mock.patch.object(modulo_extrair, "_pdftotext") as poppler, mock.patch.object(
+                modulo_extrair, "_ocr_pdf"
+            ) as ocr:
+                texto, mime = extrair(_pdf_fictício(pasta))
+        self.assertIn("terapêutica", texto)
+        self.assertEqual(mime, "application/pdf")
+        poppler.assert_not_called()
+        ocr.assert_not_called()
+
+    def test_texto_quebrado_cai_no_extrator_alternativo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = _pdf_fictício(pasta)
+            with mock.patch("pypdf.PageObject.extract_text", return_value="terap锚utica"), mock.patch.object(
+                modulo_extrair, "_pdftotext", return_value="terapêutica"
+            ), mock.patch.object(modulo_extrair, "_ocr_pdf") as ocr:
+                texto, _ = extrair(caminho)
+        self.assertEqual(texto, "terapêutica")
+        ocr.assert_not_called()
+
+    def test_ocr_e_o_ultimo_recurso(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = _pdf_fictício(pasta)
+            with mock.patch("pypdf.PageObject.extract_text", return_value=""), mock.patch.object(
+                modulo_extrair, "_pdftotext", return_value="terap锚utica"
+            ), mock.patch.object(modulo_extrair, "_ocr_pdf", return_value="terapêutica"):
+                texto, _ = extrair(caminho)
+        self.assertEqual(texto, "terapêutica")
+
+    def test_nenhum_metodo_legivel_falha_com_motivo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = _pdf_fictício(pasta)
+            with mock.patch("pypdf.PageObject.extract_text", return_value="terap锚utica"), mock.patch.object(
+                modulo_extrair, "_pdftotext", return_value="terap锚utica"
+            ), mock.patch.object(modulo_extrair, "_ocr_pdf", return_value=""):
+                with self.assertRaisesRegex(ErroIngestao, "com qualidade"):
+                    extrair(caminho)
+
+    def test_poppler_real_le_utf8(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            texto = modulo_extrair._pdftotext(_pdf_fictício(pasta))
+        if not texto:
+            self.skipTest("pdftotext indisponível")
+        self.assertIn("terapêutica", texto)
 
 
 class PersistirTeste(unittest.TestCase):

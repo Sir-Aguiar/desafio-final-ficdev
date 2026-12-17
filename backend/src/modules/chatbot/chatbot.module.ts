@@ -2,6 +2,7 @@ import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import { RedisModule } from '../../infra/redis/redis.module.js';
 import { WhatsappGestorController } from './whatsapp-gestor.controller.js';
 import { WhatsappGestorService } from './whatsapp-gestor.service.js';
+import { WebController } from './web.controller.js';
 import { WhatsappController } from './whatsapp.controller.js';
 import { Module } from '@nestjs/common';
 import { ChatbotController } from './chatbot.controller.js';
@@ -11,15 +12,18 @@ import { ConversaService } from './conversa.service.js';
 import { FerramentasController } from './ferramentas.controller.js';
 import { InatividadeService } from './inatividade.service.js';
 import { ItemModule } from '../item/item.module.js';
+import { AnexoModule } from '../anexo/anexo.module.js';
+import { IaModule } from '../ia/ia.module.js';
 import { RagModule } from '../rag/rag.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
 
 @Module({
-  imports: [RedisModule, ItemModule, RagModule],
+  imports: [RedisModule, ItemModule, RagModule, AnexoModule, IaModule],
   controllers: [
     ChatbotController,
     FerramentasController,
+    WebController,
     WhatsappController,
     WhatsappGestorController,
   ],

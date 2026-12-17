@@ -18,8 +18,10 @@ import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import {
   formatarDataHora,
   listarItens,
+  resumoDeAnexos,
   rotulosDoVeredito,
   SemSessao,
+  type ResumoDeAnexos,
   type ResumoDoItem,
 } from "./acesso";
 
@@ -42,6 +44,7 @@ export function ListaDeItens() {
   const [itens, setItens] = useState<ResumoDoItem[] | null>(null);
   const [erro, setErro] = useState("");
   const [cenario, setCenario] = useState("");
+  const [anexos, setAnexos] = useState<ResumoDeAnexos | null>(null);
 
   useEffect(() => {
     listarItens().then(setItens, (falha: unknown) => {
@@ -49,6 +52,11 @@ export function ListaDeItens() {
       else setErro("Não foi possível carregar os itens. Recarregue a página.");
     });
   }, [router]);
+
+  useEffect(() => {
+    // Só contagem e disco; se falhar, a lista segue sem este aviso.
+    resumoDeAnexos().then(setAnexos, () => undefined);
+  }, []);
 
   if (erro) return <Alert severity="error">{erro}</Alert>;
   if (!itens) {
@@ -67,6 +75,22 @@ export function ListaDeItens() {
           <p className="text-base leading-6 text-muted">
             Itens registrados pelo WhatsApp para análise de um servidor.
           </p>
+          {anexos ? (
+            <p className="text-base leading-6 text-muted">
+              Anexos guardados: {anexos.total}. Disco em uso:{" "}
+              {anexos.usoDeDiscoPercentual}%.
+            </p>
+          ) : null}
+          {anexos?.bloqueado ? (
+            <Alert severity="error">
+              Disco acima de 90%: novos anexos não estão sendo aceitos.
+            </Alert>
+          ) : anexos?.alertaDeDisco ? (
+            <Alert severity="warning">
+              Disco acima de 80%. Libere espaço antes que os anexos sejam
+              bloqueados.
+            </Alert>
+          ) : null}
         </div>
       </header>
 

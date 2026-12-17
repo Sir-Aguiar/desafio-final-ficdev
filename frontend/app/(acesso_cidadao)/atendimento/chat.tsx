@@ -195,6 +195,12 @@ export default function Atendimento() {
           >
             Atendimento
           </Link>
+          <Link
+            href="/atendimento/conversa"
+            className="rounded-control px-2 py-2 hover:bg-white/15"
+          >
+            Conversa
+          </Link>
           <a
             href="#acoes-atendimento"
             className="rounded-control px-2 py-2 hover:bg-white/15"

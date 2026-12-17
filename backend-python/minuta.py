@@ -1,8 +1,8 @@
-"""PDF da triagem enviada pelo cidadão. Nada é gravado em disco nem registrado em log."""
+"""Minuta (PDF) da triagem enviada pelo cidadão. Nada é gravado em disco nem registrado em log."""
 
 import os
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -12,8 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 ORGAO = "Secretaria de Estado de Saúde de Mato Grosso"
 AVISO = (
-    "Este não é um protocolo oficial da SES. É uma triagem de viabilidade: "
-    "não é o pedido formal e não garante atendimento."
+    "Esta minuta não é uma decisão nem um protocolo oficial da SES. É uma triagem "
+    "de viabilidade: não é o pedido formal e não garante atendimento. "
+    "O gestor analisa o caso e decide se é apto ou inapto."
 )
 LOGO = Path(__file__).parent / "assets" / "logo_govmt.png"
 CUIABA = timezone(timedelta(hours=-4))
@@ -85,7 +86,7 @@ def gerar_pdf(dados: Solicitacao, agora: datetime) -> bytes:
         pdf.set_font("Helvetica", estilo, tamanho)
         pdf.multi_cell(0, 6, latin1(texto), new_x="LMARGIN", new_y="NEXT")
 
-    paragrafo("Comprovante de triagem", "B", 15)
+    paragrafo("Minuta de triagem", "B", 15)
     paragrafo("Situação: em análise.", "B")
     pdf.ln(3)
     for rotulo, valor in (
@@ -109,8 +110,8 @@ def gerar_pdf(dados: Solicitacao, agora: datetime) -> bytes:
     return bytes(pdf.output())
 
 
-@router.post("/comprovante")
-def comprovante(dados: Solicitacao, request: Request) -> Response:
+@router.post("/minuta")
+def gerar_minuta(dados: Solicitacao, request: Request) -> Response:
     token = os.environ.get("CHATBOT_API_TOKEN", "")
     recebido = request.headers.get("authorization", "")
     if not token or not secrets.compare_digest(
@@ -118,5 +119,5 @@ def comprovante(dados: Solicitacao, request: Request) -> Response:
     ):
         raise HTTPException(status_code=401)
     return Response(
-        gerar_pdf(dados, datetime.now(timezone.utc)), media_type="application/pdf"
+        gerar_pdf(dados, datetime.now(UTC)), media_type="application/pdf"
     )

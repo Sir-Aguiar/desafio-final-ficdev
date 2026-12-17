@@ -4,3 +4,4 @@ services:
   backend-python:
     volumes:
       - ./backend/storage/acervo:/var/lib/ficdev/acervo:ro
+      - ./backend/storage/anexos:/var/lib/ficdev/anexos:ro

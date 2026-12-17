@@ -1,10 +1,10 @@
 import type { RedisService } from '../../infra/redis/redis.service.js';
 import type { ItemService } from '../item/item.service.js';
 import { redisFalso } from '../../../test/redis-falso.js';
-import { enviarComprovante, type Comprovante } from './comprovante.js';
+import { enviarMinuta, type Minuta } from './minuta.js';
 import { ConversaService } from './conversa.service.js';
 
-const dados: Comprovante = {
+const dados: Minuta = {
   protocolo: 'MT-2026-000001',
   cenario: 'Exame',
   rotulo_indicacao: 'Tem pedido médico',
@@ -47,7 +47,7 @@ function servico() {
   return { service, guardar };
 }
 
-describe('comprovante em PDF', () => {
+describe('minuta em PDF', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('fica pendente uma vez, mesmo com a confirmação repetida', async () => {
@@ -55,10 +55,10 @@ describe('comprovante em PDF', () => {
     guardar({ passo: 'resumo', ...conversa });
 
     await service.registrarConfirmado('s');
-    expect(await service.retirarComprovante('s')).toEqual(dados);
+    expect(await service.retirarMinuta('s')).toEqual(dados);
 
     await service.registrarConfirmado('s');
-    expect(await service.retirarComprovante('s')).toBeNull();
+    expect(await service.retirarMinuta('s')).toBeNull();
   });
 
   it('não existe para manifestação', async () => {
@@ -72,7 +72,7 @@ describe('comprovante em PDF', () => {
 
     await service.registrarConfirmado('s');
 
-    expect(await service.retirarComprovante('s')).toBeNull();
+    expect(await service.retirarMinuta('s')).toBeNull();
   });
 
   it('gera, sobe a mídia e envia o documento', async () => {
@@ -83,17 +83,17 @@ describe('comprovante em PDF', () => {
     );
     vi.stubGlobal('fetch', chamadas);
 
-    await enviarComprovante(gerador, canal, '5565999990000', dados);
+    await enviarMinuta(gerador, canal, '5565999990000', dados);
 
     expect(chamadas.mock.calls.map(([url]) => url)).toEqual([
-      'http://python/comprovante',
+      'http://python/minuta',
       'https://graph.facebook.com/v1.0/12345/media',
       'https://graph.facebook.com/v1.0/12345/messages',
     ]);
     expect(JSON.parse(chamadas.mock.calls[2]![1].body as string)).toMatchObject(
       {
         type: 'document',
-        document: { id: 'midia-1', filename: 'MT-2026-000001.pdf' },
+        document: { id: 'midia-1', filename: 'minuta-MT-2026-000001.pdf' },
       },
     );
   });
@@ -103,7 +103,7 @@ describe('comprovante em PDF', () => {
     vi.stubGlobal('fetch', chamadas);
 
     await expect(
-      enviarComprovante(gerador, canal, '5565999990000', dados),
+      enviarMinuta(gerador, canal, '5565999990000', dados),
     ).rejects.toThrow('PDF não gerado.');
     expect(chamadas).toHaveBeenCalledTimes(1);
   });

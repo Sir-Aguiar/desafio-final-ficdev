@@ -22,11 +22,12 @@ export abstract class ItemRepository {
   abstract registrar(novo: NovoItem): Promise<string>;
   abstract consultar(
     protocolo: string,
-    sessaoRef: string,
+    sessaoRef?: string,
   ): Promise<{
     situacao: string;
     resultadoTriagem: Veredito | null;
     texto: string | undefined;
+    tipo: string;
   } | null>;
   abstract listar(): Promise<ItemResumo[]>;
   abstract detalhar(id: string): Promise<ItemDetalhe>;

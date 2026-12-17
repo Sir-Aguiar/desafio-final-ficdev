@@ -4,6 +4,7 @@ export const tipos = [
   "Sugestão",
   "Elogio",
   "Solicitação de providências",
+  "Denúncia",
 ] as const;
 export const triagemSchema = z.object({
   classificacao: z.enum(tipos),

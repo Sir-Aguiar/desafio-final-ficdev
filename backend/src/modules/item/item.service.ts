@@ -28,7 +28,8 @@ export class ItemService {
   registrar(dados: NovoItem) {
     return this.itens.registrar(dados);
   }
-  consultar(protocolo: string, sessao: string) {
+  /** Sem `sessao`, vale qualquer protocolo (consulta do web, F-24). */
+  consultar(protocolo: string, sessao?: string) {
     return this.itens.consultar(protocolo, sessao);
   }
   async listar(query: GetItensDto) {

@@ -4,11 +4,13 @@ import {
   chavesDeCenario,
   tiposDeManifestacao,
   tiposDeSolicitacao,
+  TIPO_DENUNCIA,
   type Cenario,
   type Fluxo,
 } from '../item/item.js';
 
 export const LIMITE_TEXTO = 500;
+export const LIMITE_DENUNCIA = 3000;
 const LIMITE_MUNICIPIO = 80;
 const PRAZO_COLETA_MS = 24 * 60 * 60 * 1000;
 
@@ -60,7 +62,17 @@ export const MENU = `Como posso ajudar? Responda com o número.
 3. Registrar uma manifestação
 4. Consultar um protocolo`;
 
+/** Texto aprovado pelo usuário (F-08). */
+export const TEXTO_ANEXOS =
+  'Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem e a fala do áudio, sem enviar nada a terceiros. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios.';
+
 const CIENCIA = `Seus dados serão usados somente para analisar este registro. Isto é um protótipo: informe apenas dados fictícios.
+${TEXTO_ANEXOS}
+Você aceita?
+1. Concordo
+2. Não concordo`;
+
+const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Isto é um protótipo: informe apenas dados fictícios. Arquivos não são aceitos em denúncia por enquanto.
 Você concorda em continuar?
 1. Concordo
 2. Não concordo`;
@@ -109,6 +121,8 @@ const emergencia = new RegExp(
     String.raw` nao respira(?! (pelo|pela) (nariz|boca))|desmaiou|desmaiando|estou sendo agredido|estou sendo agredida)\b|^(socorro|urgencia|urgente|emergencia)$`,
 );
 
+export const temUrgencia = (texto: string) => !!respostaDeUrgencia(texto);
+
 function respostaDeUrgencia(texto: string) {
   const frase = normalizar(texto)
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -116,6 +130,9 @@ function respostaDeUrgencia(texto: string) {
   if (riscoAVida.test(frase)) return RISCO_A_VIDA;
   if (emergencia.test(frase)) return EMERGENCIA;
 }
+
+export const limiteDoTexto = (conversa: Pick<Conversa, 'tipo'>) =>
+  conversa.tipo === TIPO_DENUNCIA ? LIMITE_DENUNCIA : LIMITE_TEXTO;
 
 const lista = (opcoes: readonly string[]) =>
   opcoes.map((opcao, i) => `${i + 1}. ${opcao}`).join('\n');
@@ -130,6 +147,7 @@ function pergunta(conversa: Conversa): string {
     case 'cenario':
       return `Qual é o pedido?\n${lista(chavesDeCenario.map((c) => cenarios[c].rotulo))}`;
     case 'ciencia':
+      if (tipo === TIPO_DENUNCIA) return CIENCIA_DENUNCIA;
       return solicitacao ? `${AVISO_TRIAGEM}\n\n${CIENCIA}` : CIENCIA;
     case 'tipo':
       if (cenario.perguntaIndicacao) return cenario.perguntaIndicacao;
@@ -141,7 +159,7 @@ function pergunta(conversa: Conversa): string {
     case 'texto':
       return solicitacao
         ? `Conte o motivo do pedido em até ${LIMITE_TEXTO} caracteres.`
-        : `Escreva o relato em até ${LIMITE_TEXTO} caracteres.`;
+        : `Escreva o relato em até ${limiteDoTexto(conversa)} caracteres.`;
     case 'medicamento':
       return cenario.perguntaDetalhe;
     case 'nome':
@@ -260,7 +278,8 @@ export function avancar(
       return cenario ? ir({ passo: 'ciencia', cenario }) : repetir();
     }
     case 'ciencia':
-      if (comando === '1') return ir({ passo: 'tipo' });
+      if (comando === '1')
+        return ir({ passo: conversa.tipo ? 'municipio' : 'tipo' });
       if (comando === '2') return noMenu('Certo. Nada foi coletado.');
       return repetir();
     case 'tipo': {
@@ -272,10 +291,6 @@ export function avancar(
           ? ir({ passo: 'municipio', tipo: indicacao })
           : ir({}, 'Responda sim, não ou não sei.\n\n');
       }
-      if (conversa.fluxo === 'manifestacao' && /\bdenuncia/.test(comando))
-        return encerrar(
-          'Denúncias não são recebidas por este canal. Use o Fale Cidadão, a ouvidoria oficial do Estado. Nada foi registrado.',
-        );
       const tipos: readonly string[] =
         conversa.fluxo === 'solicitacao'
           ? tiposDeSolicitacao
@@ -283,6 +298,7 @@ export function avancar(
       const tipo = /^\d$/.test(comando)
         ? tipos[Number(comando) - 1]
         : undefined;
+      if (tipo === TIPO_DENUNCIA) return ir({ passo: 'ciencia', tipo });
       return tipo ? ir({ passo: 'municipio', tipo }) : repetir();
     }
     case 'municipio':
@@ -298,10 +314,10 @@ export function avancar(
       return ir({ passo: 'texto', medicamento: texto });
     case 'texto':
       if (!texto) return ir({});
-      if (Array.from(texto).length > LIMITE_TEXTO)
+      if (Array.from(texto).length > limiteDoTexto(conversa))
         return ir(
           {},
-          `O texto passou de ${LIMITE_TEXTO} caracteres. Resuma e envie de novo.\n\n`,
+          `O texto passou de ${limiteDoTexto(conversa)} caracteres. Resuma e envie de novo.\n\n`,
         );
       return conversa.fluxo === 'solicitacao'
         ? ir({ passo: 'nome', texto })

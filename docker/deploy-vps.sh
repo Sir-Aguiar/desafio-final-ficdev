@@ -157,6 +157,10 @@ aplicar_migracao 20261217000000_revisao_auditoria 'operacao."EventoAuditoria"'
 rodar_migracao 20261217000000_veredito_triagem
 # Reconciliação idempotente; conflito de resultados interrompe o deploy.
 rodar_migracao 20261218000000_contrato_triagem
+# Anexos de mídia: tabelas novas e permissões; idempotente.
+aplicar_migracao 20261219000000_anexos_midia 'operacao."Anexo"'
+# Registro de uso da OpenAI (sem conteúdo): tabela nova; idempotente.
+aplicar_migracao 20261220000000_uso_openai 'operacao."UsoOpenAi"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

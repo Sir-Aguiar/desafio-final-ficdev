@@ -66,8 +66,12 @@ describe('validateEnv', () => {
       PORT: 3000,
       REDIS_URL: 'redis://localhost:6379',
       ACERVO_DIR: 'storage/acervo',
+      ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENAI_MODELO: 'gpt-4o-mini',
+      OPENAI_PRECO_ENTRADA: 0.15,
+      OPENAI_PRECO_SAIDA: 0.6,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
@@ -90,8 +94,12 @@ describe('validateEnv', () => {
       REDIS_URL: 'redis://redis-1:6379',
       REDIS_PASSWORD: 'teste:@/?%',
       ACERVO_DIR: 'storage/acervo',
+      ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      OPENAI_MODELO: 'gpt-4o-mini',
+      OPENAI_PRECO_ENTRADA: 0.15,
+      OPENAI_PRECO_SAIDA: 0.6,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });

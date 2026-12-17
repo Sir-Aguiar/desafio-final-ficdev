@@ -21,6 +21,7 @@ export class ClassificacaoDto extends createZodDto(
       'Sugestão',
       'Elogio',
       'Solicitação de providências',
+      'Denúncia',
     ]),
     orgaoSugerido: z.string().trim().min(1).max(100).optional(),
     justificativa: z.string().trim().min(1).max(500),

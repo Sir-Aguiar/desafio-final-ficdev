@@ -14,6 +14,7 @@ import {
   montarMinuta,
   situacaoDoItem,
   situacoes,
+  TIPO_DENUNCIA,
   type Fluxo,
 } from '../item.js';
 
@@ -145,7 +146,12 @@ export class PrismaItemRepository implements ItemRepository {
         operacaoId: novo.operacaoId,
         servicoCategoriaId: vinculo.id,
         canal: 'CHATBOT',
-        modalidade: novo.fluxo === 'manifestacao' ? 'IDENTIFICADA' : undefined,
+        modalidade:
+          novo.fluxo !== 'manifestacao'
+            ? undefined
+            : novo.tipo === TIPO_DENUNCIA
+              ? 'SIGILOSA'
+              : 'IDENTIFICADA',
       },
       // Mesma transação: não sobra processo sem conteúdo.
       async (tx, processoId) => {
@@ -187,10 +193,10 @@ export class PrismaItemRepository implements ItemRepository {
   }
 
   /** Retorna `null` tanto para protocolo inexistente quanto de outro número. */
-  async consultar(protocolo: string, sessaoRef: string) {
+  async consultar(protocolo: string, sessaoRef?: string) {
     const item = await persistir(() =>
       this.prisma.conteudoProcesso.findFirst({
-        where: { sessaoRef, processo: { protocolo } },
+        where: { ...(sessaoRef && { sessaoRef }), processo: { protocolo } },
         include: incluir,
       }),
     );
@@ -206,6 +212,7 @@ export class PrismaItemRepository implements ItemRepository {
         ? (item.resultadoTriagem as Veredito | null)
         : null,
       texto: publicada?.conteudo,
+      tipo: item.tipo,
     };
   }
 

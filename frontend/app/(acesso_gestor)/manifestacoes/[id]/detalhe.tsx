@@ -1,4 +1,5 @@
 "use client";
+import { Anexos } from "./anexos";
 import { Triagem } from "./triagem";
 
 import Alert from "@mui/material/Alert";
@@ -172,6 +173,12 @@ export function DetalheDoItem({ id }: { id: string }) {
         </dl>
       </section>
 
+      <Anexos
+        itemId={item.id}
+        denuncia={item.tipo === "Denúncia"}
+        aoFalhar={tratar}
+      />
+
       {item.fluxo === "manifestacao" && (
         <Triagem key={item.versao} item={item} onAtualizado={setItem} />
       )}
@@ -209,9 +216,7 @@ export function DetalheDoItem({ id }: { id: string }) {
               row
               aria-labelledby="veredito"
               value={veredito}
-              onChange={(event) =>
-                setVeredito(event.target.value as Veredito)
-              }
+              onChange={(event) => setVeredito(event.target.value as Veredito)}
             >
               {Object.entries(rotulosDoVeredito).map(([valor, rotulo]) => (
                 <FormControlLabel
@@ -260,18 +265,22 @@ export function DetalheDoItem({ id }: { id: string }) {
               </Button>
               <Button
                 variant="outlined"
-                disabled={ocupado || !!item.resultadoTriagem || semJustificativa}
+                disabled={
+                  ocupado || !!item.resultadoTriagem || semJustificativa
+                }
                 style={{
-              display: item.fluxo === "solicitacao" ? "none" : undefined,
-            }}
-            onClick={() => decidir("CORRECAO_SOLICITADA")}
+                  display: item.fluxo === "solicitacao" ? "none" : undefined,
+                }}
+                onClick={() => decidir("CORRECAO_SOLICITADA")}
               >
                 Pedir correção
               </Button>
               <Button
                 variant="outlined"
                 color="error"
-                disabled={ocupado || !!item.resultadoTriagem || semJustificativa}
+                disabled={
+                  ocupado || !!item.resultadoTriagem || semJustificativa
+                }
                 onClick={() => decidir("REPROVADA")}
               >
                 {item.fluxo === "solicitacao" ? "Não viável" : "Reprovar"}

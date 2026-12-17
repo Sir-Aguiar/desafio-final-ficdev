@@ -1,7 +1,7 @@
 import { enviarDocumento, type CanalDeEnvio } from './enviar-texto.js';
 
-/** Contrato com `POST /comprovante` do backend-python. */
-export type Comprovante = {
+/** Contrato com `POST /minuta` do backend-python. */
+export type Minuta = {
   protocolo: string;
   cenario: string;
   rotulo_indicacao: string;
@@ -14,14 +14,11 @@ export type Comprovante = {
   telefone: string;
 };
 
-/** Gera o PDF em memória e envia como documento. O erro não carrega dados. */
-export async function enviarComprovante(
-  gerador: { url: string; token: string },
-  canal: CanalDeEnvio,
-  destino: string,
-  dados: Comprovante,
-) {
-  const pdf = await fetch(`${gerador.url}/comprovante`, {
+type Gerador = { url: string; token: string };
+
+/** Gera o PDF em memória (nada vai a disco ou log). O erro não carrega dados. */
+export async function gerarMinuta(gerador: Gerador, dados: Minuta) {
+  const pdf = await fetch(`${gerador.url}/minuta`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${gerador.token}`,
@@ -32,10 +29,20 @@ export async function enviarComprovante(
     redirect: 'error',
   });
   if (!pdf.ok) throw new Error('PDF não gerado.');
+  return pdf.blob();
+}
+
+/** Envia a minuta como documento do WhatsApp. */
+export async function enviarMinuta(
+  gerador: Gerador,
+  canal: CanalDeEnvio,
+  destino: string,
+  dados: Minuta,
+) {
   await enviarDocumento(
     canal,
     destino,
-    await pdf.blob(),
-    `${dados.protocolo}.pdf`,
+    await gerarMinuta(gerador, dados),
+    `minuta-${dados.protocolo}.pdf`,
   );
 }

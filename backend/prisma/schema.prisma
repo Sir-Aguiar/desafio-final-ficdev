@@ -168,6 +168,7 @@ model Processo {
   pendencias         PendenciaProcesso[]
   versoesResposta    VersaoRespostaProcesso[]
   conteudo           ConteudoProcesso?
+  anexos             Anexo[]
 
   @@schema("operacao")
 }
@@ -391,5 +392,65 @@ model RelatorioGerencial {
   decisoes        Json     @default("[]")
   publicadaVersao Int?
 
+  @@schema("operacao")
+}
+
+/// Arquivo de mídia enviado pelo cidadão. Sem `processoId`, a coleta ainda não foi confirmada.
+model Anexo {
+  id             String         @id @default(uuid()) @db.Uuid
+  sessaoRef      String         @db.Uuid
+  processoId     String?        @db.Uuid
+  origemId       String         @unique
+  tipo           String
+  mimeType       String
+  tamanhoBytes   Int
+  chaveArquivo   String
+  estado         String         @default("RECEBIDO")
+  textoExtraido  String?
+  detalhe        String?
+  recebidoEm     DateTime       @default(now()) @db.Timestamptz(3)
+  processadoEm   DateTime?      @db.Timestamptz(3)
+  excluidoEm     DateTime?      @db.Timestamptz(3)
+  motivoExclusao String?
+  processo       Processo?      @relation(fields: [processoId], references: [id], onDelete: Restrict)
+  acessos        AcessoAnexo[]
+
+  @@index([processoId])
+  @@index([sessaoRef, processoId])
+  @@index([estado])
+  @@schema("operacao")
+}
+
+/// Quem viu, baixou ou mexeu em um anexo. Nunca guarda conteúdo.
+model AcessoAnexo {
+  id         String   @id @default(uuid()) @db.Uuid
+  anexoId    String   @db.Uuid
+  processoId String?  @db.Uuid
+  usuarioRef String   @db.Uuid
+  acao       String
+  em         DateTime @default(now()) @db.Timestamptz(3)
+  anexo      Anexo    @relation(fields: [anexoId], references: [id], onDelete: Restrict)
+
+  @@index([anexoId, em])
+  @@schema("operacao")
+}
+
+/// Uso da OpenAI, só para análise de uso e custo. Nunca guarda texto, telefone, protocolo ou sessão.
+model UsoOpenAi {
+  id               String   @id @default(uuid()) @db.Uuid
+  em               DateTime @default(now()) @db.Timestamptz(3)
+  canal            String
+  workflow         String
+  etapa            String
+  modelo           String
+  tokensEntrada    Int
+  tokensSaida      Int
+  custoEstimadoUsd Decimal  @db.Decimal(12, 6)
+  duracaoMs        Int
+  sucesso          Boolean
+  codigoErro       String?
+  versaoPrompt     String
+
+  @@index([em])
   @@schema("operacao")
 }

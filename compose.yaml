@@ -78,6 +78,16 @@ services:
     volumes:
       - acervo_data:/acervo
 
+  # Mesmo ajuste do acervo, para os anexos de mídia (o worker Python só lê).
+  anexos-init:
+    image: postgres:17.12-bookworm
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 1000:1000 /anexos && chmod -R u=rwX,go=rX /anexos"]
+    network_mode: none
+    volumes:
+      - anexos_data:/anexos
+
   backend-node:
     build: ./backend
     restart: unless-stopped
@@ -111,15 +121,22 @@ services:
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
       ACERVO_DIR: /var/lib/ficdev/acervo
+      ANEXOS_DIR: /var/lib/ficdev/anexos
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       RAG_DISTANCIA_MAXIMA: ${RAG_DISTANCIA_MAXIMA:-0.6}
+      OPENAI_MODELO: ${OPENAI_MODELO:-gpt-4o-mini}
+      OPENAI_PRECO_ENTRADA: ${OPENAI_PRECO_ENTRADA:-0.15}
+      OPENAI_PRECO_SAIDA: ${OPENAI_PRECO_SAIDA:-0.6}
       PYTHON_API_URL: http://backend-python:8000
     volumes:
       - acervo_data:/var/lib/ficdev/acervo
+      - anexos_data:/var/lib/ficdev/anexos
     networks: [api, database, python-redis]
     depends_on:
       acervo-init:
+        condition: service_completed_successfully
+      anexos-init:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
@@ -162,10 +179,15 @@ services:
       REDIS_URL: redis://redis-1:6379
       REDIS_PASSWORD: ${REDIS_1_PASSWORD:?Preencha REDIS_1_PASSWORD}
       ACERVO_DIR: /var/lib/ficdev/acervo
+      ANEXOS_DIR: /var/lib/ficdev/anexos
       CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
       PRAZO_ANALISE_DIAS_UTEIS: ${PRAZO_ANALISE_DIAS_UTEIS:-15}
     volumes:
       - acervo_data:/var/lib/ficdev/acervo:ro
+      - anexos_data:/var/lib/ficdev/anexos:ro
+    # Tesseract e Whisper dividem 4 GB com banco, n8n e Redis (F-16).
+    mem_limit: 2g
+    cpus: 1.5
     networks: [api, database, python-redis]
     depends_on:
       postgres:
@@ -189,6 +211,8 @@ services:
       WEB_ATENDIMENTO_N8N_URL: http://n8n:5678/webhook/saude-mt-homologacao
       WEB_ATENDIMENTO_N8N_KEY: ${WA_N8N_HEADER_KEY:-}
       NODE_API_URL: http://backend-node:3000
+      # Chat web (/atendimento/conversa): só o servidor do Next usa o token.
+      CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
       # Painéis incorporados: o servidor do Next pede o token ao Superset pela rede interna.
       SUPERSET_INTERNAL_URL: http://superset:8088
       SUPERSET_PUBLIC_URL: ${SUPERSET_PUBLIC_URL:-http://localhost:8088}
@@ -402,6 +426,7 @@ networks:
 
 volumes:
   acervo_data:
+  anexos_data:
   postgres_data:
   redis_1_data:
   redis_2_data:

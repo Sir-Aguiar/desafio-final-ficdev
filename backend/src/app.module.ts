@@ -15,6 +15,7 @@ import { UserModule } from './modules/user/user.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { DocumentoModule } from './modules/documento/documento.module.js';
 import { ItemModule } from './modules/item/item.module.js';
+import { AnexoModule } from './modules/anexo/anexo.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApplicationErrorFilter } from './common/filters/application-error.filter.js';
 import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-validation.pipe.js';
@@ -33,6 +34,7 @@ import { ZodValidationPipe as LoginValidationPipe } from './common/http/zod-vali
     DocumentoModule,
     ChatbotModule,
     ItemModule,
+    AnexoModule,
     AuthModule,
   ],
   controllers: [AppController],

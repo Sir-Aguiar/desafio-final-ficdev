@@ -26,19 +26,34 @@ const workflow = JSON.parse(
   ),
 ) as { nodes: No[]; settings: Record<string, unknown> };
 
-function executar(nome: string, entrada: unknown, pedido?: unknown) {
+function executar(
+  nome: string,
+  entrada: unknown,
+  pedido?: unknown,
+  webhook?: unknown,
+) {
   const codigo = workflow.nodes.find((n) => n.name === nome)!.parameters
     .jsCode!;
   const no = (json: unknown): Entrada => ({ first: () => ({ json }) });
   // oxlint-disable-next-line typescript/no-implied-eval
   const rodar = new Function('$input', '$', codigo) as (
     $input: Entrada,
-    $: () => Entrada,
+    $: (nome: string) => Entrada,
   ) => Saida;
-  return rodar(no(entrada), () => no(pedido))[0].json;
+  return rodar(no(entrada), (nomeDoNo) =>
+    no(nomeDoNo === 'Webhook da conversa' ? webhook : pedido),
+  )[0].json;
 }
 
-function montar() {
+type Classificar = (corpo: {
+  canal: string;
+  texto: string;
+}) => Promise<unknown>;
+
+function montar(
+  classificar: Classificar = async () => ({ ok: true, assunto: 'outro' }),
+) {
+  const classificarFalso = vi.fn(classificar);
   const redis = redisFalso();
   const itens = {
     disponivel: vi.fn(async () => true),
@@ -56,21 +71,34 @@ function montar() {
     { sessao = 'a', id = String(++n) } = {},
   ) => {
     const orquestrar: Orquestrar = async ({ conversa, registroDisponivel }) => {
-      const pedido = executar('Aplicar regras', {
-        body: {
-          sessao,
-          texto,
-          conversa,
-          novo_id: randomUUID(),
-          tipos: {
-            solicitacao: tiposDeSolicitacao,
-            manifestacao: tiposDeManifestacao,
-          },
-          cenarios,
-          limite_texto: 500,
-          registro_disponivel: registroDisponivel,
+      let corpo: Record<string, unknown> = {
+        sessao,
+        texto,
+        conversa,
+        novo_id: randomUUID(),
+        tipos: {
+          solicitacao: tiposDeSolicitacao,
+          manifestacao: tiposDeManifestacao,
         },
-      });
+        cenarios,
+        canal: 'WHATSAPP',
+        limite_texto: 500,
+        registro_disponivel: registroDisponivel,
+      };
+      let pedido = executar('Aplicar regras', { body: corpo });
+      // Segunda passagem: a OpenAI classificou (ou falhou) e as regras decidem.
+      const classificacao = pedido.ferramenta as
+        { nome: string; corpo: { canal: string; texto: string } } | undefined;
+      if (classificacao?.nome === 'classificar') {
+        const saida = await classificarFalso(classificacao.corpo).catch(() => ({
+          error: 'falha',
+        }));
+        const volta = executar('Compor resposta', saida, pedido, {
+          body: corpo,
+        });
+        corpo = (volta as { body: Record<string, unknown> }).body;
+        pedido = executar('Aplicar regras', { body: corpo });
+      }
       const ferramenta = pedido.ferramenta as
         { nome: string; protocolo?: string } | undefined;
       if (!ferramenta) return decisaoDoFluxo.parse(pedido);
@@ -99,7 +127,16 @@ function montar() {
     return resposta;
   };
   const reclamacao = ['quero fazer uma reclamação', 'sim', 'sim'];
-  return { redis, itens, servico, duvida, enviar, conversar, reclamacao };
+  return {
+    redis,
+    itens,
+    servico,
+    duvida,
+    enviar,
+    conversar,
+    reclamacao,
+    classificar: classificarFalso,
+  };
 }
 
 describe('conversa sem menu (WF-06)', () => {
@@ -121,6 +158,91 @@ describe('conversa sem menu (WF-06)', () => {
     expect(resposta).not.toContain('1.');
   });
 
+  it('avisa do provedor externo de IA na primeira mensagem e não chama a OpenAI antes', async () => {
+    const { enviar, classificar } = montar();
+    const resposta = await enviar('o posto me tratou mal ontem');
+    expect(resposta).toContain('OpenAI');
+    expect(resposta).toContain('o relato não vai à IA');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it('pergunta à OpenAI só o texto da conversa e segue pelas regras', async () => {
+    const { conversar, classificar, itens } = montar(async () => ({
+      ok: true,
+      assunto: 'manifestacao',
+      tipo: 'Reclamação',
+    }));
+    await conversar('oi');
+    await expect(conversar('o posto me tratou mal ontem')).resolves.toContain(
+      'registrar: reclamação. É isso?',
+    );
+    expect(classificar).toHaveBeenCalledOnce();
+    expect(classificar).toHaveBeenCalledWith({
+      canal: 'WHATSAPP',
+      texto: 'o posto me tratou mal ontem',
+    });
+    expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('ignora da OpenAI cenário ou tipo fora das listas e nunca aceita denúncia', async () => {
+    const { conversar } = montar(async () => ({
+      ok: true,
+      assunto: 'manifestacao',
+      tipo: 'Denúncia',
+    }));
+    await conversar('oi');
+    const resposta = await conversar('o posto me tratou mal ontem');
+    expect(resposta).toContain('registrar uma manifestação. É isso?');
+  });
+
+  it('texto que parece denúncia não vai à OpenAI', async () => {
+    const { conversar, classificar } = montar();
+    await conversar('oi');
+    await expect(
+      conversar('o diretor desvia remédios do posto'),
+    ).resolves.toContain('registrar: denúncia. É isso?');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['falha da OpenAI', async () => ({ ok: false })],
+    ['erro de rede', async () => Promise.reject(new Error('rede'))],
+  ] as const)('cai no menu numerado quando há %s', async (_nome, falha) => {
+    const { conversar, enviar, servico } = montar(falha);
+    await conversar('oi');
+    const resposta = await conversar('o posto me tratou mal ontem');
+    expect(resposta).toContain('Não consegui entender sua mensagem agora.');
+    expect(resposta).toContain('1. Tirar uma dúvida');
+    // A conversa não se perdeu: o número do menu segue valendo.
+    await expect(enviar('4')).resolves.toContain('protocolo');
+    expect(servico).toBeDefined();
+  });
+
+  it('texto longo não vai à OpenAI: menu', async () => {
+    const { conversar, classificar } = montar();
+    await conversar('oi');
+    const resposta = await conversar('a'.repeat(130));
+    expect(resposta).toContain('1. Tirar uma dúvida');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it('cancelar, menu e urgência não chamam a OpenAI', async () => {
+    const { conversar, classificar } = montar();
+    await conversar('oi', 'cancelar');
+    await expect(conversar('estou com falta de ar')).resolves.toContain('192');
+    expect(classificar).not.toHaveBeenCalled();
+  });
+
+  it('pergunta de dúvida pela OpenAI segue para o workflow de dúvida', async () => {
+    const { conversar, duvida } = montar(async () => ({
+      ok: true,
+      assunto: 'duvida',
+    }));
+    await conversar('oi');
+    await conversar('a regra mudou semana passada, será verdade');
+    expect(duvida).toHaveBeenCalledOnce();
+  });
+
   it('pergunta o assunto sem lista quando não entende', async () => {
     const resposta = await montar().conversar('oi', 'xyz abc');
     expect(resposta).toContain('Não entendi');
@@ -130,7 +252,7 @@ describe('conversa sem menu (WF-06)', () => {
   it('confirma o assunto, coleta um dado por vez, registra e pergunta se há algo mais', async () => {
     const { conversar, itens, reclamacao } = montar();
     await expect(conversar(reclamacao[0]!)).resolves.toContain('É isso?');
-    await expect(conversar('sim')).resolves.toContain('concorda');
+    await expect(conversar('sim')).resolves.toContain('aceita');
     await expect(conversar('sim')).resolves.toContain('município');
     await conversar('Cuiabá');
     await expect(conversar('Demora no atendimento')).resolves.toContain(
@@ -186,15 +308,30 @@ describe('conversa sem menu (WF-06)', () => {
     expect(duvida).toHaveBeenCalledOnce();
   });
 
-  it('só orienta sobre denúncia e serviço fora da lista', async () => {
+  it('só orienta sobre serviço fora da lista', async () => {
     const { conversar, itens } = montar();
     await expect(conversar('preciso de uma cirurgia')).resolves.toContain(
       'Nada foi registrado',
     );
-    await expect(conversar('quero denunciar')).resolves.toContain(
-      'Fale Cidadão',
-    );
     expect(itens.registrar).not.toHaveBeenCalled();
+  });
+
+  it('registra denúncia como manifestação sigilosa, sem nome e telefone', async () => {
+    const { conversar, itens } = montar();
+    await expect(conversar('quero denunciar', 'sim')).resolves.toContain(
+      'sigilo é parcial',
+    );
+    await expect(conversar('sim', 'Cuiabá')).resolves.toContain('3000');
+    await expect(
+      conversar('Fato fictício em local fictício'),
+    ).resolves.toContain('Posso registrar');
+    await expect(conversar('sim')).resolves.toContain('Protocolo: MT-ABC');
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ fluxo: 'manifestacao', tipo: 'Denúncia' }),
+    );
+    expect(
+      (itens.registrar.mock.calls as unknown[][])[0]![0],
+    ).not.toHaveProperty('contatoTelefone');
   });
 
   it('interrompe a coleta na urgência', async () => {
@@ -481,7 +618,7 @@ describe('cenários da Parte 3', () => {
     await expect(conversar('transplante')).resolves.toContain(
       'dúvida ou abrir um pedido',
     );
-    await expect(conversar('pedido')).resolves.toContain('concorda');
+    await expect(conversar('pedido')).resolves.toContain('aceita');
   });
 
   it.each(['estou com dor no peito', 'falta de ar'])(
