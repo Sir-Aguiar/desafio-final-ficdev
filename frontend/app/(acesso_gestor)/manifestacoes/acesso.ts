@@ -26,6 +26,19 @@ export type ResumoDoItem = {
 };
 
 export type Item = ResumoDoItem & {
+  dicionario: {
+    versao_esquema: number;
+    versao: number;
+    situacao: string;
+    servico_codigo: string;
+    gerado_em: string;
+    dados_extraidos: Record<string, { valor: string; origem: string } | null>;
+    verificacoes: { codigo: string; detalhe: string }[];
+    pendencias: { requisito_ou_campo: string; situacao: string; tipo: string }[];
+    fontes: { documento_id: string; titulo: string; versao: string; trecho_ref: string }[];
+    resultado_proposto: { triagem: Veredito; motivo: string | null } | null;
+    minuta_resposta: string | null;
+  } | null;
   classificacao: string | null;
   classificacaoSugerida: string | null;
   orgaoSugerido: string | null;

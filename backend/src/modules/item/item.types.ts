@@ -1,4 +1,5 @@
 import type { DecisaoResposta } from '../../generated/prisma/client.js';
+import type { Dicionario } from './dto/dicionario.js';
 import type { Cenario, Veredito, Fluxo } from './item.js';
 export type NovoItem = {
   operacaoId: string;
@@ -38,6 +39,7 @@ export type ItemResumo = {
   resultadoTriagem: Veredito | null;
 };
 export type ItemDetalhe = ItemResumo & {
+  dicionario: Dicionario | null;
   rotulos: { detalhe: string; indicacao: string };
   justificativaTriagem: string | null;
   relato: string;

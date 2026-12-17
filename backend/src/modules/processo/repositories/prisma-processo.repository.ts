@@ -329,7 +329,14 @@ export class PrismaProcessoRepository implements ProcessoRepository {
   buscarRespostaPublicada(processoId: string) {
     return persistir(() =>
       this.prisma.versaoRespostaProcesso.findFirst({
-        where: { processoId, publicadaEm: { not: null } },
+        where: {
+          processoId,
+          processo: { situacao: 'RESPONDIDO' },
+          publicadaEm: { not: null },
+          decisao: 'APROVADA',
+          revisorRef: { not: null },
+          decididaEm: { not: null },
+        },
         orderBy: { numero: 'desc' },
       }),
     );

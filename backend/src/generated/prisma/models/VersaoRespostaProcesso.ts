@@ -69,6 +69,7 @@ export type VersaoRespostaProcessoMaxAggregateOutputType = {
 }
 
 export type VersaoRespostaProcessoCountAggregateOutputType = {
+  dicionario: number
   id: number
   processoId: number
   numero: number
@@ -128,6 +129,7 @@ export type VersaoRespostaProcessoMaxAggregateInputType = {
 }
 
 export type VersaoRespostaProcessoCountAggregateInputType = {
+  dicionario?: true
   id?: true
   processoId?: true
   numero?: true
@@ -230,6 +232,7 @@ export type VersaoRespostaProcessoGroupByArgs<ExtArgs extends runtime.Types.Exte
 }
 
 export type VersaoRespostaProcessoGroupByOutputType = {
+  dicionario: runtime.JsonValue | null
   id: string
   processoId: string
   numero: number
@@ -268,6 +271,7 @@ export type VersaoRespostaProcessoWhereInput = {
   AND?: Prisma.VersaoRespostaProcessoWhereInput | Prisma.VersaoRespostaProcessoWhereInput[]
   OR?: Prisma.VersaoRespostaProcessoWhereInput[]
   NOT?: Prisma.VersaoRespostaProcessoWhereInput | Prisma.VersaoRespostaProcessoWhereInput[]
+  dicionario?: Prisma.JsonNullableFilter<"VersaoRespostaProcesso">
   id?: Prisma.UuidFilter<"VersaoRespostaProcesso"> | string
   processoId?: Prisma.UuidFilter<"VersaoRespostaProcesso"> | string
   numero?: Prisma.IntFilter<"VersaoRespostaProcesso"> | number
@@ -284,6 +288,7 @@ export type VersaoRespostaProcessoWhereInput = {
 }
 
 export type VersaoRespostaProcessoOrderByWithRelationInput = {
+  dicionario?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   numero?: Prisma.SortOrder
@@ -305,6 +310,7 @@ export type VersaoRespostaProcessoWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.VersaoRespostaProcessoWhereInput | Prisma.VersaoRespostaProcessoWhereInput[]
   OR?: Prisma.VersaoRespostaProcessoWhereInput[]
   NOT?: Prisma.VersaoRespostaProcessoWhereInput | Prisma.VersaoRespostaProcessoWhereInput[]
+  dicionario?: Prisma.JsonNullableFilter<"VersaoRespostaProcesso">
   processoId?: Prisma.UuidFilter<"VersaoRespostaProcesso"> | string
   numero?: Prisma.IntFilter<"VersaoRespostaProcesso"> | number
   conteudo?: Prisma.StringFilter<"VersaoRespostaProcesso"> | string
@@ -320,6 +326,7 @@ export type VersaoRespostaProcessoWhereUniqueInput = Prisma.AtLeast<{
 }, "id" | "processoId_numero">
 
 export type VersaoRespostaProcessoOrderByWithAggregationInput = {
+  dicionario?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   numero?: Prisma.SortOrder
@@ -343,6 +350,7 @@ export type VersaoRespostaProcessoScalarWhereWithAggregatesInput = {
   AND?: Prisma.VersaoRespostaProcessoScalarWhereWithAggregatesInput | Prisma.VersaoRespostaProcessoScalarWhereWithAggregatesInput[]
   OR?: Prisma.VersaoRespostaProcessoScalarWhereWithAggregatesInput[]
   NOT?: Prisma.VersaoRespostaProcessoScalarWhereWithAggregatesInput | Prisma.VersaoRespostaProcessoScalarWhereWithAggregatesInput[]
+  dicionario?: Prisma.JsonNullableWithAggregatesFilter<"VersaoRespostaProcesso">
   id?: Prisma.UuidWithAggregatesFilter<"VersaoRespostaProcesso"> | string
   processoId?: Prisma.UuidWithAggregatesFilter<"VersaoRespostaProcesso"> | string
   numero?: Prisma.IntWithAggregatesFilter<"VersaoRespostaProcesso"> | number
@@ -358,6 +366,7 @@ export type VersaoRespostaProcessoScalarWhereWithAggregatesInput = {
 }
 
 export type VersaoRespostaProcessoCreateInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   numero: number
   conteudo: string
@@ -373,6 +382,7 @@ export type VersaoRespostaProcessoCreateInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedCreateInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   processoId: string
   numero: number
@@ -388,6 +398,7 @@ export type VersaoRespostaProcessoUncheckedCreateInput = {
 }
 
 export type VersaoRespostaProcessoUpdateInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
   conteudo?: Prisma.StringFieldUpdateOperationsInput | string
@@ -403,6 +414,7 @@ export type VersaoRespostaProcessoUpdateInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
@@ -418,6 +430,7 @@ export type VersaoRespostaProcessoUncheckedUpdateInput = {
 }
 
 export type VersaoRespostaProcessoCreateManyInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   processoId: string
   numero: number
@@ -433,6 +446,7 @@ export type VersaoRespostaProcessoCreateManyInput = {
 }
 
 export type VersaoRespostaProcessoUpdateManyMutationInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
   conteudo?: Prisma.StringFieldUpdateOperationsInput | string
@@ -447,6 +461,7 @@ export type VersaoRespostaProcessoUpdateManyMutationInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateManyInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
@@ -477,6 +492,7 @@ export type VersaoRespostaProcessoProcessoIdNumeroCompoundUniqueInput = {
 }
 
 export type VersaoRespostaProcessoCountOrderByAggregateInput = {
+  dicionario?: Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   numero?: Prisma.SortOrder
@@ -580,6 +596,7 @@ export type NullableEnumDecisaoRespostaFieldUpdateOperationsInput = {
 }
 
 export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   numero: number
   conteudo: string
@@ -594,6 +611,7 @@ export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedCreateWithoutProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   numero: number
   conteudo: string
@@ -637,6 +655,7 @@ export type VersaoRespostaProcessoScalarWhereInput = {
   AND?: Prisma.VersaoRespostaProcessoScalarWhereInput | Prisma.VersaoRespostaProcessoScalarWhereInput[]
   OR?: Prisma.VersaoRespostaProcessoScalarWhereInput[]
   NOT?: Prisma.VersaoRespostaProcessoScalarWhereInput | Prisma.VersaoRespostaProcessoScalarWhereInput[]
+  dicionario?: Prisma.JsonNullableFilter<"VersaoRespostaProcesso">
   id?: Prisma.UuidFilter<"VersaoRespostaProcesso"> | string
   processoId?: Prisma.UuidFilter<"VersaoRespostaProcesso"> | string
   numero?: Prisma.IntFilter<"VersaoRespostaProcesso"> | number
@@ -652,6 +671,7 @@ export type VersaoRespostaProcessoScalarWhereInput = {
 }
 
 export type VersaoRespostaProcessoCreateManyProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   numero: number
   conteudo: string
@@ -666,6 +686,7 @@ export type VersaoRespostaProcessoCreateManyProcessoInput = {
 }
 
 export type VersaoRespostaProcessoUpdateWithoutProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
   conteudo?: Prisma.StringFieldUpdateOperationsInput | string
@@ -680,6 +701,7 @@ export type VersaoRespostaProcessoUpdateWithoutProcessoInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
   conteudo?: Prisma.StringFieldUpdateOperationsInput | string
@@ -694,6 +716,7 @@ export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
+  dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
   conteudo?: Prisma.StringFieldUpdateOperationsInput | string
@@ -710,6 +733,7 @@ export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
 
 
 export type VersaoRespostaProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  dicionario?: boolean
   id?: boolean
   processoId?: boolean
   numero?: boolean
@@ -726,6 +750,7 @@ export type VersaoRespostaProcessoSelect<ExtArgs extends runtime.Types.Extension
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
 export type VersaoRespostaProcessoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  dicionario?: boolean
   id?: boolean
   processoId?: boolean
   numero?: boolean
@@ -742,6 +767,7 @@ export type VersaoRespostaProcessoSelectCreateManyAndReturn<ExtArgs extends runt
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
 export type VersaoRespostaProcessoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  dicionario?: boolean
   id?: boolean
   processoId?: boolean
   numero?: boolean
@@ -758,6 +784,7 @@ export type VersaoRespostaProcessoSelectUpdateManyAndReturn<ExtArgs extends runt
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
 export type VersaoRespostaProcessoSelectScalar = {
+  dicionario?: boolean
   id?: boolean
   processoId?: boolean
   numero?: boolean
@@ -772,7 +799,7 @@ export type VersaoRespostaProcessoSelectScalar = {
   publicadaEm?: boolean
 }
 
-export type VersaoRespostaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "processoId" | "numero" | "conteudo" | "criadaEm" | "decisao" | "revisorRef" | "justificativa" | "revisaoDecisao" | "decididaEm" | "revisaoPublicacao" | "publicadaEm", ExtArgs["result"]["versaoRespostaProcesso"]>
+export type VersaoRespostaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"dicionario" | "id" | "processoId" | "numero" | "conteudo" | "criadaEm" | "decisao" | "revisorRef" | "justificativa" | "revisaoDecisao" | "decididaEm" | "revisaoPublicacao" | "publicadaEm", ExtArgs["result"]["versaoRespostaProcesso"]>
 export type VersaoRespostaProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
 }
@@ -789,6 +816,7 @@ export type $VersaoRespostaProcessoPayload<ExtArgs extends runtime.Types.Extensi
     processo: Prisma.$ProcessoPayload<ExtArgs>
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    dicionario: runtime.JsonValue | null
     id: string
     processoId: string
     numero: number
@@ -884,8 +912,8 @@ export interface VersaoRespostaProcessoDelegate<ExtArgs extends runtime.Types.Ex
    * // Get first 10 VersaoRespostaProcessos
    * const versaoRespostaProcessos = await prisma.versaoRespostaProcesso.findMany({ take: 10 })
    * 
-   * // Only select the `id`
-   * const versaoRespostaProcessoWithIdOnly = await prisma.versaoRespostaProcesso.findMany({ select: { id: true } })
+   * // Only select the `dicionario`
+   * const versaoRespostaProcessoWithDicionarioOnly = await prisma.versaoRespostaProcesso.findMany({ select: { dicionario: true } })
    * 
    */
   findMany<T extends VersaoRespostaProcessoFindManyArgs>(args?: Prisma.SelectSubset<T, VersaoRespostaProcessoFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$VersaoRespostaProcessoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -929,9 +957,9 @@ export interface VersaoRespostaProcessoDelegate<ExtArgs extends runtime.Types.Ex
    *   ]
    * })
    * 
-   * // Create many VersaoRespostaProcessos and only return the `id`
-   * const versaoRespostaProcessoWithIdOnly = await prisma.versaoRespostaProcesso.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many VersaoRespostaProcessos and only return the `dicionario`
+   * const versaoRespostaProcessoWithDicionarioOnly = await prisma.versaoRespostaProcesso.createManyAndReturn({
+   *   select: { dicionario: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1020,9 +1048,9 @@ export interface VersaoRespostaProcessoDelegate<ExtArgs extends runtime.Types.Ex
    *   ]
    * })
    * 
-   * // Update zero or more VersaoRespostaProcessos and only return the `id`
-   * const versaoRespostaProcessoWithIdOnly = await prisma.versaoRespostaProcesso.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more VersaoRespostaProcessos and only return the `dicionario`
+   * const versaoRespostaProcessoWithDicionarioOnly = await prisma.versaoRespostaProcesso.updateManyAndReturn({
+   *   select: { dicionario: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1225,6 +1253,7 @@ export interface Prisma__VersaoRespostaProcessoClient<T, Null = never, ExtArgs e
  * Fields of the VersaoRespostaProcesso model
  */
 export interface VersaoRespostaProcessoFieldRefs {
+  readonly dicionario: Prisma.FieldRef<"VersaoRespostaProcesso", 'Json'>
   readonly id: Prisma.FieldRef<"VersaoRespostaProcesso", 'String'>
   readonly processoId: Prisma.FieldRef<"VersaoRespostaProcesso", 'String'>
   readonly numero: Prisma.FieldRef<"VersaoRespostaProcesso", 'Int'>

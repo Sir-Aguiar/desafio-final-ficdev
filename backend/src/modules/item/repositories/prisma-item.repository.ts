@@ -1,4 +1,5 @@
 import { ItemRepository } from './item.repository.js';
+import { lerDicionario, montarDicionario } from '../dicionario.js';
 import type { NovoItem, Decisao, ItemResumo } from '../item.types.js';
 import { proximaMovimentacao } from '../../processo/movimentacao.js';
 import { Inject, Injectable } from '@nestjs/common';
@@ -28,11 +29,72 @@ const incluir = {
     include: {
       servicoCategoria: { include: { servico: { select: { codigo: true } } } },
       versoesResposta: { orderBy: { numero: 'desc' } },
+      pendencias: { orderBy: { id: 'asc' } },
     },
   },
 } satisfies Prisma.ConteudoProcessoInclude;
 
 type Registro = Prisma.ConteudoProcessoGetPayload<{ include: typeof incluir }>;
+
+const incluirAtual = {
+  processo: {
+    include: {
+      ...incluir.processo.include,
+      versoesResposta: { ...incluir.processo.include.versoesResposta, take: 1 },
+    },
+  },
+} satisfies Prisma.ConteudoProcessoInclude;
+
+async function registrarErro(tx: Prisma.TransactionClient, item: Registro) {
+  const { processo, processoId } = item;
+  const motivo = 'DICIONARIO_INVALIDO';
+  if (processo.situacao === 'ERRO_PROCESSAMENTO') return;
+  const revisao = processo.revisao + 1;
+  const situacaoNova = 'ERRO_PROCESSAMENTO';
+  const origem = 'SISTEMA';
+  const evento = 'MUDANCA_SITUACAO';
+  proximaMovimentacao(
+    processo,
+    {
+      processoId,
+      revisaoEsperada: processo.revisao,
+      evento,
+      origem,
+      motivo,
+      situacaoNova,
+    },
+    new Date(),
+  );
+  await tx.movimentacaoProcesso.create({
+    data: {
+      processoId,
+      revisao,
+      evento,
+      origem,
+      motivo,
+      situacaoAnterior: processo.situacao,
+      situacaoNova,
+    },
+  });
+  await tx.processo.update({
+    where: { id: processoId },
+    data: { revisao, situacao: situacaoNova, encerradoEm: null },
+  });
+  await tx.eventoAuditoria.create({
+    data: {
+      chave: 'dicionario:' + processoId + ':' + revisao,
+      referenciaId: processoId,
+      referenciaTipo:
+        processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES'
+          ? 'SOLICITACAO'
+          : 'MANIFESTACAO',
+      etapa: 'REVISAO_HUMANA',
+      executorTipo: origem,
+      resultado: 'BLOQUEADA',
+      codigoErro: motivo,
+    },
+  });
+}
 
 function resumir(registro: Registro): ItemResumo {
   const { processo, tipo, municipio, processoId, textoResposta } = registro;
@@ -41,10 +103,15 @@ function resumir(registro: Registro): ItemResumo {
     processo.versoesResposta[0]?.decisao,
   );
   // "Aprovado" só vale se o texto exibido é o que o cidadão recebe.
-  const publicada = processo.versoesResposta.find((v) => v.publicadaEm);
+  const publicada = processo.versoesResposta[0];
   if (
     situacao === situacoes.APROVADO &&
-    publicada?.conteudo !== textoResposta.trim()
+    (!publicada?.publicadaEm ||
+      publicada.decisao !== 'APROVADA' ||
+      !publicada.revisorRef ||
+      !publicada.decididaEm ||
+      publicada.conteudo !== textoResposta.trim() ||
+      (publicada.dicionario !== null && !publicacaoValida(registro, publicada)))
   )
     situacao = situacoes.AGUARDANDO;
   return {
@@ -68,6 +135,28 @@ function resumir(registro: Registro): ItemResumo {
   };
 }
 
+function publicacaoValida(
+  item: Registro,
+  versao: Registro['processo']['versoesResposta'][number],
+) {
+  const d = lerDicionario(item, versao);
+  return (
+    d?.situacao === 'RESPONDIDO' &&
+    (d.resultado_proposto?.triagem ?? null) === item.resultadoTriagem
+  );
+}
+
+function rascunho(numero: number, conteudo: string) {
+  return {
+    numero,
+    conteudo: conteudo.trim(),
+    decisao: null,
+    revisorRef: null,
+    justificativa: null,
+    decididaEm: null,
+  };
+}
+
 @Injectable()
 export class PrismaItemRepository implements ItemRepository {
   constructor(
@@ -85,7 +174,9 @@ export class PrismaItemRepository implements ItemRepository {
       const [linha] = await this.prisma.$queryRaw<{ pronto: boolean }[]>`
         SELECT EXISTS (SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'operacao' AND table_name = 'ConteudoProcesso'
-            AND column_name = 'resultadoTriagem') AS pronto`;
+            AND column_name = 'resultadoTriagem') AND EXISTS (
+          SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
+            AND table_name = 'VersaoRespostaProcesso' AND column_name = 'dicionario') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -182,10 +273,21 @@ export class PrismaItemRepository implements ItemRepository {
               resultado: 'CONCLUIDA',
             },
           });
-        return tx.conteudoProcesso.upsert({
+        const item = await tx.conteudoProcesso.upsert({
           where: { processoId },
           create: { processoId, ...conteudo },
           update: {},
+          include: incluirAtual,
+        });
+        if (anterior || item.processo.versoesResposta.length) return;
+        const inicial = rascunho(1, item.textoResposta);
+        const d = montarDicionario(item, inicial, new Date());
+        if (!d.success) {
+          await registrarErro(tx, item);
+          return;
+        }
+        await tx.versaoRespostaProcesso.create({
+          data: { processoId, ...inicial, dicionario: d.data },
         });
       },
     );
@@ -197,15 +299,14 @@ export class PrismaItemRepository implements ItemRepository {
     const item = await persistir(() =>
       this.prisma.conteudoProcesso.findFirst({
         where: { ...(sessaoRef && { sessaoRef }), processo: { protocolo } },
-        include: incluir,
+        include: incluirAtual,
       }),
     );
     if (!item) return null;
     const { situacao } = resumir(item);
+    // Mesma leitura para o estado, a versão aprovada e o texto público.
     const publicada =
-      situacao === situacoes.APROVADO
-        ? await this.processos.buscarRespostaPublicada(item.processoId)
-        : null;
+      situacao === situacoes.APROVADO ? item.processo.versoesResposta[0] : null;
     return {
       situacao,
       resultadoTriagem: publicada
@@ -219,7 +320,7 @@ export class PrismaItemRepository implements ItemRepository {
   async listar() {
     const itens = await persistir(() =>
       this.prisma.conteudoProcesso.findMany({
-        include: incluir,
+        include: incluirAtual,
         orderBy: { processo: { abertoEm: 'desc' } },
       }),
     );
@@ -229,6 +330,28 @@ export class PrismaItemRepository implements ItemRepository {
   async detalhar(id: string) {
     const item = await this.exigir(id);
     const versoes = item.processo.versoesResposta;
+    const ultima = versoes[0];
+    // A revisão de um rascunho precisa mostrar também pendências abertas
+    // depois da coleta. Uma decisão concluída preserva o retrato daquela data.
+    const salvo =
+      ultima?.dicionario != null ? lerDicionario(item, ultima) : null;
+    const invalido = ultima?.dicionario != null && !salvo;
+    let dicionario = salvo;
+    if (!invalido && (!salvo || !ultima?.decisao)) {
+      const temDecisao = ['RESPONDIDO', 'APROVADO', 'EM_CORRECAO'].includes(
+        item.processo.situacao,
+      );
+      const resposta =
+        temDecisao && ultima?.decisao
+          ? ultima
+          : rascunho(ultima?.numero ?? 1, item.textoResposta);
+      dicionario =
+        montarDicionario(
+          item,
+          resposta,
+          ultima?.criadaEm ?? item.processo.abertoEm,
+        ).data ?? null;
+    }
     const revisores = await persistir(() =>
       this.prisma.user.findMany({
         where: { id: { in: versoes.flatMap((v) => v.revisorRef ?? []) } },
@@ -242,6 +365,7 @@ export class PrismaItemRepository implements ItemRepository {
       ];
     return {
       ...resumir(item),
+      dicionario,
       relato: item.relato,
       historico: (await this.processos.buscar(id))?.movimentacoes ?? [],
       rotulos: { detalhe, indicacao },
@@ -280,25 +404,38 @@ export class PrismaItemRepository implements ItemRepository {
     await this.gravar(id, dados.versao, dados.texto, autor, dados);
     return this.detalhar(id);
   }
-  private gravar(
+  private async gravar(
     id: string,
     versao: number,
     texto: string,
     autor: string,
     dados?: Decisao,
   ) {
-    return persistir(() =>
+    const valido = await persistir(() =>
       this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
         const item = await tx.conteudoProcesso.findUnique({
           where: { processoId: id },
-          include: incluir,
+          include: incluirAtual,
         });
         if (!item) throw new ApplicationError(404, 'Item ausente.');
         if (item.versao !== versao)
           throw new ApplicationError(409, 'Recarregue o item.');
-        if (item.resultadoTriagem)
-          throw new ApplicationError(422, 'Triagem concluida.');
+        if (!autor.trim())
+          throw new ApplicationError(422, 'Informe o responsável.');
+        if (item.processo.situacao === 'ERRO_PROCESSAMENTO')
+          throw new ApplicationError(
+            422,
+            'Resolva o erro de processamento antes da revisão.',
+          );
+        const ultima = item.processo.versoesResposta[0];
+        const alterou = texto.trim() !== item.textoResposta.trim();
+        if (!dados && !alterou) return true;
+        if (dados && item.processo.situacao === 'RESPONDIDO')
+          throw new ApplicationError(
+            422,
+            'Salve uma nova minuta antes de revisar novamente.',
+          );
         const solicitacao =
           item.processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES';
         if (dados?.resultadoTriagem && !solicitacao)
@@ -325,6 +462,45 @@ export class PrismaItemRepository implements ItemRepository {
           !texto.trim()
         )
           throw new ApplicationError(422, 'Informe a resposta.');
+        const agora = new Date();
+        const aprovar = dados?.decisao === 'APROVADA';
+        const mesmaMinuta =
+          ultima && !ultima.decisao && ultima.conteudo === texto.trim();
+        const numero = mesmaMinuta ? ultima.numero : (ultima?.numero ?? 0) + 1;
+        const resposta = {
+          numero,
+          conteudo: texto.trim(),
+          decisao: dados?.decisao ?? null,
+          revisorRef: dados ? autor : null,
+          justificativa: dados?.justificativa?.trim() || null,
+          decididaEm: dados ? agora : null,
+        };
+        const resultadoTriagem = dados?.resultadoTriagem ?? null;
+        const destino = dados
+          ? aprovar
+            ? 'RESPONDIDO'
+            : 'EM_CORRECAO'
+          : ['RESPONDIDO', 'APROVADO', 'EM_CORRECAO'].includes(
+                item.processo.situacao,
+              )
+            ? 'EM_ANALISE'
+            : item.processo.situacao;
+        const d = montarDicionario(
+          {
+            ...item,
+            resultadoTriagem,
+            processo: { ...item.processo, situacao: destino },
+          },
+          resposta,
+          agora,
+        );
+        if (
+          !d.success ||
+          (ultima?.dicionario != null && !lerDicionario(item, ultima))
+        ) {
+          await registrarErro(tx, item);
+          return false;
+        }
         let { revisao, situacao } = item.processo;
         const mover = async (nova: typeof situacao) => {
           const movimento = proximaMovimentacao(
@@ -355,31 +531,31 @@ export class PrismaItemRepository implements ItemRepository {
           situacao = nova;
         };
         if (dados) {
-          if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
-          if (situacao !== 'EM_ANALISE') await mover('EM_ANALISE');
-          await mover('EM_REVISAO');
-          const aprovar = solicitacao || dados.decisao === 'APROVADA';
+          if (situacao !== 'EM_REVISAO') {
+            if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
+            if (situacao !== 'EM_ANALISE') await mover('EM_ANALISE');
+            await mover('EM_REVISAO');
+          }
           await mover(aprovar ? 'APROVADO' : 'EM_CORRECAO');
-          await tx.versaoRespostaProcesso.create({
-            data: {
-              processoId: id,
-              numero: (item.processo.versoesResposta[0]?.numero ?? 0) + 1,
-              conteudo: texto.trim(),
-              decisao: aprovar ? 'APROVADA' : dados.decisao,
-              revisorRef: autor,
-              justificativa: dados.justificativa,
-              decididaEm: new Date(),
-              revisaoDecisao: revisao,
-              publicadaEm: aprovar ? new Date() : null,
-              revisaoPublicacao: aprovar ? revisao + 1 : null,
-            },
+        } else if (destino !== situacao) await mover(destino);
+        const data = {
+          ...resposta,
+          dicionario: d.data,
+          revisaoDecisao: dados ? revisao : null,
+          publicadaEm: aprovar ? agora : null,
+          revisaoPublicacao: aprovar ? revisao + 1 : null,
+        };
+        if (mesmaMinuta) {
+          await tx.versaoRespostaProcesso.update({
+            where: { id: ultima.id },
+            data,
           });
-          if (aprovar) await mover('RESPONDIDO');
-        } else if (
-          texto !== item.textoResposta &&
-          ['RESPONDIDO', 'APROVADO'].includes(situacao)
-        )
-          await mover('EM_ANALISE');
+        } else {
+          await tx.versaoRespostaProcesso.create({
+            data: { processoId: id, ...data },
+          });
+        }
+        if (aprovar) await mover('RESPONDIDO');
         await tx.processo.update({
           where: { id },
           data: {
@@ -393,7 +569,7 @@ export class PrismaItemRepository implements ItemRepository {
           data: {
             textoResposta: texto,
             versao: { increment: 1 },
-            resultadoTriagem: dados?.resultadoTriagem,
+            resultadoTriagem,
           },
         });
         await tx.eventoAuditoria.create({
@@ -408,8 +584,11 @@ export class PrismaItemRepository implements ItemRepository {
             decisao: dados?.resultadoTriagem ?? dados?.decisao,
           },
         });
+        return true;
       }),
     );
+    // Só lança depois do commit para preservar o erro e a auditoria.
+    if (!valido) throw new ApplicationError(422, 'DICIONARIO_INVALIDO');
   }
 
   async alterarManifestacao(
@@ -429,7 +608,7 @@ export class PrismaItemRepository implements ItemRepository {
         await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
         const item = await tx.conteudoProcesso.findUnique({
           where: { processoId: id },
-          include: incluir,
+          include: incluirAtual,
         });
         if (!item) throw new ApplicationError(404, 'Item ausente.');
         if (item.versao !== versao)

@@ -1012,9 +1012,7 @@ describe('Operação no PostgreSQL', () => {
       revisaoEsperada: 11,
       conteudo: 'Segunda resposta',
     });
-    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
-      id: resposta.id,
-    });
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
     await processos.movimentar({
       ...mov,
       revisaoEsperada: 11,
@@ -1026,9 +1024,7 @@ describe('Operação no PostgreSQL', () => {
       versaoId: novaResposta.id,
       decisao: 'APROVADA',
     });
-    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
-      id: resposta.id,
-    });
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
     await processos.publicarResposta({
       processoId: id,
       revisaoEsperada: 13,
@@ -1146,9 +1142,61 @@ describe('Operação no PostgreSQL', () => {
         texto: 'Resposta negativa aprovada',
         tipo: dados.tipo,
       });
-      await expect(
-        itens.salvarTexto(id, decidido.versao, 'Alteração', autor),
-      ).rejects.toMatchObject({ status: 422 });
+      expect(decidido.dicionario).toMatchObject({
+        versao_esquema: 1,
+        protocolo,
+        categoria: 'solicitacoes',
+        situacao: 'RESPONDIDO',
+        minuta_resposta: 'Resposta negativa aprovada',
+        revisao: {
+          decisao: 'APROVADA',
+          responsavel: autor,
+          versao_aprovada: decidido.dicionario!.versao,
+        },
+      });
+      const alterado = await itens.salvarTexto(
+        id,
+        decidido.versao,
+        'Alteração',
+        autor,
+      );
+      expect(alterado.dicionario).toMatchObject({
+        versao: decidido.dicionario!.versao + 1,
+        situacao: 'EM_ANALISE',
+        revisao: null,
+        resultado_proposto: null,
+        minuta_resposta: 'Alteração',
+      });
+      expect(await processos.buscarRespostaPublicada(id)).toBeNull();
+      expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
+        situacao: 'Aguardando análise',
+        resultadoTriagem: null,
+        texto: undefined,
+        tipo: dados.tipo,
+      });
+      const republicado = await itens.decidir(
+        id,
+        {
+          versao: alterado.versao,
+          texto: 'Alteração',
+          decisao: 'APROVADA',
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      );
+      expect(republicado.dicionario?.versao).toBe(alterado.dicionario!.versao);
+      expect((await itens.consultar(protocolo, dados.sessaoRef))?.texto).toBe(
+        'Alteração',
+      );
+      const anterior = await prisma.versaoRespostaProcesso.findUniqueOrThrow({
+        where: {
+          processoId_numero: {
+            processoId: id,
+            numero: decidido.dicionario!.versao,
+          },
+        },
+      });
+      expect(anterior.dicionario).toEqual(decidido.dicionario);
       const eventos = await prisma.eventoAuditoria.findMany({
         where: { referenciaId: id },
       });
@@ -1165,6 +1213,106 @@ describe('Operação no PostgreSQL', () => {
         expect(json).not.toContain(privado);
     },
   );
+
+  it('RF10 mantém a primeira versão e protege os dados da revisão reprovada', async () => {
+    const { itens, protocolo, dados, id, autor } = await itemDeTeste();
+    const inicial = await itens.detalhar(id);
+    expect(inicial.dicionario).toMatchObject({
+      protocolo,
+      versao: 1,
+      versao_esquema: 1,
+      situacao: 'RECEBIDO',
+      resultado_proposto: null,
+      minuta_resposta: null,
+      revisao: null,
+      dados_extraidos: {
+        municipio: {
+          valor: dados.municipio,
+          origem: 'ConteudoProcesso.municipio',
+        },
+      },
+    });
+    expect(await itens.registrar(dados)).toBe(protocolo);
+    expect(
+      await prisma.versaoRespostaProcesso.count({ where: { processoId: id } }),
+    ).toBe(1);
+    const reprovado = await itens.decidir(
+      id,
+      {
+        versao: inicial.versao,
+        decisao: 'REPROVADA',
+        justificativa: 'Interna',
+        texto: 'Não divulgar',
+      },
+      autor,
+    );
+    expect(reprovado.dicionario?.revisao).toMatchObject({
+      decisao: 'REPROVADA',
+      responsavel: autor,
+      versao_aprovada: null,
+    });
+    expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
+      situacao: 'Reprovado',
+      tipo: dados.tipo,
+      resultadoTriagem: null,
+      texto: undefined,
+    });
+  });
+
+  it('RF10 bloqueia dicionário inválido e preserva a falha auditada', async () => {
+    const { itens, protocolo, dados, id, autor } = await itemDeTeste();
+    await prisma.versaoRespostaProcesso.update({
+      where: { processoId_numero: { processoId: id, numero: 1 } },
+      data: { dicionario: { versao_esquema: 1 } },
+    });
+    await expect(
+      itens.decidir(
+        id,
+        {
+          versao: 1,
+          decisao: 'APROVADA',
+          texto: 'Não liberar',
+        },
+        autor,
+      ),
+    ).rejects.toThrow('DICIONARIO_INVALIDO');
+    expect((await processos.buscar(id))?.situacao).toBe('ERRO_PROCESSAMENTO');
+    expect(
+      await prisma.eventoAuditoria.count({
+        where: { referenciaId: id, codigoErro: 'DICIONARIO_INVALIDO' },
+      }),
+    ).toBe(1);
+    expect(
+      (await itens.consultar(protocolo, dados.sessaoRef))?.texto,
+    ).toBeUndefined();
+  });
+
+  it('RF10 não entrega um texto divergente do dicionário aprovado', async () => {
+    const { itens, id, autor, protocolo, dados } = await itemDeTeste();
+    const aprovado = await itens.decidir(
+      id,
+      { versao: 1, decisao: 'APROVADA', texto: 'Original' },
+      autor,
+    );
+    await prisma.versaoRespostaProcesso.update({
+      where: {
+        processoId_numero: {
+          processoId: id,
+          numero: aprovado.dicionario!.versao,
+        },
+      },
+      data: {
+        dicionario: { ...aprovado.dicionario!, minuta_resposta: 'Divergente' },
+      },
+    });
+    expect(
+      (await itens.consultar(protocolo, dados.sessaoRef))?.texto,
+    ).toBeUndefined();
+    await expect(
+      itens.salvarTexto(id, aprovado.versao, 'Outra minuta', autor),
+    ).rejects.toThrow('DICIONARIO_INVALIDO');
+    expect((await processos.buscar(id))?.situacao).toBe('ERRO_PROCESSAMENTO');
+  });
 
   it('serializa revisões concorrentes e retira publicação ao editar manifestação', async () => {
     const { itens, dados, protocolo, id, autor } = await itemDeTeste();

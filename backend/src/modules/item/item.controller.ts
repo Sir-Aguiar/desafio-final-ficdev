@@ -93,15 +93,20 @@ export class SugestaoManifestacaoController {
   constructor(@Inject(ItemService) private readonly itens: ItemService) {}
   @Post(':id/sugestao')
   @ApiOperation({ summary: 'Recebe sugestao de classificacao' })
-  sugerir(
+  async sugerir(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dados: ClassificacaoDto,
   ) {
-    return this.itens.alterarManifestacao(id, dados.versao, null, {
+    const item = await this.itens.alterarManifestacao(id, dados.versao, null, {
       classificacao: dados.classificacao,
       orgaoSugerido: dados.orgaoSugerido,
       justificativa: dados.justificativa,
       sugestao: true,
     });
+    return {
+      id: item.id,
+      versao: item.versao,
+      classificacaoSugerida: item.classificacaoSugerida,
+    };
   }
 }

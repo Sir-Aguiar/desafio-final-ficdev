@@ -1,5 +1,6 @@
 "use client";
 import { Anexos } from "./anexos";
+import { DicionarioResposta } from "./dicionario-resposta";
 import { Triagem } from "./triagem";
 
 import Alert from "@mui/material/Alert";
@@ -98,6 +99,8 @@ export function DetalheDoItem({ id }: { id: string }) {
     );
   const semJustificativa = !justificativa.trim();
   const solicitacao = item.fluxo === "solicitacao";
+  const publicada = item.dicionario?.situacao === "RESPONDIDO";
+  const bloquearDecisao = ocupado || publicada || !item.dicionario;
   const registrarVeredito = () =>
     veredito &&
     executar(
@@ -182,7 +185,14 @@ export function DetalheDoItem({ id }: { id: string }) {
       {item.fluxo === "manifestacao" && (
         <Triagem key={item.versao} item={item} onAtualizado={setItem} />
       )}
+      <DicionarioResposta dados={item.dicionario} />
       <section className={cartao} aria-label="Análise">
+        {publicada && (
+          <Alert severity="warning">
+            Ao salvar uma alteração, a resposta publicada sai da consulta até
+            que a nova versão seja aprovada.
+          </Alert>
+        )}
         <TextField
           label={
             item.fluxo === "solicitacao"
@@ -234,7 +244,7 @@ export function DetalheDoItem({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outlined"
-            disabled={ocupado || !!item.resultadoTriagem}
+            disabled={ocupado || !item.dicionario || texto.trim() === item.textoResposta.trim()}
             onClick={() =>
               executar(() => salvarTexto(item, texto), "Texto salvo.")
             }
@@ -245,7 +255,7 @@ export function DetalheDoItem({ id }: { id: string }) {
             <Button
               variant="contained"
               disabled={
-                ocupado ||
+                bloquearDecisao ||
                 !texto.trim() ||
                 !veredito ||
                 (veredito === "NAO_VIAVEL" && semJustificativa)
@@ -258,7 +268,7 @@ export function DetalheDoItem({ id }: { id: string }) {
             <>
               <Button
                 variant="contained"
-                disabled={ocupado || !!item.resultadoTriagem || !texto.trim()}
+                disabled={bloquearDecisao || !texto.trim()}
                 onClick={() => decidir("APROVADA")}
               >
                 {item.fluxo === "solicitacao" ? "Viável" : "Aprovar"}
@@ -266,7 +276,7 @@ export function DetalheDoItem({ id }: { id: string }) {
               <Button
                 variant="outlined"
                 disabled={
-                  ocupado || !!item.resultadoTriagem || semJustificativa
+                  bloquearDecisao || semJustificativa
                 }
                 style={{
                   display: item.fluxo === "solicitacao" ? "none" : undefined,
@@ -279,7 +289,7 @@ export function DetalheDoItem({ id }: { id: string }) {
                 variant="outlined"
                 color="error"
                 disabled={
-                  ocupado || !!item.resultadoTriagem || semJustificativa
+                  bloquearDecisao || semJustificativa
                 }
                 onClick={() => decidir("REPROVADA")}
               >

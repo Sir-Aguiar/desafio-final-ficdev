@@ -2137,6 +2137,7 @@ export type PendenciaProcessoScalarFieldEnum = (typeof PendenciaProcessoScalarFi
 
 
 export const VersaoRespostaProcessoScalarFieldEnum = {
+  dicionario: 'dicionario',
   id: 'id',
   processoId: 'processoId',
   numero: 'numero',
