@@ -34,8 +34,8 @@ Next.js (frontend), NestJS com Prisma (API e regras), PostgreSQL com pgvector, R
 | 4 painéis no Superset (Visão geral, Solicitações, Manifestações e Orientações), com 9 gráficos, 6 tabelas, KPIs e filtros por período, categoria e situação | RF07 | Concluída |
 | Painéis incorporados em iframe nas páginas Painel, Solicitações, Pedidos e manifestações e Informativos, com token de convidado emitido no servidor | RF07, NF | Concluída. Em produção, depende da configuração do Superset na VPS |
 | Primeira versão das telas de manifestações (triagem, complementação e histórico) | RF09, RF10 | Substituída pela versão com dados reais do WhatsApp |
-| Tela de revisão do relatório gerencial: versões, aprovar, reprovar, pedir correção e histórico | RF08, RF09 | Tela concluída com dados simulados; integração depende do KEV-09 e do DAN-11 |
-| Página de auditoria: etapas, executor, ferramenta, tentativas, fontes, modelo, erro e decisão humana | RF12 | Tela concluída com dados simulados; integração depende do KEV-11 |
+| Tela de revisão do relatório gerencial: versões, aprovar, reprovar, pedir correção e histórico | RF08, RF09 | Concluída e integrada à API de relatórios (KEV-09): edição, decisões e histórico gravados no banco. A geração automática da minuta depende do DAN-11 |
+| Página de auditoria: etapas, executor, ferramenta, tentativas, fontes, modelo, erro e decisão humana | RF12 | Concluída e integrada à API de auditoria (KEV-11): lê os eventos reais, como consultas ao acervo e decisões humanas |
 | Matriz de testes da frente ([matriz-testes.md](matriz-testes.md)) | Entregáveis | Concluída; evidências a capturar em produção |
 
 ### Daniel Alves
@@ -59,8 +59,8 @@ Next.js (frontend), NestJS com Prisma (API e regras), PostgreSQL com pgvector, R
 - **Views agregadas.** As views do painel agregam por semana ou mês. Por isso não há tempo total de processamento por processo (abertura → conclusão), taxa de complementação nem pendências por documento exigido. O painel usa o tempo médio por passagem em cada setor. Lista completa: [indicadores.md](indicadores.md), seção 6.
 - **Sem deduplicação por pessoa.** Pedidos diferentes da mesma pessoa contam separadamente, porque as views não têm referência pessoal, por desenho.
 - **Rótulos parciais.** Os rótulos de município cobrem 5 municípios (os demais aparecem pelo código IBGE), e a view nomeia 2 setores (os demais aparecem como "Outros setores").
-- **Relatório gerencial simulado.** A tela de revisão funciona, mas a geração da minuta a partir dos indicadores (RF08) e a gravação das decisões ainda não estão integradas.
-- **Auditoria simulada.** A página mostra registros no formato proposto, mas ainda não lê os eventos reais.
+- **Geração da minuta pendente.** A revisão grava edições e decisões no banco, mas a minuta ainda não é gerada a partir dos indicadores (RF08, DAN-11). O botão "Gerar minuta" fica desativado, e a fila só recebe minutas enviadas pela API.
+- **Painéis só pelo endereço HTTPS.** O Superset aceita ser incorporado apenas pela origem `https://169.58.251.187`. Pelo acesso antigo `http://169.58.251.187:1234`, o sistema abre, mas os painéis ficam bloqueados pelo navegador.
 - **Painéis dependem do Superset.** Sem o Superset no ar e configurado, as páginas mostram um aviso no lugar dos indicadores. Alterações nos painéis exigem exportá-los de novo para o repositório.
 - **Tradução parcial da interface do Superset.** Alguns textos internos do Superset, como "Total (Sum)" nas tabelas cruzadas, seguem o idioma da sessão.
 
@@ -109,10 +109,12 @@ Next.js (frontend), NestJS com Prisma (API e regras), PostgreSQL com pgvector, R
 
 Casos de teste e capturas: [matriz-testes.md](matriz-testes.md) e `docs/evidencias/`.
 
+Conferência automática dos painéis: `docker/superset/validar_paineis.py` verifica os 4 painéis e as 4 incorporações, que o login de leitura não alcança o schema `operacao` e o total de 48 atendimentos do seed.
+
 ## 8. Evoluções futuras
 
 - Carregar a tabela oficial dos 141 municípios de Mato Grosso.
 - Bloco de erros de processamento no painel (a view `vw_falhas_processamento_semanais` já existe).
-- Integrar a auditoria e a revisão do relatório gerencial às APIs reais (KEV-09, KEV-11 e DAN-11).
+- Gerar a minuta do relatório gerencial a partir dos indicadores (DAN-11) e liberar o botão "Gerar minuta".
 - Área de perfil do gestor, para atualizar os próprios dados de acesso.
 - *(demais frentes a preencher)*

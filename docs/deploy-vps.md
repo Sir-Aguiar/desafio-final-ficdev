@@ -128,14 +128,18 @@ Gere cada senha com `openssl rand -hex 32` e use valores diferentes.
 O Compose publica o Superset só no loopback da VPS (`127.0.0.1:8088`), como o frontend. Use o mesmo caminho do frontend:
 
 - **Pelo túnel SSH:** acrescente `-L 8088:127.0.0.1:8088` ao túnel da seção anterior. Os padrões de `SUPERSET_PUBLIC_URL` e `SUPERSET_EMBED_ORIGINS` já servem.
-- **Por endereço público:** se o frontend é exposto por uma porta pública da VPS, exponha o Superset do mesmo modo em outra porta e ajuste as duas variáveis. Exemplo, com o frontend em `http://IP-DA-VPS:1234` e o Superset em `http://IP-DA-VPS:8089`:
+- **Por endereço público (como está na VPS da `develop`):** um proxy HTTPS da VPS, configurado fora do repositório, publica o frontend na porta 443 e o Superset na 8443, com certificado Let's Encrypt. O `.env` da VPS tem:
 
   ```env
-  SUPERSET_PUBLIC_URL=http://IP-DA-VPS:8089
-  SUPERSET_EMBED_ORIGINS=http://IP-DA-VPS:1234
+  SUPERSET_PUBLIC_URL=https://169.58.251.187:8443
+  SUPERSET_EMBED_ORIGINS=https://169.58.251.187
   ```
 
-O Superset só aceita aparecer em iframe dentro das origens de `SUPERSET_EMBED_ORIGINS`. Se o endereço do frontend mudar, atualize a variável e reinicie o serviço `superset`.
+  O sistema fica em `https://169.58.251.187` e o Superset em `https://169.58.251.187:8443`.
+
+O Superset só aceita aparecer em iframe dentro das origens de `SUPERSET_EMBED_ORIGINS`, e a origem inclui protocolo e porta. Por isso, o acesso antigo `http://169.58.251.187:1234` abre o sistema, mas o navegador bloqueia os painéis. Se o endereço do frontend mudar, atualize a variável e reinicie o serviço `superset`.
+
+O workflow de deploy (`.github/workflows/deploy-develop.yml`) não repassa as variáveis `SUPERSET_*`: elas ficam só no `.env` da VPS.
 
 ### 3. Primeira subida
 
@@ -165,6 +169,7 @@ O Superset consome cerca de 1 GB de memória a mais. Confira a folga da VPS ante
 | "O painel de indicadores não está configurado neste ambiente" | Faltam `SUPERSET_SERVICE_PASSWORD` ou o perfil `superset` no `.env`. |
 | "Não foi possível acessar o painel de indicadores" | O usuário `painel_servico` não existe ou a senha mudou. Confira o log do `superset-init`. |
 | Quadro do painel em branco | O navegador não alcança `SUPERSET_PUBLIC_URL`, ou o endereço do frontend não está em `SUPERSET_EMBED_ORIGINS`. |
+| Quadro com "não permite que a página seja exibida" | O sistema foi aberto por uma origem fora de `SUPERSET_EMBED_ORIGINS`, por exemplo `http://169.58.251.187:1234`. Use `https://169.58.251.187`. |
 | "Sessão inválida. Entre de novo." | A sessão do gestor expirou. Entre de novo no sistema. |
 
 Para criar gráficos novos, use a fonte e os datasets descritos no [guia do KEV-12](superset-kev-12.md) e exporte os painéis para `docker/superset/paineis/`, conforme o README.

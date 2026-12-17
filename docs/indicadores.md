@@ -172,10 +172,10 @@ A minuta do relatório gerencial recebe os indicadores já calculados e só pode
 }
 ```
 
-Situação em 16/12/2026:
+Situação em 17/12/2026:
 
-- A API que recebe a minuta (`POST /v1/relatorios/minutas`) e a revisão com dados reais estão na branch `Feat/Encerrando_API_KEV_7-11` (KEV-09), ainda fora da `develop`.
-- A geração da minuta a partir dos indicadores (DAN-11) não está implementada. A tela de revisão (`/painel/relatorios`) funciona com dados simulados até essas duas entregas.
+- A API que recebe a minuta (`POST /v1/relatorios/minutas`) e a revisão com dados reais (KEV-09) estão na `develop`. A tela `/painel/relatorios` lista, edita e grava as decisões no banco.
+- A geração da minuta a partir dos indicadores (DAN-11) não está implementada. Até lá, o botão "Gerar minuta" fica desativado e a fila só recebe minutas enviadas pela API.
 
 ---
 

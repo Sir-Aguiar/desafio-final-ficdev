@@ -5,7 +5,7 @@
 
 Cada frente registra os seus casos. Preencha **Resultado** com `passou`, `falhou` ou `bloqueado` e anote o que aconteceu quando não passar. As capturas ficam em `docs/evidencias/`, com o nome indicado na coluna **Evidência**.
 
-**Ambiente:** produção é a VPS da `develop` (endereço público do frontend). Os valores esperados entre parênteses vêm do seed de demonstração (oito semanas a partir de 19/10/2026) e só valem no ambiente local. Em produção, confira a coerência entre os blocos, não os valores.
+**Ambiente:** produção é a VPS da `develop`, em **https://169.58.251.187**. Use sempre esse endereço: o acesso antigo por `http://169.58.251.187:1234` abre o sistema, mas não mostra os painéis (o Superset só aceita ser incorporado pela origem HTTPS). Os valores entre parênteses vêm do seed de demonstração (oito semanas a partir de 19/10/2026) e só valem no ambiente local. Em produção, confira a coerência entre os blocos, não os valores.
 
 **Login de teste:** gestor de demonstração do ambiente.
 
@@ -26,7 +26,7 @@ Cada frente registra os seus casos. Preencha **Resultado** com `passou`, `falhou
 | ID | RF | Pré-condição | Passos | Resultado esperado | Resultado | Evidência |
 |---|---|---|---|---|---|---|
 | T-ANA-04 | NF | Logado | Clicar em cada item do menu | Todos os itens abrem a sua página, e o item da página atual fica destacado | | `ana/T-ANA-04-menu.png` |
-| T-ANA-05 | NF | Sem login | Abrir `/painel`, `/solicitacoes`, `/informativos` e `/auditoria` | Nenhuma página mostra conteúdo: todas pedem login | | — |
+| T-ANA-05 | NF | Sem login | Abrir `/painel`, `/solicitacoes`, `/manifestacoes`, `/informativos`, `/painel/relatorios` e `/auditoria` | Nenhuma página mostra conteúdo: todas pedem login | | — |
 | T-ANA-06 | NF | Logado | Clicar na logo do menu | Volta para `/painel` | | — |
 
 ### Painéis de indicadores (RF07)
@@ -51,37 +51,39 @@ Cada frente registra os seus casos. Preencha **Resultado** com `passou`, `falhou
 | T-ANA-17 | NF | Nenhuma | `POST /api/painel/token` sem cabeçalho `Authorization` | 401 "Sessão inválida. Entre de novo." | | `ana/T-ANA-17-token-sem-sessao.txt` |
 | T-ANA-18 | NF | Logado | `POST /api/painel/token` com `{"painel":"outro"}` | 400 "Painel desconhecido." | | — |
 | T-ANA-19 | NF | Logado | No navegador, inspecionar a resposta de `/api/painel/token` | Traz só `token`, `id` e `dominio`. A senha do usuário de serviço nunca aparece | | — |
-| T-ANA-20 | NF | Superset no ar | Abrir o endereço do Superset dentro de um iframe numa origem fora de `SUPERSET_EMBED_ORIGINS` | O navegador bloqueia o iframe (política `frame-ancestors`) | | — |
+| T-ANA-20 | NF | Produção | Abrir `http://169.58.251.187:1234/informativos` (origem fora de `SUPERSET_EMBED_ORIGINS`) | O sistema abre, mas o navegador bloqueia o iframe do painel ("não permite que o Firefox exiba a página se outro site a tiver incorporado"). Pelo endereço `https://169.58.251.187`, o painel aparece | | `ana/T-ANA-20-iframe-bloqueado.png` |
 | T-ANA-21 | NF | Superset no ar | No SQL Lab, com a conexão analítica, rodar `SELECT * FROM operacao."Processo"` | Erro de permissão: o login de leitura só enxerga o schema `analitico` | | — |
 
 ### Revisão do relatório gerencial (RF08 e RF09)
 
-Dados simulados até a integração do KEV-09 e do DAN-11. Os dados voltam ao estado inicial ao recarregar a página.
+Dados reais da API de relatórios (KEV-09). A geração automática da minuta a partir dos indicadores depende do DAN-11: até lá, só aparecem na fila as minutas enviadas pela API `POST /v1/relatorios/minutas`. Sem nenhuma minuta, marque T-ANA-25 a T-ANA-30 como `bloqueado` e anote "sem minuta na fila (DAN-11)".
 
 | ID | RF | Pré-condição | Passos | Resultado esperado | Resultado | Evidência |
 |---|---|---|---|---|---|---|
-| T-ANA-22 | RF09 | Logado | Abrir `/painel/relatorios` | Fila filtrada em "Aguardando revisão"; com "Todas as situações", aparecem 4 relatórios, um em cada situação | | `ana/T-ANA-22-fila.png` |
-| T-ANA-23 | RF08 | T-ANA-22 | "Gerar minuta" com fim antes do início e depois com fim no futuro | Uma mensagem de erro diferente em cada caso; nada é criado | | — |
-| T-ANA-24 | RF08 | T-ANA-22 | "Gerar minuta" com período válido | Abre a revisão da minuta nova, com indicadores e texto que cita só esses números | | — |
-| T-ANA-25 | RF09 | Relatório aguardando revisão | Clicar "Editar texto" | Botões de decisão bloqueados, com o aviso para salvar ou cancelar | | — |
-| T-ANA-26 | RF09 | T-ANA-25 | Alterar o texto e "Salvar nova versão" | Versão passa de 1 para 2; o histórico registra a edição | | `ana/T-ANA-26-versao.png` |
-| T-ANA-27 | RF09 | Relatório aguardando revisão | "Solicitar correção" sem justificativa | Erro pedindo a justificativa; a decisão não é registrada | | — |
+| T-ANA-22 | RF09 | Logado | Abrir `/painel/relatorios` | Fila com filtro de situação (padrão "Aguardando revisão"). Sem minutas, mostra a mensagem de lista vazia e o botão para ver todas | | `ana/T-ANA-22-fila.png` |
+| T-ANA-23 | RF08 | T-ANA-22 | Observar o botão "Gerar minuta" | Botão desativado: a geração automática depende do DAN-11 | | — |
+| T-ANA-24 | RF08 | Ao menos uma minuta na fila | Abrir uma minuta | Período, filtros, versão dos dados, indicadores com valor e base, limitações, fontes do pacote gerencial e o texto da minuta | | `ana/T-ANA-24-revisao.png` |
+| T-ANA-25 | RF09 | Minuta aguardando revisão | Clicar "Editar texto" | Botões de decisão bloqueados, com o aviso para salvar ou cancelar a edição | | — |
+| T-ANA-26 | RF09 | T-ANA-25 | Alterar o texto e "Salvar nova versão" | A versão aumenta e o histórico registra a edição. Recarregar a página mantém a nova versão | | `ana/T-ANA-26-versao.png` |
+| T-ANA-27 | RF09 | Minuta aguardando revisão | "Solicitar correção" sem justificativa | Erro pedindo a justificativa; a decisão não é registrada | | — |
 | T-ANA-28 | RF09 | T-ANA-27 | Preencher a justificativa e confirmar | Situação "Em correção", texto só leitura e decisão no histórico com revisor, data, versão e justificativa | | — |
-| T-ANA-29 | RF09 | Outra minuta | "Reprovar" com justificativa | Situação "Reprovado" e aviso de publicação bloqueada | | — |
-| T-ANA-30 | RF09 | Outra minuta | "Aprovar" | Situação "Aprovado", texto só leitura e aviso de versão disponível ao gestor. O aviso deixa claro que isso não aprova solicitação individual | | `ana/T-ANA-30-aprovado.png` |
+| T-ANA-29 | RF09 | Outra minuta aguardando revisão | "Reprovar" com justificativa | Situação "Reprovado" e aviso de publicação bloqueada | | — |
+| T-ANA-30 | RF09 | Outra minuta aguardando revisão | "Aprovar" | Situação "Aprovado", texto só leitura e aviso de versão disponível ao gestor, que deixa claro que isso não aprova solicitação individual | | `ana/T-ANA-30-aprovado.png` |
+| T-ANA-31 | RF09 | Duas abas na mesma minuta | Decidir na primeira aba e depois tentar decidir na segunda | A segunda é recusada por versão desatualizada, sem decisão duplicada | | — |
 
 ### Auditoria (RF12)
 
-Dados simulados até a integração do KEV-11.
+Dados reais da API de auditoria (KEV-11). Os eventos registrados incluem as consultas ao acervo (RAG) e as decisões de revisão; o total depende do uso do ambiente. Antes, faça uma pergunta pelo atendimento e uma decisão em Pedidos e manifestações, para haver eventos dos dois tipos.
 
 | ID | RF | Pré-condição | Passos | Resultado esperado | Resultado | Evidência |
 |---|---|---|---|---|---|---|
-| T-ANA-31 | RF12 | Logado | Abrir `/auditoria` | Resumo (operações, falhas, novas tentativas, decisões humanas) e tabela com data, referência, etapa, executor, resultado e duração. (25 · 1 · 3 · 6) | | `ana/T-ANA-31-auditoria.png` |
-| T-ANA-32 | RF12 | T-ANA-31 | Filtrar Resultado = Falhou e abrir "Detalhes" | Um registro, com "Tentativa 3 de 3" e "Limite de tentativas atingido" | | — |
-| T-ANA-33 | RF12 | T-ANA-31 | Filtrar Resultado = Bloqueada por regra | Registro da tentativa de publicar resposta sem aprovação | | `ana/T-ANA-33-bloqueio.png` |
-| T-ANA-34 | RF12 | T-ANA-31 | Filtrar Executado por = Servidor | Só decisões humanas, cada uma com descrição e justificativa | | — |
-| T-ANA-35 | RF12 | T-ANA-31 | Colocar "De" depois de "Até" | Mensagem pedindo para corrigir as datas | | — |
-| T-ANA-36 | NF | T-ANA-31 | Abrir os detalhes de qualquer registro | Nenhum relato, texto de minuta ou dado pessoal aparece | | — |
+| T-ANA-32 | RF12 | Logado | Abrir `/auditoria` | Resumo (operações, falhas, novas tentativas, decisões humanas) e tabela com data, referência, etapa, executor, resultado e duração. Os números do resumo batem com a tabela filtrada | | `ana/T-ANA-32-auditoria.png` |
+| T-ANA-33 | RF12 | Pergunta feita pelo atendimento | Filtrar Etapa = Consulta ao acervo e abrir "Detalhes" | Ferramenta acionada, duração, resultado e fontes do acervo consultadas | | `ana/T-ANA-33-rag.png` |
+| T-ANA-34 | RF12 | Decisão feita em um pedido ou relatório | Filtrar Executado por = Servidor | Decisões humanas com descrição e, quando houver, justificativa | | — |
+| T-ANA-35 | RF12 | T-ANA-32 | Filtrar Resultado = Falhou | Só registros com falha, com o motivo nos detalhes. Sem falhas no período, mensagem de lista vazia | | — |
+| T-ANA-36 | RF12 | T-ANA-32 | Colocar "De" depois de "Até" | Mensagem pedindo para corrigir as datas | | — |
+| T-ANA-37 | NF | T-ANA-32 | Abrir os detalhes de qualquer registro | Nenhum relato, texto de minuta, contato ou dado pessoal aparece | | — |
+| T-ANA-38 | NF | Sessão expirada ou removida | Abrir `/auditoria` | Volta para o login, sem mostrar registros | | — |
 
 ---
 
