@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { RedisModule } from '../src/infra/redis/redis.module.js';
+import { RedisService } from '../src/infra/redis/redis.service.js';
+import { ConversaService } from '../src/modules/chatbot/conversa.service.js';
 import { ItemModule } from '../src/modules/item/item.module.js';
 import { ItemService } from '../src/modules/item/item.service.js';
 import { cenarios, type Cenario } from '../src/modules/item/item.js';
@@ -124,6 +127,7 @@ describe('Operação no PostgreSQL', () => {
     modulo = await Test.createTestingModule({
       imports: [
         PrismaModule,
+        RedisModule,
         CatalogoModule,
         AtendimentoModule,
         ProcessoModule,
@@ -868,7 +872,7 @@ describe('Operação no PostgreSQL', () => {
     }
   });
 
-  it('publica apenas a versão aprovada no ciclo, preservando a resposta após reabertura', async () => {
+  it('publica apenas a versão aprovada no ciclo, suspendendo a resposta após reabertura', async () => {
     const { id } = await abrirSolicitacao();
     const mov = {
       processoId: id,
@@ -1012,9 +1016,7 @@ describe('Operação no PostgreSQL', () => {
       revisaoEsperada: 11,
       conteudo: 'Segunda resposta',
     });
-    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
-      id: resposta.id,
-    });
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
     await processos.movimentar({
       ...mov,
       revisaoEsperada: 11,
@@ -1026,9 +1028,7 @@ describe('Operação no PostgreSQL', () => {
       versaoId: novaResposta.id,
       decisao: 'APROVADA',
     });
-    expect(await processos.buscarRespostaPublicada(id)).toMatchObject({
-      id: resposta.id,
-    });
+    expect(await processos.buscarRespostaPublicada(id)).toBeNull();
     await processos.publicarResposta({
       processoId: id,
       revisaoEsperada: 13,
@@ -1113,7 +1113,13 @@ describe('Operação no PostgreSQL', () => {
       expect(await itens.consultar('inexistente', dados.sessaoRef)).toBeNull();
       const antes = await itens.detalhar(id);
       expect(antes.cenario).toBe(cenarios[cenario].rotulo);
-      expect(antes.textoResposta).toContain(cenarios[cenario].codigo);
+      expect(antes.textoResposta).toBe('');
+      expect(antes.dicionario).toMatchObject({
+        servico_codigo: cenarios[cenario].codigo,
+        minuta_resposta: null,
+        revisao: null,
+        resultado_proposto: null,
+      });
       await expect(
         itens.decidir(
           id,
@@ -1140,15 +1146,69 @@ describe('Operação no PostgreSQL', () => {
       );
       expect(decidido.resultadoTriagem).toBe('NAO_VIAVEL');
       expect(decidido.justificativaTriagem).toBe('Motivo somente interno');
-      expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
-        situacao: 'Aprovado',
-        resultadoTriagem: 'NAO_VIAVEL',
-        texto: 'Resposta negativa aprovada',
-        tipo: dados.tipo,
+      expect(await itens.consultar(protocolo, dados.sessaoRef)).toStrictEqual({
+        protocolo,
+        atualizadoEm: expect.any(Date),
+        pendencias: [],
+        situacao: 'Respondida',
+        minuta_resposta: 'Resposta negativa aprovada',
       });
-      await expect(
-        itens.salvarTexto(id, decidido.versao, 'Alteração', autor),
-      ).rejects.toMatchObject({ status: 422 });
+      expect(decidido.dicionario).toMatchObject({
+        versao_esquema: 1,
+        protocolo,
+        categoria: 'solicitacoes',
+        situacao: 'RESPONDIDO',
+        minuta_resposta: 'Resposta negativa aprovada',
+        revisao: {
+          decisao: 'APROVADA',
+          responsavel: autor,
+          versao_aprovada: decidido.dicionario!.versao,
+        },
+      });
+      const alterado = await itens.salvarTexto(
+        id,
+        decidido.versao,
+        'Alteração',
+        autor,
+      );
+      expect(alterado.dicionario).toMatchObject({
+        versao: decidido.dicionario!.versao + 1,
+        situacao: 'EM_ANALISE',
+        revisao: null,
+        resultado_proposto: null,
+        minuta_resposta: 'Alteração',
+      });
+      expect(await processos.buscarRespostaPublicada(id)).toBeNull();
+      expect(await itens.consultar(protocolo, dados.sessaoRef)).toStrictEqual({
+        protocolo,
+        atualizadoEm: expect.any(Date),
+        pendencias: [],
+        situacao: 'Em análise',
+        minuta_resposta: null,
+      });
+      const republicado = await itens.decidir(
+        id,
+        {
+          versao: alterado.versao,
+          texto: 'Alteração',
+          decisao: 'APROVADA',
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      );
+      expect(republicado.dicionario?.versao).toBe(alterado.dicionario!.versao);
+      expect(
+        (await itens.consultar(protocolo, dados.sessaoRef))?.minuta_resposta,
+      ).toBe('Alteração');
+      const anterior = await prisma.versaoRespostaProcesso.findUniqueOrThrow({
+        where: {
+          processoId_numero: {
+            processoId: id,
+            numero: decidido.dicionario!.versao,
+          },
+        },
+      });
+      expect(anterior.dicionario).toEqual(decidido.dicionario);
       const eventos = await prisma.eventoAuditoria.findMany({
         where: { referenciaId: id },
       });
@@ -1165,6 +1225,409 @@ describe('Operação no PostgreSQL', () => {
         expect(json).not.toContain(privado);
     },
   );
+
+  it.each([true, false])(
+    'RF10 conversa com PostgreSQL e Redis (web=%s)',
+    async (web) => {
+      const { itens, id, dados, protocolo, autor } =
+        await itemDeTeste('medicamento');
+      const conversa = new ConversaService(modulo.get(RedisService), itens);
+      const inesperado = async (): Promise<never> => {
+        throw new Error('O comando não deve chegar ao provedor');
+      };
+      const consultar = 'consultar ' + protocolo;
+      const enviar = (texto: string, sessao = dados.sessaoRef) =>
+        conversa.responder(
+          sessao,
+          randomUUID(),
+          texto,
+          inesperado,
+          inesperado,
+          undefined,
+          { web },
+        );
+      await itens.pedirComplemento(
+        id,
+        1,
+        'Indique o documento faltante',
+        autor,
+      );
+      const aviso = await enviar(consultar);
+      const comando = aviso.match(/complementar MT-\w+ \d+/)?.[0];
+      expect(comando).toBeTruthy();
+      expect(await enviar(comando + ' Dado reservado', randomUUID())).toContain(
+        'Não encontrei',
+      );
+      expect(await enviar(comando + ' Dado reservado')).toContain(protocolo);
+      const item = await itens.detalhar(id);
+      expect(item.estado).toBe('EM_ANALISE');
+      const minuta = await itens.salvarTexto(
+        id,
+        item.versao,
+        'PUBLICO-V1',
+        autor,
+      );
+      expect(await enviar(consultar)).not.toContain('PUBLICO-V1');
+      const aprovado = await itens.decidir(
+        id,
+        {
+          versao: minuta.versao,
+          decisao: 'APROVADA',
+          texto: minuta.textoResposta,
+          resultadoTriagem: 'VIAVEL',
+          justificativa: 'PRIVADO',
+        },
+        autor,
+      );
+      const retorno = await enviar(consultar);
+      expect(retorno).toContain('Último andamento');
+      expect(retorno).toContain('PUBLICO-V1');
+      expect(retorno).not.toMatch(
+        /PRIVADO|Dado reservado|Sinop|Pessoa Fictícia|Relato sintético/,
+      );
+      expect(
+        (await enviar(consultar, randomUUID())).includes('PUBLICO-V1'),
+      ).toBe(web);
+      const editado = await itens.salvarTexto(
+        id,
+        aprovado.versao,
+        'PUBLICO-V2',
+        autor,
+      );
+      const suspenso = await enviar(consultar);
+      expect(suspenso).toContain('Em análise');
+      expect(suspenso).not.toContain('PUBLICO');
+      await itens.decidir(
+        id,
+        {
+          versao: editado.versao,
+          decisao: 'APROVADA',
+          texto: editado.textoResposta,
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      );
+      expect(await enviar(consultar)).toContain('PUBLICO-V2');
+    },
+  );
+
+  it('RF10 recusa RECEBIDO para RESPONDIDO e oculta rascunho em revisão', async () => {
+    const { itens, id, dados, protocolo, autor } = await itemDeTeste();
+    const antes = await processos.buscar(id);
+    const mudanca = {
+      processoId: id,
+      origem: 'SISTEMA',
+      evento: 'MUDANCA_SITUACAO',
+    } as const;
+    await expect(
+      processos.movimentar({
+        ...mudanca,
+        revisaoEsperada: 1,
+        situacaoNova: 'RESPONDIDO',
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(await processos.buscar(id)).toEqual(antes);
+    const salvo = await itens.salvarTexto(id, 1, 'RASCUNHO INTERNO', autor);
+    expect(salvo.estado).toBe('EM_ANALISE');
+    await processos.movimentar({
+      ...mudanca,
+      revisaoEsperada: 3,
+      situacaoNova: 'EM_REVISAO',
+    });
+    expect(await itens.consultar(protocolo, dados.sessaoRef)).toStrictEqual({
+      protocolo,
+      atualizadoEm: expect.any(Date),
+      situacao: 'Em análise',
+      minuta_resposta: null,
+      pendencias: [],
+    });
+    await expect(
+      itens.decidir(
+        id,
+        {
+          versao: salvo.versao,
+          texto: salvo.textoResposta,
+          decisao: 'APROVADA',
+        },
+        '',
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    expect((await processos.buscar(id))?.situacao).toBe('EM_REVISAO');
+  });
+
+  it('RF10 impede publicar por outro caminho e não revela denúncia pendente na web', async () => {
+    const { itens, id, protocolo, dados } = await itemDeTeste();
+    await prisma.conteudoProcesso.update({
+      where: { processoId: id },
+      data: { tipo: 'Denúncia' },
+    });
+    expect(await itens.consultar(protocolo, randomUUID(), true)).toBeNull();
+    const v = await prisma.versaoRespostaProcesso.findFirstOrThrow({
+      where: { processoId: id },
+    });
+    await expect(
+      processos.publicarResposta({
+        processoId: id,
+        revisaoEsperada: 1,
+        versaoId: v.id,
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(
+      (await itens.consultar(protocolo, dados.sessaoRef))?.minuta_resposta,
+    ).toBeNull();
+    expect((await processos.buscar(id))?.situacao).toBe('RECEBIDO');
+  });
+
+  it('RF10 complementa na origem uma vez, mantém o histórico e não publica dados internos', async () => {
+    const { itens, protocolo, id, dados, autor } =
+      await itemDeTeste('medicamento');
+    const pedido = await itens.pedirComplemento(
+      id,
+      1,
+      'Informe o dado faltante',
+      autor,
+    );
+    expect(pedido.estado).toBe('AGUARDANDO_COMPLEMENTO');
+    const consulta = await itens.consultar(protocolo, dados.sessaoRef, true);
+    expect(consulta?.pendencias[0]).toContain('Informe o dado faltante');
+    const revisao = Number(consulta?.pendencias[0].match(/MT-\w+ (\d+)/)?.[1]);
+    expect(
+      (await itens.consultar(protocolo, randomUUID(), true))?.pendencias,
+    ).toEqual([]);
+    expect(
+      await itens.complementar(protocolo, randomUUID(), revisao, 'Outro'),
+    ).toBe(false);
+    await expect(
+      itens.decidir(
+        id,
+        {
+          versao: pedido.versao,
+          decisao: 'APROVADA',
+          texto: 'Aviso',
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    const responder = () =>
+      itens.complementar(protocolo, dados.sessaoRef, revisao, 'Dado privado');
+    expect(await Promise.all([responder(), responder()])).toEqual([true, true]);
+    const novo = await itens.detalhar(id);
+    expect(novo.protocolo).toBe(protocolo);
+    expect(novo.estado).toBe('EM_ANALISE');
+    expect(novo.versao).toBe(pedido.versao + 1);
+    expect(novo.dicionario?.pendencias[0].situacao).toBe('resolvida');
+    expect(
+      novo.dicionario?.dados_extraidos['complemento_' + revisao]?.valor,
+    ).toBe('Dado privado');
+    expect(novo.versoes[1].dicionario?.pendencias[0].situacao).toBe('aberta');
+    expect(
+      novo.historico.filter((m) => m.motivo === 'COMPLEMENTO_RECEBIDO'),
+    ).toHaveLength(1);
+    expect(
+      JSON.stringify(await itens.consultar(protocolo, dados.sessaoRef)),
+    ).not.toContain('Dado privado');
+    await expect(
+      itens.decidir(
+        id,
+        {
+          versao: novo.versao,
+          decisao: 'APROVADA',
+          texto: dados.relato,
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('RF10 vincula trechos do serviço e revalida antes da publicação', async () => {
+    const { itens, id, autor } = await itemDeTeste('medicamento');
+    const servicoId = ids.get('SES01')!;
+    const doc = await documentos.criar({
+      titulo: 'Referência RF10',
+      tipo: 'manual',
+      servicoId,
+      modeloEmbedding: 'text-embedding-3-small',
+      chaveArquivo: 'acervo/rf10.txt',
+      nomeArquivo: 'rf10.txt',
+      mimeType: 'text/plain',
+      tamanhoBytes: 120,
+    });
+    await dadosAdmin.query(
+      `INSERT INTO operacao."TrechoDocumento"
+      (id,indice,conteudo,"documentoId","servicoId","modeloEmbedding","embeddingPequeno",titulo,tipo,"nomeArquivo","mimeType",metadados)
+      SELECT gen_random_uuid(),0,'Evidência de teste',$1,$2,'text-embedding-3-small',
+      ('[' || string_agg('1', ',') || ']')::public.vector,'Referência RF10','manual','rf10.txt','text/plain','{}'::jsonb
+      FROM generate_series(1,1536)`,
+      [doc.id, servicoId],
+    );
+    const [fonte] = await itens.fontes(id, 'Evidência');
+    expect(fonte.documento_id).toBe(doc.id);
+    const r = await itens.salvarTexto(id, 1, 'Resposta pública', autor, [
+      fonte.trecho_ref,
+    ]);
+    expect(r.dicionario?.fontes[0]).toMatchObject({
+      titulo: doc.titulo,
+      versao: fonte.versao,
+      trecho_ref: fonte.trecho_ref,
+    });
+    const decidir = () =>
+      itens.decidir(
+        id,
+        {
+          versao: r.versao,
+          decisao: 'APROVADA',
+          texto: r.textoResposta,
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      );
+    await dadosAdmin.query(
+      'UPDATE operacao."Documento" SET ativo=false WHERE id=$1',
+      [doc.id],
+    );
+    expect(await itens.fontes(id, 'Evidência')).toEqual([]);
+    await expect(decidir()).rejects.toMatchObject({ status: 422 });
+    await dadosAdmin.query(
+      'UPDATE operacao."Documento" SET ativo=true WHERE id=$1',
+      [doc.id],
+    );
+    const aprovado = await decidir();
+    expect(aprovado.dicionario?.fontes).toEqual(r.dicionario?.fontes);
+    await dadosAdmin.query(
+      'UPDATE operacao."Documento" SET titulo=$1 WHERE id=$2',
+      ['Outro título', doc.id],
+    );
+    expect((await itens.detalhar(id)).dicionario?.fontes[0].titulo).toBe(
+      doc.titulo,
+    );
+  });
+
+  it('RF10 monta dicionário de legado sem JSON e preserva decisão', async () => {
+    const { itens, id, autor } = await itemDeTeste();
+    const aprovado = await itens.decidir(
+      id,
+      { versao: 1, decisao: 'APROVADA', texto: 'Mensagem pública' },
+      autor,
+    );
+    await dadosAdmin.query(
+      'UPDATE operacao."VersaoRespostaProcesso" SET dicionario=NULL WHERE "processoId"=$1',
+      [id],
+    );
+    expect((await itens.detalhar(id)).dicionario?.revisao).toEqual(
+      aprovado.dicionario?.revisao,
+    );
+  });
+
+  it('RF10 mantém a primeira versão e protege os dados da revisão reprovada', async () => {
+    const { itens, protocolo, dados, id, autor } = await itemDeTeste();
+    const inicial = await itens.detalhar(id);
+    expect(inicial.dicionario).toMatchObject({
+      protocolo,
+      versao: 1,
+      versao_esquema: 1,
+      situacao: 'RECEBIDO',
+      resultado_proposto: null,
+      minuta_resposta: null,
+      revisao: null,
+      dados_extraidos: {
+        municipio: {
+          valor: dados.municipio,
+          origem: 'ConteudoProcesso.municipio',
+        },
+      },
+    });
+    expect(await itens.registrar(dados)).toBe(protocolo);
+    expect(
+      await prisma.versaoRespostaProcesso.count({ where: { processoId: id } }),
+    ).toBe(1);
+    const reprovado = await itens.decidir(
+      id,
+      {
+        versao: inicial.versao,
+        decisao: 'REPROVADA',
+        justificativa: 'Interna',
+        texto: 'Não divulgar',
+      },
+      autor,
+    );
+    expect(reprovado.dicionario?.revisao).toMatchObject({
+      decisao: 'REPROVADA',
+      responsavel: autor,
+      versao_aprovada: null,
+    });
+    expect(await itens.consultar(protocolo, dados.sessaoRef)).toStrictEqual({
+      protocolo,
+      atualizadoEm: expect.any(Date),
+      pendencias: [],
+      situacao: 'Em análise',
+      minuta_resposta: null,
+    });
+  });
+
+  it.each(['protocolo', 'categoria'])(
+    'RF10 bloqueia dicionário inválido (%s) e preserva a falha auditada',
+    async (campo) => {
+      const { itens, protocolo, dados, id, autor } = await itemDeTeste();
+      const original = (await itens.detalhar(id)).dicionario!;
+      const invalido = {
+        ...original,
+        [campo]: campo === 'categoria' ? 'fora_da_lista' : undefined,
+      };
+      await prisma.versaoRespostaProcesso.update({
+        where: { processoId_numero: { processoId: id, numero: 1 } },
+        data: { dicionario: invalido },
+      });
+      await expect(
+        itens.decidir(
+          id,
+          {
+            versao: 1,
+            decisao: 'APROVADA',
+            texto: 'Não liberar',
+          },
+          autor,
+        ),
+      ).rejects.toThrow('DICIONARIO_INVALIDO');
+      expect((await processos.buscar(id))?.situacao).toBe('ERRO_PROCESSAMENTO');
+      expect(
+        await prisma.eventoAuditoria.count({
+          where: { referenciaId: id, codigoErro: 'DICIONARIO_INVALIDO' },
+        }),
+      ).toBe(1);
+      expect(
+        (await itens.consultar(protocolo, dados.sessaoRef))?.minuta_resposta,
+      ).toBeNull();
+    },
+  );
+
+  it('RF10 não entrega um texto divergente do dicionário aprovado', async () => {
+    const { itens, id, autor, protocolo, dados } = await itemDeTeste();
+    const aprovado = await itens.decidir(
+      id,
+      { versao: 1, decisao: 'APROVADA', texto: 'Original' },
+      autor,
+    );
+    await prisma.versaoRespostaProcesso.update({
+      where: {
+        processoId_numero: {
+          processoId: id,
+          numero: aprovado.dicionario!.versao,
+        },
+      },
+      data: {
+        dicionario: { ...aprovado.dicionario!, minuta_resposta: 'Divergente' },
+      },
+    });
+    expect(
+      (await itens.consultar(protocolo, dados.sessaoRef))?.minuta_resposta,
+    ).toBeNull();
+    await expect(
+      itens.salvarTexto(id, aprovado.versao, 'Outra minuta', autor),
+    ).rejects.toThrow('DICIONARIO_INVALIDO');
+    expect((await processos.buscar(id))?.situacao).toBe('ERRO_PROCESSAMENTO');
+  });
 
   it('serializa revisões concorrentes e retira publicação ao editar manifestação', async () => {
     const { itens, dados, protocolo, id, autor } = await itemDeTeste();
@@ -1185,7 +1648,7 @@ describe('Operação no PostgreSQL', () => {
       reason: { status: 409 },
     });
     const publicado = await itens.consultar(protocolo, dados.sessaoRef);
-    expect(publicado?.texto).toMatch(/^Resposta [AB]$/);
+    expect(publicado?.minuta_resposta).toMatch(/^Resposta [AB]$/);
     const editado = await itens.salvarTexto(
       id,
       2,
@@ -1193,11 +1656,12 @@ describe('Operação no PostgreSQL', () => {
       autor,
     );
     expect(editado.situacao).toBe('Aguardando análise');
-    expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
-      situacao: 'Aguardando análise',
-      resultadoTriagem: null,
-      texto: undefined,
-      tipo: dados.tipo,
+    expect(await itens.consultar(protocolo, dados.sessaoRef)).toStrictEqual({
+      protocolo,
+      atualizadoEm: expect.any(Date),
+      pendencias: [],
+      situacao: 'Em análise',
+      minuta_resposta: null,
     });
     const novamente = await itens.decidir(
       id,
@@ -1205,9 +1669,9 @@ describe('Operação no PostgreSQL', () => {
       autor,
     );
     expect(novamente.decisoes).toHaveLength(2);
-    expect((await itens.consultar(protocolo, dados.sessaoRef))?.texto).toBe(
-      'Nova resposta aprovada',
-    );
+    expect(
+      (await itens.consultar(protocolo, dados.sessaoRef))?.minuta_resposta,
+    ).toBe('Nova resposta aprovada');
   });
 
   it('reverte decisão real se a persistência da auditoria falhar', async () => {

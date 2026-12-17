@@ -615,3 +615,11 @@ O painel Informativos contabiliza a orientação sem evidência quando existe um
 Execute tipos, lint, testes unitários, e2e e integração no backend, `next build` no frontend e `docker compose config` com valores fictícios. Para conferir no n8n isolado, reimporte WF-01, WF-02 e WF-06, reaplique o schema com WF-05 e envie uma consulta administrativa fictícia nos dois canais. Verifique a fonte, o acento em “terapêutica”, o fallback sem acervo e a gravação de metadados em `UsoOpenAi`. [Parecer de QA](qa.md)
 
 Na validação do desenvolvimento, tipos e lint passaram. O backend teve 346 testes unitários aprovados e dois marcados como falhas esperadas da Parte 3, 59 e2e e 46 de integração. Uma rodada anterior teve falha intermitente no teste preexistente de expiração exata do token de recuperação de senha. A repetição integral passou. O `next build` gerou 32 páginas, e o Compose validou com valores fictícios.
+
+## Merge da develop (RF10 dicionário) em feat/unifica-rag (17/12/2026)
+
+- Mesclado `origin/develop` (d4c0c8f) em `feat/unifica-rag` (a9a251c). Sem marcadores de conflito.
+- Coerência conferida: `schema.prisma`, migrations `20261221000000_dicionario_resposta` e `20261222000000_complemento_rf10`, client Prisma regenerado sem diferença. `ferramentas.controller.ts`, `WF-02.json` e `wf02.n8n.spec.ts` seguem o plano: `buscar-trechos` do Felipe, rota `responder` da Beatriz, sem `responder-duvida` (só o teste e2e que confirma 404), `UsoOpenAi`, limite de 5 trechos e trava apto/inapto preservados.
+- Nada novo de escopo; a fila humana RF05 não foi tocada.
+- Checks: backend `tsc --noEmit` ok; `npm run lint` sem achados; `npm test` 371 passados (2 expected fail); `npm run test:e2e` 61 passados; integração `operacao`, `rag` e `seed` 50 passados em PostgreSQL/Redis descartáveis (removidos). `recuperacao-senha.integration` não rodou (exige SMTP/Mailpit). Frontend: `tsc` ok, `eslint` ok, `next build` ok. `npm test` do frontend falha por limitação do Node local (`ERR_NO_TYPESCRIPT`), sem relação com o merge.
+- Pendências: homologação real com OpenAI e WhatsApp de teste (etapa F do plano); etapas D/E/F/G do plano seguem conforme o estado da branch; sem push, sem deploy.

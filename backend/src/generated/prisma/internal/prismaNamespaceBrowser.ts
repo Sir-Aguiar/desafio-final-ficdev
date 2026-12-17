@@ -256,6 +256,8 @@ export type RequisitoDocumentalScalarFieldEnum = (typeof RequisitoDocumentalScal
 
 
 export const PendenciaProcessoScalarFieldEnum = {
+  orientacao: 'orientacao',
+  complemento: 'complemento',
   id: 'id',
   processoId: 'processoId',
   tipo: 'tipo',
@@ -271,6 +273,7 @@ export type PendenciaProcessoScalarFieldEnum = (typeof PendenciaProcessoScalarFi
 
 
 export const VersaoRespostaProcessoScalarFieldEnum = {
+  dicionario: 'dicionario',
   id: 'id',
   processoId: 'processoId',
   numero: 'numero',

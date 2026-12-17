@@ -1,4 +1,4 @@
-import type { Veredito } from '../item.js';
+import type { ConsultaPublica, SugestaoFonte } from '../item.types.js';
 import type {
   NovoItem,
   Decisao,
@@ -22,13 +22,22 @@ export abstract class ItemRepository {
   abstract registrar(novo: NovoItem): Promise<string>;
   abstract consultar(
     protocolo: string,
-    sessaoRef?: string,
-  ): Promise<{
-    situacao: string;
-    resultadoTriagem: Veredito | null;
-    texto: string | undefined;
-    tipo: string;
-  } | null>;
+    sessaoRef: string,
+    web?: boolean,
+  ): Promise<ConsultaPublica | null>;
+  abstract pedirComplemento(
+    id: string,
+    versao: number,
+    orientacao: string,
+    autor: string,
+  ): Promise<ItemDetalhe>;
+  abstract complementar(
+    protocolo: string,
+    sessao: string,
+    revisao: number,
+    resposta: string,
+  ): Promise<boolean>;
+  abstract fontes(id: string, busca: string): Promise<SugestaoFonte[]>;
   abstract listar(): Promise<ItemResumo[]>;
   abstract detalhar(id: string): Promise<ItemDetalhe>;
   abstract salvarTexto(
@@ -36,6 +45,7 @@ export abstract class ItemRepository {
     versao: number,
     texto: string,
     servidorId: string,
+    trechos?: string[],
   ): Promise<ItemDetalhe>;
   abstract decidir(
     id: string,

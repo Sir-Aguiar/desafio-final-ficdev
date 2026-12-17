@@ -28,9 +28,27 @@ export class ItemService {
   registrar(dados: NovoItem) {
     return this.itens.registrar(dados);
   }
-  /** Sem `sessao`, vale qualquer protocolo (consulta do web, F-24). */
-  consultar(protocolo: string, sessao?: string) {
-    return this.itens.consultar(protocolo, sessao);
+  consultar(protocolo: string, sessao: string, web = false) {
+    return this.itens.consultar(protocolo, sessao, web);
+  }
+  fontes(id: string, busca: string) {
+    return this.itens.fontes(id, busca);
+  }
+  pedirComplemento(
+    id: string,
+    versao: number,
+    orientacao: string,
+    autor: string,
+  ) {
+    return this.itens.pedirComplemento(id, versao, orientacao, autor);
+  }
+  complementar(
+    protocolo: string,
+    sessao: string,
+    revisao: number,
+    resposta: string,
+  ) {
+    return this.itens.complementar(protocolo, sessao, revisao, resposta);
   }
   async listar(query: GetItensDto) {
     if (query.inicio && query.fim && query.fim < query.inicio)
@@ -62,8 +80,14 @@ export class ItemService {
   detalhar(id: string) {
     return this.itens.detalhar(id);
   }
-  salvarTexto(id: string, versao: number, texto: string, autor: string) {
-    return this.itens.salvarTexto(id, versao, texto, autor);
+  salvarTexto(
+    id: string,
+    versao: number,
+    texto: string,
+    autor: string,
+    trechos?: string[],
+  ) {
+    return this.itens.salvarTexto(id, versao, texto, autor, trechos);
   }
   decidir(id: string, dados: Decisao, autor: string) {
     return this.itens.decidir(id, dados, autor);

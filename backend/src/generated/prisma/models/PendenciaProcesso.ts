@@ -37,6 +37,8 @@ export type PendenciaProcessoSumAggregateOutputType = {
 }
 
 export type PendenciaProcessoMinAggregateOutputType = {
+  orientacao: string | null
+  complemento: string | null
   id: string | null
   processoId: string | null
   tipo: $Enums.TipoPendencia | null
@@ -49,6 +51,8 @@ export type PendenciaProcessoMinAggregateOutputType = {
 }
 
 export type PendenciaProcessoMaxAggregateOutputType = {
+  orientacao: string | null
+  complemento: string | null
   id: string | null
   processoId: string | null
   tipo: $Enums.TipoPendencia | null
@@ -61,6 +65,8 @@ export type PendenciaProcessoMaxAggregateOutputType = {
 }
 
 export type PendenciaProcessoCountAggregateOutputType = {
+  orientacao: number
+  complemento: number
   id: number
   processoId: number
   tipo: number
@@ -85,6 +91,8 @@ export type PendenciaProcessoSumAggregateInputType = {
 }
 
 export type PendenciaProcessoMinAggregateInputType = {
+  orientacao?: true
+  complemento?: true
   id?: true
   processoId?: true
   tipo?: true
@@ -97,6 +105,8 @@ export type PendenciaProcessoMinAggregateInputType = {
 }
 
 export type PendenciaProcessoMaxAggregateInputType = {
+  orientacao?: true
+  complemento?: true
   id?: true
   processoId?: true
   tipo?: true
@@ -109,6 +119,8 @@ export type PendenciaProcessoMaxAggregateInputType = {
 }
 
 export type PendenciaProcessoCountAggregateInputType = {
+  orientacao?: true
+  complemento?: true
   id?: true
   processoId?: true
   tipo?: true
@@ -208,6 +220,8 @@ export type PendenciaProcessoGroupByArgs<ExtArgs extends runtime.Types.Extension
 }
 
 export type PendenciaProcessoGroupByOutputType = {
+  orientacao: string | null
+  complemento: string | null
   id: string
   processoId: string
   tipo: $Enums.TipoPendencia
@@ -243,6 +257,8 @@ export type PendenciaProcessoWhereInput = {
   AND?: Prisma.PendenciaProcessoWhereInput | Prisma.PendenciaProcessoWhereInput[]
   OR?: Prisma.PendenciaProcessoWhereInput[]
   NOT?: Prisma.PendenciaProcessoWhereInput | Prisma.PendenciaProcessoWhereInput[]
+  orientacao?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
+  complemento?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
   id?: Prisma.UuidFilter<"PendenciaProcesso"> | string
   processoId?: Prisma.UuidFilter<"PendenciaProcesso"> | string
   tipo?: Prisma.EnumTipoPendenciaFilter<"PendenciaProcesso"> | $Enums.TipoPendencia
@@ -257,6 +273,8 @@ export type PendenciaProcessoWhereInput = {
 }
 
 export type PendenciaProcessoOrderByWithRelationInput = {
+  orientacao?: Prisma.SortOrderInput | Prisma.SortOrder
+  complemento?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   tipo?: Prisma.SortOrder
@@ -275,6 +293,8 @@ export type PendenciaProcessoWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.PendenciaProcessoWhereInput | Prisma.PendenciaProcessoWhereInput[]
   OR?: Prisma.PendenciaProcessoWhereInput[]
   NOT?: Prisma.PendenciaProcessoWhereInput | Prisma.PendenciaProcessoWhereInput[]
+  orientacao?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
+  complemento?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
   processoId?: Prisma.UuidFilter<"PendenciaProcesso"> | string
   tipo?: Prisma.EnumTipoPendenciaFilter<"PendenciaProcesso"> | $Enums.TipoPendencia
   requisitoId?: Prisma.UuidNullableFilter<"PendenciaProcesso"> | string | null
@@ -288,6 +308,8 @@ export type PendenciaProcessoWhereUniqueInput = Prisma.AtLeast<{
 }, "id">
 
 export type PendenciaProcessoOrderByWithAggregationInput = {
+  orientacao?: Prisma.SortOrderInput | Prisma.SortOrder
+  complemento?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   tipo?: Prisma.SortOrder
@@ -308,6 +330,8 @@ export type PendenciaProcessoScalarWhereWithAggregatesInput = {
   AND?: Prisma.PendenciaProcessoScalarWhereWithAggregatesInput | Prisma.PendenciaProcessoScalarWhereWithAggregatesInput[]
   OR?: Prisma.PendenciaProcessoScalarWhereWithAggregatesInput[]
   NOT?: Prisma.PendenciaProcessoScalarWhereWithAggregatesInput | Prisma.PendenciaProcessoScalarWhereWithAggregatesInput[]
+  orientacao?: Prisma.StringNullableWithAggregatesFilter<"PendenciaProcesso"> | string | null
+  complemento?: Prisma.StringNullableWithAggregatesFilter<"PendenciaProcesso"> | string | null
   id?: Prisma.UuidWithAggregatesFilter<"PendenciaProcesso"> | string
   processoId?: Prisma.UuidWithAggregatesFilter<"PendenciaProcesso"> | string
   tipo?: Prisma.EnumTipoPendenciaWithAggregatesFilter<"PendenciaProcesso"> | $Enums.TipoPendencia
@@ -320,6 +344,8 @@ export type PendenciaProcessoScalarWhereWithAggregatesInput = {
 }
 
 export type PendenciaProcessoCreateInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   tipo: $Enums.TipoPendencia
   campo?: string | null
@@ -332,6 +358,8 @@ export type PendenciaProcessoCreateInput = {
 }
 
 export type PendenciaProcessoUncheckedCreateInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   processoId: string
   tipo: $Enums.TipoPendencia
@@ -344,6 +372,8 @@ export type PendenciaProcessoUncheckedCreateInput = {
 }
 
 export type PendenciaProcessoUpdateInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   campo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -356,6 +386,8 @@ export type PendenciaProcessoUpdateInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
@@ -368,6 +400,8 @@ export type PendenciaProcessoUncheckedUpdateInput = {
 }
 
 export type PendenciaProcessoCreateManyInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   processoId: string
   tipo: $Enums.TipoPendencia
@@ -380,6 +414,8 @@ export type PendenciaProcessoCreateManyInput = {
 }
 
 export type PendenciaProcessoUpdateManyMutationInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   campo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -390,6 +426,8 @@ export type PendenciaProcessoUpdateManyMutationInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateManyInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
@@ -412,6 +450,8 @@ export type PendenciaProcessoOrderByRelationAggregateInput = {
 }
 
 export type PendenciaProcessoCountOrderByAggregateInput = {
+  orientacao?: Prisma.SortOrder
+  complemento?: Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   tipo?: Prisma.SortOrder
@@ -429,6 +469,8 @@ export type PendenciaProcessoAvgOrderByAggregateInput = {
 }
 
 export type PendenciaProcessoMaxOrderByAggregateInput = {
+  orientacao?: Prisma.SortOrder
+  complemento?: Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   tipo?: Prisma.SortOrder
@@ -441,6 +483,8 @@ export type PendenciaProcessoMaxOrderByAggregateInput = {
 }
 
 export type PendenciaProcessoMinOrderByAggregateInput = {
+  orientacao?: Prisma.SortOrder
+  complemento?: Prisma.SortOrder
   id?: Prisma.SortOrder
   processoId?: Prisma.SortOrder
   tipo?: Prisma.SortOrder
@@ -554,6 +598,8 @@ export type NullableIntFieldUpdateOperationsInput = {
 }
 
 export type PendenciaProcessoCreateWithoutProcessoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   tipo: $Enums.TipoPendencia
   campo?: string | null
@@ -565,6 +611,8 @@ export type PendenciaProcessoCreateWithoutProcessoInput = {
 }
 
 export type PendenciaProcessoUncheckedCreateWithoutProcessoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   tipo: $Enums.TipoPendencia
   requisitoId?: string | null
@@ -605,6 +653,8 @@ export type PendenciaProcessoScalarWhereInput = {
   AND?: Prisma.PendenciaProcessoScalarWhereInput | Prisma.PendenciaProcessoScalarWhereInput[]
   OR?: Prisma.PendenciaProcessoScalarWhereInput[]
   NOT?: Prisma.PendenciaProcessoScalarWhereInput | Prisma.PendenciaProcessoScalarWhereInput[]
+  orientacao?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
+  complemento?: Prisma.StringNullableFilter<"PendenciaProcesso"> | string | null
   id?: Prisma.UuidFilter<"PendenciaProcesso"> | string
   processoId?: Prisma.UuidFilter<"PendenciaProcesso"> | string
   tipo?: Prisma.EnumTipoPendenciaFilter<"PendenciaProcesso"> | $Enums.TipoPendencia
@@ -617,6 +667,8 @@ export type PendenciaProcessoScalarWhereInput = {
 }
 
 export type PendenciaProcessoCreateWithoutRequisitoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   tipo: $Enums.TipoPendencia
   campo?: string | null
@@ -628,6 +680,8 @@ export type PendenciaProcessoCreateWithoutRequisitoInput = {
 }
 
 export type PendenciaProcessoUncheckedCreateWithoutRequisitoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   processoId: string
   tipo: $Enums.TipoPendencia
@@ -665,6 +719,8 @@ export type PendenciaProcessoUpdateManyWithWhereWithoutRequisitoInput = {
 }
 
 export type PendenciaProcessoCreateManyProcessoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   tipo: $Enums.TipoPendencia
   requisitoId?: string | null
@@ -676,6 +732,8 @@ export type PendenciaProcessoCreateManyProcessoInput = {
 }
 
 export type PendenciaProcessoUpdateWithoutProcessoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   campo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -687,6 +745,8 @@ export type PendenciaProcessoUpdateWithoutProcessoInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateWithoutProcessoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   requisitoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -698,6 +758,8 @@ export type PendenciaProcessoUncheckedUpdateWithoutProcessoInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateManyWithoutProcessoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   requisitoId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -709,6 +771,8 @@ export type PendenciaProcessoUncheckedUpdateManyWithoutProcessoInput = {
 }
 
 export type PendenciaProcessoCreateManyRequisitoInput = {
+  orientacao?: string | null
+  complemento?: string | null
   id?: string
   processoId: string
   tipo: $Enums.TipoPendencia
@@ -720,6 +784,8 @@ export type PendenciaProcessoCreateManyRequisitoInput = {
 }
 
 export type PendenciaProcessoUpdateWithoutRequisitoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
   campo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -731,6 +797,8 @@ export type PendenciaProcessoUpdateWithoutRequisitoInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateWithoutRequisitoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
@@ -742,6 +810,8 @@ export type PendenciaProcessoUncheckedUpdateWithoutRequisitoInput = {
 }
 
 export type PendenciaProcessoUncheckedUpdateManyWithoutRequisitoInput = {
+  orientacao?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  complemento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
   tipo?: Prisma.EnumTipoPendenciaFieldUpdateOperationsInput | $Enums.TipoPendencia
@@ -755,6 +825,8 @@ export type PendenciaProcessoUncheckedUpdateManyWithoutRequisitoInput = {
 
 
 export type PendenciaProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  orientacao?: boolean
+  complemento?: boolean
   id?: boolean
   processoId?: boolean
   tipo?: boolean
@@ -769,6 +841,8 @@ export type PendenciaProcessoSelect<ExtArgs extends runtime.Types.Extensions.Int
 }, ExtArgs["result"]["pendenciaProcesso"]>
 
 export type PendenciaProcessoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  orientacao?: boolean
+  complemento?: boolean
   id?: boolean
   processoId?: boolean
   tipo?: boolean
@@ -783,6 +857,8 @@ export type PendenciaProcessoSelectCreateManyAndReturn<ExtArgs extends runtime.T
 }, ExtArgs["result"]["pendenciaProcesso"]>
 
 export type PendenciaProcessoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  orientacao?: boolean
+  complemento?: boolean
   id?: boolean
   processoId?: boolean
   tipo?: boolean
@@ -797,6 +873,8 @@ export type PendenciaProcessoSelectUpdateManyAndReturn<ExtArgs extends runtime.T
 }, ExtArgs["result"]["pendenciaProcesso"]>
 
 export type PendenciaProcessoSelectScalar = {
+  orientacao?: boolean
+  complemento?: boolean
   id?: boolean
   processoId?: boolean
   tipo?: boolean
@@ -808,7 +886,7 @@ export type PendenciaProcessoSelectScalar = {
   resolvidaEm?: boolean
 }
 
-export type PendenciaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "processoId" | "tipo" | "requisitoId" | "campo" | "revisaoAbertura" | "revisaoResolucao" | "abertaEm" | "resolvidaEm", ExtArgs["result"]["pendenciaProcesso"]>
+export type PendenciaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"orientacao" | "complemento" | "id" | "processoId" | "tipo" | "requisitoId" | "campo" | "revisaoAbertura" | "revisaoResolucao" | "abertaEm" | "resolvidaEm", ExtArgs["result"]["pendenciaProcesso"]>
 export type PendenciaProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
   requisito?: boolean | Prisma.PendenciaProcesso$requisitoArgs<ExtArgs>
@@ -829,6 +907,8 @@ export type $PendenciaProcessoPayload<ExtArgs extends runtime.Types.Extensions.I
     requisito: Prisma.$RequisitoDocumentalPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    orientacao: string | null
+    complemento: string | null
     id: string
     processoId: string
     tipo: $Enums.TipoPendencia
@@ -921,8 +1001,8 @@ export interface PendenciaProcessoDelegate<ExtArgs extends runtime.Types.Extensi
    * // Get first 10 PendenciaProcessos
    * const pendenciaProcessos = await prisma.pendenciaProcesso.findMany({ take: 10 })
    * 
-   * // Only select the `id`
-   * const pendenciaProcessoWithIdOnly = await prisma.pendenciaProcesso.findMany({ select: { id: true } })
+   * // Only select the `orientacao`
+   * const pendenciaProcessoWithOrientacaoOnly = await prisma.pendenciaProcesso.findMany({ select: { orientacao: true } })
    * 
    */
   findMany<T extends PendenciaProcessoFindManyArgs>(args?: Prisma.SelectSubset<T, PendenciaProcessoFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PendenciaProcessoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -966,9 +1046,9 @@ export interface PendenciaProcessoDelegate<ExtArgs extends runtime.Types.Extensi
    *   ]
    * })
    * 
-   * // Create many PendenciaProcessos and only return the `id`
-   * const pendenciaProcessoWithIdOnly = await prisma.pendenciaProcesso.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many PendenciaProcessos and only return the `orientacao`
+   * const pendenciaProcessoWithOrientacaoOnly = await prisma.pendenciaProcesso.createManyAndReturn({
+   *   select: { orientacao: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1057,9 +1137,9 @@ export interface PendenciaProcessoDelegate<ExtArgs extends runtime.Types.Extensi
    *   ]
    * })
    * 
-   * // Update zero or more PendenciaProcessos and only return the `id`
-   * const pendenciaProcessoWithIdOnly = await prisma.pendenciaProcesso.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more PendenciaProcessos and only return the `orientacao`
+   * const pendenciaProcessoWithOrientacaoOnly = await prisma.pendenciaProcesso.updateManyAndReturn({
+   *   select: { orientacao: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1263,6 +1343,8 @@ export interface Prisma__PendenciaProcessoClient<T, Null = never, ExtArgs extend
  * Fields of the PendenciaProcesso model
  */
 export interface PendenciaProcessoFieldRefs {
+  readonly orientacao: Prisma.FieldRef<"PendenciaProcesso", 'String'>
+  readonly complemento: Prisma.FieldRef<"PendenciaProcesso", 'String'>
   readonly id: Prisma.FieldRef<"PendenciaProcesso", 'String'>
   readonly processoId: Prisma.FieldRef<"PendenciaProcesso", 'String'>
   readonly tipo: Prisma.FieldRef<"PendenciaProcesso", 'TipoPendencia'>

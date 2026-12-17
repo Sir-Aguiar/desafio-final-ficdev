@@ -1,5 +1,7 @@
 "use client";
 import { Anexos } from "./anexos";
+import { SelecaoFontes } from "./selecao-fontes";
+import { DicionarioResposta } from "./dicionario-resposta";
 import { Triagem } from "./triagem";
 
 import Alert from "@mui/material/Alert";
@@ -16,6 +18,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   buscarItem,
+  estados,
+  pedirComplemento,
+  type Fonte,
   decidirItem,
   formatarDataHora,
   rotulosDoVeredito,
@@ -37,6 +42,8 @@ const rotulosDaDecisao: Record<Decisao, string> = {
 export function DetalheDoItem({ id }: { id: string }) {
   const router = useRouter();
   const [item, setItem] = useState<Item | null>(null);
+  const [fontes, setFontes] = useState<Fonte[]>([]);
+  const [orientacao, setOrientacao] = useState("");
   const [texto, setTexto] = useState("");
   const [justificativa, setJustificativa] = useState("");
   const [veredito, setVeredito] = useState<Veredito | "">("");
@@ -53,6 +60,7 @@ export function DetalheDoItem({ id }: { id: string }) {
     buscarItem(id).then(
       (encontrado) => {
         setItem(encontrado);
+        setFontes(encontrado.dicionario?.fontes ?? []);
         setTexto(encontrado.textoResposta);
       },
       (falha: unknown) => {
@@ -70,6 +78,8 @@ export function DetalheDoItem({ id }: { id: string }) {
     try {
       const atualizado = await acao();
       setItem(atualizado);
+      setFontes(atualizado.dicionario?.fontes ?? []);
+      setOrientacao("");
       setTexto(atualizado.textoResposta);
       setJustificativa("");
       setVeredito("");
@@ -91,13 +101,26 @@ export function DetalheDoItem({ id }: { id: string }) {
     );
   }
 
+  const trechos = fontes.map((f) => f.trecho_ref);
+  const mudou =
+    texto.trim() !== item.textoResposta.trim() ||
+    JSON.stringify(trechos) !==
+      JSON.stringify(item.dicionario?.fontes.map((f) => f.trecho_ref) ?? []);
   const decidir = (decisao: Decisao) =>
     executar(
-      () => decidirItem(item, { decisao, texto, justificativa }),
+      () => decidirItem(item, { decisao, texto, justificativa, trechos }),
       `Decisão registrada: ${rotulosDaDecisao[decisao]}.`,
     );
   const semJustificativa = !justificativa.trim();
   const solicitacao = item.fluxo === "solicitacao";
+  const publicada = ["RESPONDIDO", "APROVADO"].includes(item.estado);
+  const bloqueado =
+    ocupado ||
+    !item.dicionario ||
+    ["AGUARDANDO_COMPLEMENTO", "ERRO_PROCESSAMENTO", "ENCERRADO"].includes(
+      item.estado,
+    );
+  const bloquearDecisao = bloqueado || publicada;
   const registrarVeredito = () =>
     veredito &&
     executar(
@@ -105,6 +128,7 @@ export function DetalheDoItem({ id }: { id: string }) {
         decidirItem(item, {
           decisao: "APROVADA",
           resultadoTriagem: veredito,
+          trechos,
           texto,
           justificativa,
         }),
@@ -124,11 +148,9 @@ export function DetalheDoItem({ id }: { id: string }) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">Situação</dt>
           <dd>
-            {item.resultadoTriagem === "VIAVEL"
-              ? "Viável"
-              : item.resultadoTriagem === "NAO_VIAVEL"
-                ? "Não viável"
-                : item.situacao}
+            {estados[item.estado] ?? item.situacao}
+            {item.resultadoTriagem &&
+              " · " + rotulosDoVeredito[item.resultadoTriagem]}
           </dd>
           {solicitacao ? (
             <>
@@ -182,20 +204,94 @@ export function DetalheDoItem({ id }: { id: string }) {
       {item.fluxo === "manifestacao" && (
         <Triagem key={item.versao} item={item} onAtualizado={setItem} />
       )}
+      <DicionarioResposta dados={item.dicionario} />
+      {item.versoes.length > 1 && (
+        <details className={cartao}>
+          <summary className="cursor-pointer">
+            Versões anteriores da resposta
+          </summary>
+          {item.versoes
+            .slice(1)
+            .map((v) =>
+              v.dicionario ? (
+                <DicionarioResposta key={v.numero} dados={v.dicionario} />
+              ) : (
+                <p key={v.numero}>
+                  Versão {v.numero} sem dicionário disponível.
+                </p>
+              ),
+            )}
+        </details>
+      )}
+      <section className={cartao} aria-label="Complementação">
+        <h2 className="text-lg">Complementação</h2>
+        {item.complementos.map((p, i) => (
+          <div key={i} className="break-words">
+            <p>{p.orientacao}</p>
+            <p className="text-muted">
+              {p.resposta && p.data
+                ? formatarDataHora(p.data) + " · " + p.resposta
+                : "Aguardando resposta do cidadão"}
+            </p>
+          </div>
+        ))}
+        {["RECEBIDO", "EM_TRIAGEM", "EM_ANALISE", "EM_CORRECAO"].includes(
+          item.estado,
+        ) && (
+          <>
+            <TextField
+              label="Informação necessária"
+              helperText="O cidadão verá esta orientação ao consultar o protocolo na conversa de origem. Não inclua dados pessoais."
+              value={orientacao}
+              onChange={(e) => setOrientacao(e.target.value)}
+              slotProps={{ htmlInput: { maxLength: 400 } }}
+            />
+            <Button
+              variant="outlined"
+              disabled={bloqueado || mudou || orientacao.trim().length < 5}
+              onClick={() =>
+                executar(
+                  () => pedirComplemento(item, orientacao),
+                  "Complemento solicitado no mesmo protocolo.",
+                )
+              }
+            >
+              Solicitar complemento
+            </Button>
+            {mudou && (
+              <p>Salve as alterações da minuta antes de pedir complemento.</p>
+            )}
+          </>
+        )}
+      </section>
+      <SelecaoFontes
+        key={item.versao}
+        id={item.id}
+        fontes={fontes}
+        alterar={setFontes}
+        bloqueado={bloqueado}
+      />
       <section className={cartao} aria-label="Análise">
+        {publicada && (
+          <Alert severity="warning">
+            Ao salvar uma alteração, a resposta publicada sai da consulta até
+            que a nova versão seja aprovada.
+          </Alert>
+        )}
         <TextField
           label={
             item.fluxo === "solicitacao"
               ? "Minuta de resposta"
               : "Texto de resposta"
           }
+          disabled={bloqueado}
           value={texto}
           onChange={(event) => setTexto(event.target.value)}
           multiline
           minRows={6}
           fullWidth
           slotProps={{ htmlInput: { maxLength: 3000 } }}
-          helperText="Após a aprovação, o cidadão lê este texto ao consultar o protocolo."
+          helperText="Este texto será público após a aprovação. Não inclua dados pessoais, relato ou justificativa interna."
         />
         <TextField
           label="Justificativa"
@@ -234,18 +330,21 @@ export function DetalheDoItem({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outlined"
-            disabled={ocupado || !!item.resultadoTriagem}
+            disabled={bloqueado || !mudou}
             onClick={() =>
-              executar(() => salvarTexto(item, texto), "Texto salvo.")
+              executar(
+                () => salvarTexto(item, texto, trechos),
+                "Minuta e fontes salvas.",
+              )
             }
           >
-            Salvar texto
+            Salvar minuta e fontes
           </Button>
           {solicitacao ? (
             <Button
               variant="contained"
               disabled={
-                ocupado ||
+                bloquearDecisao ||
                 !texto.trim() ||
                 !veredito ||
                 (veredito === "NAO_VIAVEL" && semJustificativa)
@@ -258,16 +357,14 @@ export function DetalheDoItem({ id }: { id: string }) {
             <>
               <Button
                 variant="contained"
-                disabled={ocupado || !!item.resultadoTriagem || !texto.trim()}
+                disabled={bloquearDecisao || !texto.trim()}
                 onClick={() => decidir("APROVADA")}
               >
                 {item.fluxo === "solicitacao" ? "Viável" : "Aprovar"}
               </Button>
               <Button
                 variant="outlined"
-                disabled={
-                  ocupado || !!item.resultadoTriagem || semJustificativa
-                }
+                disabled={bloquearDecisao || semJustificativa}
                 style={{
                   display: item.fluxo === "solicitacao" ? "none" : undefined,
                 }}
@@ -278,9 +375,7 @@ export function DetalheDoItem({ id }: { id: string }) {
               <Button
                 variant="outlined"
                 color="error"
-                disabled={
-                  ocupado || !!item.resultadoTriagem || semJustificativa
-                }
+                disabled={bloquearDecisao || semJustificativa}
                 onClick={() => decidir("REPROVADA")}
               >
                 {item.fluxo === "solicitacao" ? "Não viável" : "Reprovar"}
@@ -296,7 +391,8 @@ export function DetalheDoItem({ id }: { id: string }) {
           <ul>
             {item.historico.map((m) => (
               <li key={m.id}>
-                {m.situacaoNova} em {formatarDataHora(m.registradaEm)}
+                {estados[m.situacaoNova] ?? m.situacaoNova} em{" "}
+                {formatarDataHora(m.registradaEm)}
               </li>
             ))}
           </ul>

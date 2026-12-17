@@ -14,12 +14,16 @@ const transicoes: Record<Situacao, readonly Situacao[]> = {
   ERRO_PROCESSAMENTO: ['RECEBIDO', 'EM_TRIAGEM', 'EM_ANALISE'],
   EM_REVISAO: ['APROVADO', 'EM_CORRECAO', 'ENCERRADO'],
   EM_CORRECAO: ['EM_ANALISE'],
-  APROVADO: ['RESPONDIDO'],
+  APROVADO: ['RESPONDIDO', 'EM_ANALISE'],
   RESPONDIDO: ['EM_ANALISE'],
   ENCERRADO: ['EM_ANALISE'],
 };
 
-const codigosErro = new Set(['FALHA_EXTRACAO', 'LIMITE_TENTATIVAS']);
+const codigosErro = new Set([
+  'FALHA_EXTRACAO',
+  'LIMITE_TENTATIVAS',
+  'DICIONARIO_INVALIDO',
+]);
 
 function concluido(situacao: Situacao) {
   return situacao === 'RESPONDIDO' || situacao === 'ENCERRADO';
@@ -45,7 +49,20 @@ export function proximaMovimentacao(
   }
 
   const situacao = dados.situacaoNova;
-  if (!transicoes[atual.situacao].includes(situacao)) {
+  // Uma inconsistência detectada após a decisão também bloqueia a entrega.
+  const falhaDicionario =
+    situacao === 'ERRO_PROCESSAMENTO' &&
+    dados.origem === 'SISTEMA' &&
+    dados.motivo === 'DICIONARIO_INVALIDO';
+  const revisaoDeAprovada =
+    atual.situacao === 'APROVADO' && situacao === 'EM_ANALISE';
+  if (
+    (!falhaDicionario && !transicoes[atual.situacao].includes(situacao)) ||
+    (revisaoDeAprovada &&
+      (dados.origem !== 'SERVIDOR' ||
+        !dados.responsavelRef ||
+        dados.motivo !== 'REVISAO_RESPOSTA'))
+  ) {
     throw new ApplicationError(422, 'Transição de situação inválida.');
   }
   if (
@@ -68,7 +85,7 @@ export function proximaMovimentacao(
       'A retomada pelo sistema deve voltar à situação anterior ao erro.',
     );
   }
-  const reabrindo = concluido(atual.situacao);
+  const reabrindo = concluido(atual.situacao) && !falhaDicionario;
   if (
     (situacao === 'ENCERRADO' || reabrindo) &&
     (dados.origem !== 'SERVIDOR' ||
