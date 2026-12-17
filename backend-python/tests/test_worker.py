@@ -75,6 +75,32 @@ class WorkerTeste(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redis.falhas[0][1]["idOrigem"], "2-0")
         self.assertIn("texto", redis.falhas[0][1]["motivo"])
 
+    async def test_falha_permanente_atualiza_o_job_sem_apagar_o_indice(self):
+        redis = RedisFalso()
+        avisos = []
+
+        def executar(_caminho, _bruto):
+            raise ErroIngestao("O arquivo não tem texto para indexar.")
+
+        def falhar_job(job_id, motivo):
+            avisos.append((job_id, motivo))
+
+        await tratar(
+            redis,
+            "8-0",
+            {
+                "dados": json.dumps(
+                    {"chaveArquivo": "manual.txt", "jobId": "job-1"}
+                )
+            },
+            1,
+            executar=executar,
+            falhar_job=falhar_job,
+        )
+
+        self.assertEqual(avisos, [("job-1", "O arquivo não tem texto para indexar.")])
+        self.assertEqual(redis.confirmadas, ["8-0"])
+
     async def test_nao_confirma_falha_transitoria(self):
         redis = RedisFalso()
 

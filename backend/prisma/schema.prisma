@@ -262,11 +262,42 @@ model Documento {
   ativo           Boolean   @default(true)
   criadoEm        DateTime  @default(now()) @db.Timestamptz(3)
   atualizadoEm    DateTime  @updatedAt @db.Timestamptz(3)
-  servico         Servico   @relation(fields: [servicoId], references: [id], onDelete: Restrict)
-  cadastradoPor   User?     @relation(fields: [cadastradoPorId], references: [id], onDelete: Restrict)
+  servico         Servico      @relation(fields: [servicoId], references: [id], onDelete: Restrict)
+  cadastradoPor   User?        @relation(fields: [cadastradoPorId], references: [id], onDelete: Restrict)
+  jobs            JobIngestao[]
 
   @@index([servicoId, ativo])
   @@index([cadastradoPorId])
+  @@schema("operacao")
+}
+
+enum SituacaoIngestao {
+  ENFILEIRADO
+  PROCESSANDO
+  INDEXADO
+  FALHOU
+
+  @@schema("operacao")
+}
+
+/// Uma tentativa de indexação. No máximo uma fica aberta por documento.
+model JobIngestao {
+  id           String           @id @default(uuid()) @db.Uuid
+  documentoId  String           @db.Uuid
+  versao       Int
+  situacao     SituacaoIngestao @default(ENFILEIRADO)
+  parametros   Json
+  mensagemFila String?
+  trechos      Int              @default(0)
+  codigoErro   String?
+  motivo       String?
+  criadoEm     DateTime         @default(now()) @db.Timestamptz(3)
+  iniciadoEm   DateTime?        @db.Timestamptz(3)
+  concluidoEm  DateTime?        @db.Timestamptz(3)
+  documento    Documento        @relation(fields: [documentoId], references: [id], onDelete: Restrict)
+
+  @@unique([documentoId, versao])
+  @@index([situacao, criadoEm])
   @@schema("operacao")
 }
 

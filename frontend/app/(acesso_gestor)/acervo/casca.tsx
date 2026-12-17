@@ -12,13 +12,14 @@ import { MenuGestor } from "@/components/gestor/MenuGestor";
 
 const secoes = [
   { href: "/acervo/consulta", rotulo: "Consultar Acervo" },
+  { href: "/acervo/ingestao", rotulo: "Ingestão" },
   { href: "/acervo", rotulo: "Incluir documento" },
 ] as const;
 
 function secaoAtual(pathname: string, href: string) {
   if (href === "/acervo") return pathname === "/acervo";
   if (href === "/acervo/consulta") {
-    return pathname === href || /^\/acervo\/(?!consulta$)[^/]+$/.test(pathname);
+    return pathname === href || /^\/acervo\/[0-9a-f-]{36}$/i.test(pathname);
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }

@@ -64,6 +64,7 @@ describe('RagService', () => {
         nomeArquivo: 'nota.md',
         indice: 0,
         distancia: 0.21,
+        origem: { pagina: 2 },
       },
     ]);
 
@@ -85,6 +86,7 @@ describe('RagService', () => {
           nomeArquivo: 'nota.md',
           indice: 0,
           distancia: 0.21,
+          origem: { pagina: 2 },
         },
       ],
     });

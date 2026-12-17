@@ -7,6 +7,7 @@ import type { BuscarTrechosDto } from './dto/buscar-trechos.dto.js';
 import type { CanalDeUso } from '../ia/uso-openai.service.js';
 import { mascarar } from '../ia/mascarar.js';
 import { consultaAdministrativa } from '../ia/protecao-denuncia.js';
+import { textoDaOrigem } from '../documento/origem-trecho.js';
 import { RagService } from './rag.service.js';
 import type { TrechoEncontrado } from './repositories/trecho.repository.js';
 
@@ -58,7 +59,7 @@ type Servico = { codigo: string; nome: string; descricao: string };
 
 export type RespostaAcervo = {
   resposta: string | null;
-  fontes: { titulo: string; documentoId: string }[];
+  fontes: { titulo: string; documentoId: string; local?: string }[];
   /** Serviço usado na busca; preenchido pela classificação quando veio OUTROS. */
   servicoCodigo: string | null;
   /** Nome do serviço, só quando o agente o identificou (para o registro). */
@@ -288,9 +289,13 @@ function validarResposta(texto: string, trechos: TrechoEncontrado[]) {
   if (urls(resposta).some((url) => !permitidas.has(url))) return null;
 
   const titulos = new Map<string, RespostaAcervo['fontes'][number]>();
-  for (const { titulo, documentoId } of usados) {
+  for (const { titulo, documentoId, origem } of usados) {
     if (urls(titulo).length || PROIBIDO.test(normalizar(titulo))) continue;
-    if (!titulos.has(titulo)) titulos.set(titulo, { titulo, documentoId });
+    // Local gravado na ingestão (página, aba, tabela...), exibido na fonte.
+    const local = textoDaOrigem(origem);
+    const chave = `${titulo}\u0000${local}`;
+    if (!titulos.has(chave))
+      titulos.set(chave, { titulo, documentoId, ...(local ? { local } : {}) });
   }
   return titulos.size ? { resposta, fontes: [...titulos.values()] } : null;
 }

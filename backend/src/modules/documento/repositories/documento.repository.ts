@@ -1,4 +1,9 @@
-import type { Documento } from '../../../generated/prisma/client.js';
+import type {
+  Documento,
+  Prisma,
+  SituacaoIngestao,
+} from '../../../generated/prisma/client.js';
+import type { OrigemTrecho } from '../origem-trecho.js';
 
 export type CadastroDocumento = Pick<
   Documento,
@@ -43,7 +48,55 @@ export type TrechoListado = {
   conteudo: string;
   modeloEmbedding: string;
   criadoEm: Date;
+  origem: OrigemTrecho | null;
+  versao: number | null;
 };
+
+export type OrigemDoJob = {
+  id: string;
+  titulo: string;
+  tipo: string;
+  servicoId: string;
+  modeloEmbedding: string;
+  nomeArquivo: string;
+  mimeType: string;
+  tamanhoBytes: number;
+  descricao?: string | null;
+  autor?: string | null;
+  inicioVigencia?: Date | null;
+  fimVigencia?: Date | null;
+  tags?: string[];
+  chaveArquivo: string;
+};
+
+export type JobAberto = {
+  id: string;
+  documentoId: string;
+  versao: number;
+  situacao: SituacaoIngestao;
+};
+
+export type JobListado = {
+  id: string;
+  documentoId: string;
+  documentoTitulo: string;
+  documentoAtivo: boolean;
+  versao: number;
+  situacao: SituacaoIngestao;
+  parametros: Prisma.JsonValue;
+  trechos: number;
+  codigoErro: string | null;
+  motivo: string | null;
+  criadoEm: Date;
+  iniciadoEm: Date | null;
+  concluidoEm: Date | null;
+};
+
+export interface FiltroIngestao {
+  page: number;
+  limit: number;
+  situacao?: SituacaoIngestao;
+}
 
 export type AtualizacaoDocumento = Partial<
   Pick<
@@ -77,4 +130,12 @@ export abstract class DocumentoRepository {
     dados: AtualizacaoDocumento,
   ): Promise<Documento | null>;
   abstract desativar(id: string): Promise<Documento>;
+  abstract abrirJob(
+    documento: OrigemDoJob,
+  ): Promise<{ job: JobAberto; novo: boolean }>;
+  abstract registrarFila(id: string, mensagemFila: string): Promise<void>;
+  abstract marcarFalha(id: string, codigoErro: string, motivo: string): Promise<void>;
+  abstract listarJobs(
+    filtro: FiltroIngestao,
+  ): Promise<{ jobs: JobListado[]; total: number }>;
 }

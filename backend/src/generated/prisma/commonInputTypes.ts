@@ -416,6 +416,23 @@ export type EnumSituacaoNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumSituacaoNullableFilter<$PrismaModel>
 }
 
+export type EnumSituacaoIngestaoFilter<$PrismaModel = never> = {
+  equals?: $Enums.SituacaoIngestao | Prisma.EnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  in?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel> | $Enums.SituacaoIngestao
+}
+
+export type EnumSituacaoIngestaoWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SituacaoIngestao | Prisma.EnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  in?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSituacaoIngestaoWithAggregatesFilter<$PrismaModel> | $Enums.SituacaoIngestao
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel>
+}
+
 export type EnumTipoPendenciaFilter<$PrismaModel = never> = {
   equals?: $Enums.TipoPendencia | Prisma.EnumTipoPendenciaFieldRefInput<$PrismaModel>
   in?: $Enums.TipoPendencia[] | Prisma.ListEnumTipoPendenciaFieldRefInput<$PrismaModel>
@@ -937,6 +954,23 @@ export type NestedEnumSituacaoNullableWithAggregatesFilter<$PrismaModel = never>
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedEnumSituacaoNullableFilter<$PrismaModel>
   _max?: Prisma.NestedEnumSituacaoNullableFilter<$PrismaModel>
+}
+
+export type NestedEnumSituacaoIngestaoFilter<$PrismaModel = never> = {
+  equals?: $Enums.SituacaoIngestao | Prisma.EnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  in?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel> | $Enums.SituacaoIngestao
+}
+
+export type NestedEnumSituacaoIngestaoWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SituacaoIngestao | Prisma.EnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  in?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SituacaoIngestao[] | Prisma.ListEnumSituacaoIngestaoFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSituacaoIngestaoWithAggregatesFilter<$PrismaModel> | $Enums.SituacaoIngestao
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSituacaoIngestaoFilter<$PrismaModel>
 }
 
 export type NestedEnumTipoPendenciaFilter<$PrismaModel = never> = {

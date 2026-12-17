@@ -48,6 +48,19 @@ function redacao(resposta: string, fontes = [1]) {
 }
 
 describe('RespostaService', () => {
+  it('devolve o local de origem do trecho na fonte', async () => {
+    const { service } = montar(
+      [{ ...trecho('Manual'), origem: { pagina: 3 } } as never],
+      redacao('Peça pelo portal.'),
+    );
+
+    const resultado = await service.responder(pergunta);
+
+    expect(resultado.fontes).toEqual([
+      expect.objectContaining({ titulo: 'Manual', local: 'Página 3' }),
+    ]);
+  });
+
   it('redige a resposta e lista cada fonte uma vez', async () => {
     const { service, gerar, receber } = montar(
       [trecho('Lei 8.080'), trecho('Lei 8.080'), trecho('Manual')],

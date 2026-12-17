@@ -623,3 +623,12 @@ Na validação do desenvolvimento, tipos e lint passaram. O backend teve 346 tes
 - Nada novo de escopo; a fila humana RF05 não foi tocada.
 - Checks: backend `tsc --noEmit` ok; `npm run lint` sem achados; `npm test` 371 passados (2 expected fail); `npm run test:e2e` 61 passados; integração `operacao`, `rag` e `seed` 50 passados em PostgreSQL/Redis descartáveis (removidos). `recuperacao-senha.integration` não rodou (exige SMTP/Mailpit). Frontend: `tsc` ok, `eslint` ok, `next build` ok. `npm test` do frontend falha por limitação do Node local (`ERR_NO_TYPESCRIPT`), sem relação com o merge.
 - Pendências: homologação real com OpenAI e WhatsApp de teste (etapa F do plano); etapas D/E/F/G do plano seguem conforme o estado da branch; sem push, sem deploy.
+
+## Merge de origin/develop (1492634) em feat/unifica-rag
+
+- Conflitos em `ferramentas.controller.ts`, `wf02.n8n.spec.ts`, `ia.service.ts`, `ia.service.spec.ts` e `WF-02.json`: ficou o lado da `feat/unifica-rag` (`buscar-trechos` do Felipe + `responder` da Beatriz). `responder-duvida`, `IaService.responderDuvida` e o nó "Gerar resposta" não voltaram.
+- Origem por trecho: `RespostaService` devolve `local` (página, aba, tabela, parágrafo, linha) em cada fonte, e o WF-02 exibe "Fonte: Título (Página 3)". Teste novo em `resposta.service.spec.ts`.
+- Migrations em ordem: `20261220000000_uso_openai`, `20261221000000_dicionario_resposta`, `20261222000000_complemento_rf10`, `20261223000000_job_ingestao`. `docker/deploy-vps.sh` (vindo da develop) aplica as quatro, nessa ordem.
+- Cliente Prisma gerado e versionado foi regenerado.
+- Checks: backend `tsc` ok, lint sem achados, 374 unitários, 61 e2e, integração `operacao`/`rag`/`seed` 50 passados (PostgreSQL com pgvector e Redis descartáveis, removidos); `recuperacao-senha.integration` não rodou (exige SMTP/Mailpit). Frontend `tsc`, `eslint` e `next build` ok.
+- Pendência: homologação com OpenAI real e WhatsApp de teste; sem push, merge na develop nem deploy.
