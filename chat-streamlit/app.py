@@ -71,7 +71,7 @@ def minuta_da_sessao() -> bytes | None:
     return cache[estado.sid]
 
 
-def enviar_texto(texto: str) -> None:
+def enviar_texto(texto: str) -> bool:
     pendente = estado.pendente
     if pendente and pendente["texto"] == texto:
         # Reenvio de uma tentativa que falhou: mesmo `mensagem`, o servidor não duplica.
@@ -89,20 +89,20 @@ def enviar_texto(texto: str) -> None:
                 if not falha.reenviar:
                     estado.pendente = None
                 st.error(falha.mensagem)
-                return
+                return False
     estado.pendente = None
     acrescentar("r", resposta.texto, resposta.minuta and logica.tem_protocolo(resposta.texto))
-    mostrar("r", resposta.texto)
+    return True
 
 
-def enviar_arquivo(arquivo) -> None:
+def enviar_arquivo(arquivo) -> bool:
     categoria = logica.categoria_do_anexo(arquivo.type)
     if not categoria:
         st.warning("Envie uma imagem, um áudio ou um vídeo.")
-        return
+        return False
     if arquivo.size > logica.MAXIMO_ANEXO_BYTES:
         st.warning("O arquivo passa de 50 MB. Envie um menor.")
-        return
+        return False
     with st.chat_message("assistant"):
         with st.spinner("Enviando o arquivo..."):
             try:
@@ -111,13 +111,12 @@ def enviar_arquivo(arquivo) -> None:
                 )
             except cliente.Falha as falha:
                 st.error(falha.mensagem)
-                return
+                return False
     if aceito:
         # No histórico guardado fica só a frase, nunca o arquivo.
         acrescentar("c", logica.ANEXO_ENVIADO)
-        mostrar("c", logica.ANEXO_ENVIADO)
     acrescentar("r", texto)
-    mostrar("r", texto)
+    return True
 
 
 if "sid" not in estado:
@@ -149,10 +148,12 @@ if entrada:
     if len(texto) > logica.MAXIMO_TEXTO:
         st.warning("A mensagem passa de 4000 caracteres. Resuma e envie de novo.")
         texto = ""
-    for arquivo in entrada.files or []:
-        enviar_arquivo(arquivo)
+    mudou = [enviar_arquivo(arquivo) for arquivo in entrada.files or []]
     if texto:
-        enviar_texto(texto)
+        mudou.append(enviar_texto(texto))
+    # Redesenha o histórico já com a resposta (e o botão da minuta); falhas ficam na tela.
+    if mudou and all(mudou):
+        st.rerun()
 
 if not estado.guarda_bloqueada:
     armazenamento.gravar({"sid": estado.sid, "mensagens": estado.mensagens})

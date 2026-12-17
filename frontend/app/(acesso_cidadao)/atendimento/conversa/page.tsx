@@ -38,14 +38,14 @@ async function ChatNoAr() {
     <iframe
       src="/chat/?embed=true"
       title="Conversa com o assistente"
-      className="h-[calc(100dvh-10rem)] min-h-96 w-full rounded-control border border-black/10"
+      className="min-h-72 w-full flex-1 rounded-control border border-black/10"
     />
   );
 }
 
 export default function PaginaConversa() {
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <div className="flex h-dvh min-h-[34rem] flex-col bg-paper">
       <header className="flex min-h-16 flex-wrap items-center gap-4 bg-primary px-6 py-2 text-white">
         <Link href="/" aria-label="Início">
           <Image
@@ -88,7 +88,7 @@ export default function PaginaConversa() {
         </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
+      <main className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 p-4">
         <h1 className="text-2xl">Conversa</h1>
         <Suspense
           fallback={<p className="text-muted">Abrindo a conversa...</p>}

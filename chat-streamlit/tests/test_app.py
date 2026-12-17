@@ -25,6 +25,16 @@ class Entrada:
         self.files = list(files)
 
 
+class Arquivo:
+    def __init__(self, tipo="image/png", conteudo=b"\x89PNG", tamanho=None):
+        self.type = tipo
+        self._conteudo = conteudo
+        self.size = tamanho if tamanho is not None else len(conteudo)
+
+    def getvalue(self):
+        return self._conteudo
+
+
 def digitar(*entradas):
     fila = list(entradas)
     return mock.patch("streamlit.chat_input", side_effect=lambda *a, **k: fila.pop(0) if fila else None)
@@ -118,6 +128,42 @@ class App(unittest.TestCase):
             at = abrir()
             at.run()
         self.assertTrue(at.session_state.mensagens[-1]["m"])
+
+    def test_anexo_aceito_repassa_so_os_bytes_e_guarda_apenas_a_frase(self):
+        with tela() as armazem, digitar(None, Entrada("", [Arquivo()])), mock.patch(
+            "cliente.enviar_anexo", return_value=("Recebi seu arquivo", True)
+        ) as anexo:
+            at = abrir()
+            at.run()
+        sessao, _mensagem, categoria, conteudo, _ip = anexo.call_args.args
+        self.assertEqual((categoria, conteudo), ("IMAGEM", b"\x89PNG"))
+        self.assertEqual(sessao, at.session_state.sid)
+        guardado = armazem.call_args.args[0]["mensagens"]
+        self.assertEqual([m["t"] for m in guardado], ["Anexo enviado", "Recebi seu arquivo"])
+
+    def test_anexo_recusado_pelo_backend_nao_vira_mensagem_do_cidadao(self):
+        recusa = "Arquivos não são aceitos em denúncia por enquanto. Descreva em texto."
+        with tela(), digitar(None, Entrada("", [Arquivo()])), mock.patch("cliente.enviar_anexo", return_value=(recusa, False)):
+            at = abrir()
+            at.run()
+        self.assertEqual([m["t"] for m in at.session_state.mensagens], [recusa])
+
+    def test_anexo_acima_de_50_mb_ou_tipo_invalido_nem_sai_do_streamlit(self):
+        grande = Arquivo(tamanho=50 * 1024 * 1024 + 1)
+        pdf = Arquivo("application/pdf")
+        with tela(), digitar(None, Entrada("", [grande, pdf])), mock.patch("cliente.enviar_anexo") as anexo:
+            at = abrir()
+            at.run()
+        anexo.assert_not_called()
+        self.assertEqual(len(at.warning), 2)
+
+    def test_ip_do_proxy_vai_ao_backend(self):
+        with tela(), digitar(None, Entrada("oi")), mock.patch("cliente.enviar", return_value=cliente.Resposta("ok")) as enviar, mock.patch(
+            "logica.ip_do_cidadao", return_value="203.0.113.7"
+        ):
+            at = abrir()
+            at.run()
+        self.assertEqual(enviar.call_args.args[3], "203.0.113.7")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // O Streamlit exige /chat/ com barra final; sem isto o Next a tira e os dois redirecionam um ao outro.
+  // O Streamlit exige /chat/ com barra final; sem isto o Next a tira (308) e os dois redirecionam um ao outro.
   skipTrailingSlashRedirect: true,
   async headers() {
     return [
@@ -34,7 +34,6 @@ const nextConfig: NextConfig = {
       ...api,
       ...(chat
         ? [
-            { source: "/chat", destination: `${chat}/chat` },
             { source: "/chat/", destination: `${chat}/chat/` },
             { source: "/chat/:path+", destination: `${chat}/chat/:path+` },
           ]
