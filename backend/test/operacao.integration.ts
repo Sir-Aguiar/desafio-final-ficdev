@@ -1,5 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { ItemModule } from '../src/modules/item/item.module.js';
+import { ItemService } from '../src/modules/item/item.service.js';
+import { cenarios, type Cenario } from '../src/modules/item/item.js';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -121,6 +125,7 @@ describe('Operação no PostgreSQL', () => {
         ProcessoModule,
         UserModule,
         DocumentoModule,
+        ItemModule,
       ],
     }).compile();
     await modulo.init();
@@ -165,6 +170,46 @@ describe('Operação no PostgreSQL', () => {
       }
     }
   });
+
+  async function itemDeTeste(cenario?: Cenario) {
+    const itens = modulo.get(ItemService);
+    if (cenario) {
+      await catalogo.configurarCategoria({
+        servicoId: ids.get(cenarios[cenario].codigo)!,
+        categoria: 'SOLICITACOES',
+        ativo: true,
+        acoes: ['ABRIR'],
+      });
+    }
+    const dados = {
+      operacaoId: randomUUID(),
+      sessaoRef: randomUUID(),
+      fluxo: cenario ? ('solicitacao' as const) : ('manifestacao' as const),
+      cenario,
+      tipo: cenario ? 'Sim' : 'Reclamação',
+      municipio: 'Sinop',
+      relato: 'Relato sintético',
+      medicamento: 'Dado sintético',
+      contatoNome: 'Pessoa Fictícia',
+      contatoTelefone: '65999990000',
+    };
+    const protocolo = await itens.registrar(dados);
+    const conteudo = await prisma.conteudoProcesso.findFirstOrThrow({
+      where: { sessaoRef: dados.sessaoRef },
+    });
+    const autor = await users.criar({
+      nome: 'Revisor fictício',
+      email: randomUUID() + '@example.test',
+      senhaHash: 'hash-ficticio',
+    });
+    return {
+      itens,
+      dados,
+      protocolo,
+      id: conteudo.processoId,
+      autor: autor.id,
+    };
+  }
 
   it('materializa as tabelas como dono da aplicação e fornece opções ao frontend', async () => {
     const tabelas = await dadosAdmin.query<{ nome: string; dono: string }>(
@@ -1047,4 +1092,168 @@ describe('Operação no PostgreSQL', () => {
     expect(encerrado.encerradoEm).toBeInstanceOf(Date);
     expect(await processos.buscarRespostaPublicada(id)).toBeNull();
   });
+  it.each(Object.keys(cenarios) as Cenario[])(
+    'persiste cenário %s, idempotência e negativa sem revelar justificativa',
+    async (cenario) => {
+      const { itens, dados, protocolo, id, autor } = await itemDeTeste(cenario);
+      expect(await itens.registrar(dados)).toBe(protocolo);
+      await expect(
+        itens.registrar({ ...dados, relato: 'Outro conteúdo' }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(await itens.consultar(protocolo, randomUUID())).toBeNull();
+      expect(await itens.consultar('inexistente', dados.sessaoRef)).toBeNull();
+      const antes = await itens.detalhar(id);
+      expect(antes.cenario).toBe(cenarios[cenario].rotulo);
+      expect(antes.textoResposta).toContain(cenarios[cenario].codigo);
+      await expect(
+        itens.decidir(
+          id,
+          {
+            versao: 1,
+            decisao: 'APROVADA',
+            texto: 'Resposta',
+            resultadoTriagem: 'NAO_VIAVEL',
+          },
+          autor,
+        ),
+      ).rejects.toMatchObject({ status: 422 });
+      expect((await itens.detalhar(id)).versao).toBe(1);
+      const decidido = await itens.decidir(
+        id,
+        {
+          versao: 1,
+          decisao: 'APROVADA',
+          texto: 'Resposta negativa aprovada',
+          resultadoTriagem: 'NAO_VIAVEL',
+          justificativa: 'Motivo somente interno',
+        },
+        autor,
+      );
+      expect(decidido.resultadoTriagem).toBe('NAO_VIAVEL');
+      expect(decidido.justificativaTriagem).toBe('Motivo somente interno');
+      expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
+        situacao: 'Aprovado',
+        resultadoTriagem: 'NAO_VIAVEL',
+        texto: 'Resposta negativa aprovada',
+      });
+      await expect(
+        itens.salvarTexto(id, decidido.versao, 'Alteração', autor),
+      ).rejects.toMatchObject({ status: 422 });
+      const eventos = await prisma.eventoAuditoria.findMany({
+        where: { referenciaId: id },
+      });
+      expect(eventos.map((e) => e.etapa)).toEqual(
+        expect.arrayContaining(['RECEPCAO', 'REVISAO_HUMANA']),
+      );
+      const json = JSON.stringify(eventos);
+      for (const privado of [
+        dados.relato,
+        dados.contatoNome,
+        dados.contatoTelefone,
+        'Motivo somente interno',
+      ])
+        expect(json).not.toContain(privado);
+    },
+  );
+
+  it('serializa revisões concorrentes e retira publicação ao editar manifestação', async () => {
+    const { itens, dados, protocolo, id, autor } = await itemDeTeste();
+    const resultados = await Promise.allSettled([
+      itens.decidir(
+        id,
+        { versao: 1, decisao: 'APROVADA', texto: 'Resposta A' },
+        autor,
+      ),
+      itens.decidir(
+        id,
+        { versao: 1, decisao: 'APROVADA', texto: 'Resposta B' },
+        autor,
+      ),
+    ]);
+    expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(resultados.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { status: 409 },
+    });
+    const publicado = await itens.consultar(protocolo, dados.sessaoRef);
+    expect(publicado?.texto).toMatch(/^Resposta [AB]$/);
+    const editado = await itens.salvarTexto(
+      id,
+      2,
+      'Nova minuta interna',
+      autor,
+    );
+    expect(editado.situacao).toBe('Aguardando análise');
+    expect(await itens.consultar(protocolo, dados.sessaoRef)).toEqual({
+      situacao: 'Aguardando análise',
+      resultadoTriagem: null,
+      texto: undefined,
+    });
+    const novamente = await itens.decidir(
+      id,
+      { versao: 3, decisao: 'APROVADA', texto: 'Nova resposta aprovada' },
+      autor,
+    );
+    expect(novamente.decisoes).toHaveLength(2);
+    expect((await itens.consultar(protocolo, dados.sessaoRef))?.texto).toBe(
+      'Nova resposta aprovada',
+    );
+  });
+
+  it('reverte decisão real se a persistência da auditoria falhar', async () => {
+    const { itens, id, autor } = await itemDeTeste();
+    await dadosAdmin.query(
+      `CREATE FUNCTION operacao.rejeitar_evento_teste() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."referenciaId" = '${id}'::uuid THEN RAISE EXCEPTION 'falha auditada de teste'; END IF; RETURN NEW; END $$; CREATE TRIGGER rejeitar_evento_teste BEFORE INSERT ON operacao."EventoAuditoria" FOR EACH ROW EXECUTE FUNCTION operacao.rejeitar_evento_teste()`,
+    );
+    try {
+      await expect(
+        itens.decidir(
+          id,
+          { versao: 1, decisao: 'APROVADA', texto: 'Não deve publicar' },
+          autor,
+        ),
+      ).rejects.toBeDefined();
+      const atual = await itens.detalhar(id);
+      expect(atual.versao).toBe(1);
+      expect(atual.decisoes).toHaveLength(0);
+      expect(atual.situacao).toBe('Aguardando análise');
+    } finally {
+      await dadosAdmin.query(
+        'DROP TRIGGER rejeitar_evento_teste ON operacao."EventoAuditoria"; DROP FUNCTION operacao.rejeitar_evento_teste()',
+      );
+    }
+  });
+
+  it('migra legado sem perda e recusa resultados conflitantes', async () => {
+    const { id } = await itemDeTeste('consulta');
+    const sql = readFileSync(
+      'prisma/migrations/20261218000000_contrato_triagem/migration.sql',
+      'utf8',
+    );
+    await dadosAdmin.query(
+      'UPDATE operacao."ConteudoProcesso" SET veredito = $1 WHERE "processoId" = $2',
+      ['NAO_VIAVEL', id],
+    );
+    await dadosAdmin.query(sql);
+    expect(
+      (
+        await prisma.conteudoProcesso.findUniqueOrThrow({
+          where: { processoId: id },
+        })
+      ).resultadoTriagem,
+    ).toBe('NAO_VIAVEL');
+    await dadosAdmin.query(sql);
+    await dadosAdmin.query(
+      'UPDATE operacao."ConteudoProcesso" SET veredito = $1 WHERE "processoId" = $2',
+      ['VIAVEL', id],
+    );
+    await expect(dadosAdmin.query(sql)).rejects.toThrow(
+      'Conflito no resultado',
+    );
+    await dadosAdmin.query('ROLLBACK');
+    await dadosAdmin.query(
+      'UPDATE operacao."ConteudoProcesso" SET veredito = $1 WHERE "processoId" = $2',
+      ['NAO_VIAVEL', id],
+    );
+  });
+
 });

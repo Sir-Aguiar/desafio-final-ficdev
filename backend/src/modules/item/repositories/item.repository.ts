@@ -1,3 +1,4 @@
+import type { Veredito } from '../item.js';
 import type {
   NovoItem,
   Decisao,
@@ -22,7 +23,11 @@ export abstract class ItemRepository {
   abstract consultar(
     protocolo: string,
     sessaoRef: string,
-  ): Promise<{ situacao: string; texto: string | undefined } | null>;
+  ): Promise<{
+    situacao: string;
+    resultadoTriagem: Veredito | null;
+    texto: string | undefined;
+  } | null>;
   abstract listar(): Promise<ItemResumo[]>;
   abstract detalhar(id: string): Promise<ItemDetalhe>;
   abstract salvarTexto(

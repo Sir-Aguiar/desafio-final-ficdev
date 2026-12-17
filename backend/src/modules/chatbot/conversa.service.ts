@@ -241,12 +241,12 @@ export class ConversaService {
     const item = await this.itens.consultar(protocolo, sessaoRef);
     if (!item)
       return 'Não encontrei um registro com esse protocolo para este número.';
-    if (item.veredito && item.texto) {
+    if (item.resultadoTriagem && item.texto) {
       const alcance =
-        item.veredito === 'VIAVEL'
+        item.resultadoTriagem === 'VIAVEL'
           ? 'É uma triagem: o caso segue para outra área da secretaria. Não é agendamento, vaga, inscrição em lista nem concessão.'
           : 'É uma triagem de viabilidade, não o pedido formal.';
-      return `Situação: ${vereditos[item.veredito]}.\n\n${item.texto}\n\n${alcance}\n${AVISO_PROTOTIPO}`;
+      return `Situação: ${vereditos[item.resultadoTriagem]}.\n\n${item.texto}\n\n${alcance}\n${AVISO_PROTOTIPO}`;
     }
     const base = `Situação: ${item.situacao}.`;
     if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;

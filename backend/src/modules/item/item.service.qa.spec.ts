@@ -137,7 +137,7 @@ describe('Revisao atomica de itens', () => {
         {
           versao: 1,
           texto: 'novo',
-          decisao: 'REPROVADA',
+          decisao: 'APROVADA',
           resultadoTriagem: 'NAO_VIAVEL',
         },
         'autor',

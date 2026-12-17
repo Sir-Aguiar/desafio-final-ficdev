@@ -1,4 +1,5 @@
 import { lerToken, removerToken } from "../login/acesso";
+import { corpoDaDecisao } from "./decisao";
 
 export type Situacao =
   "Aguardando análise" | "Aprovado" | "Correção pedida" | "Reprovado";
@@ -19,7 +20,6 @@ export type ResumoDoItem = {
   tipo: string;
   municipio: string;
   cenario: string;
-  veredito: Veredito | null;
   abertoEm: string;
   situacao: Situacao;
   resultadoTriagem: "VIAVEL" | "NAO_VIAVEL" | null;
@@ -38,7 +38,7 @@ export type Item = ResumoDoItem & {
   resultadoTriagem: "VIAVEL" | "NAO_VIAVEL" | null;
   relato: string;
   rotulos: { detalhe: string; indicacao: string };
-  vereditoJustificativa: string | null;
+  justificativaTriagem: string | null;
   medicamento: string | null;
   contatoNome: string | null;
   contatoTelefone: string | null;
@@ -108,19 +108,10 @@ export async function decidirItem(
     decisao: Decisao;
     texto: string;
     justificativa?: string;
-    veredito?: Veredito;
+    resultadoTriagem?: Veredito;
   },
 ): Promise<Item> {
-  const corpo = {
-    versao: item.versao,
-    ...dados,
-    ...(item.fluxo === "solicitacao"
-      ? {
-          resultadoTriagem:
-            dados.decisao === "APROVADA" ? "VIAVEL" : "NAO_VIAVEL",
-        }
-      : {}),
-  };
+  const corpo = corpoDaDecisao(item, dados);
   return (await chamar(`itens/${item.id}/decisao`, "POST", corpo)).json();
 }
 

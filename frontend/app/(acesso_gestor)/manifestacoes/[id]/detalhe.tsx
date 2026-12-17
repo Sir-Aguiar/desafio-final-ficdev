@@ -103,7 +103,7 @@ export function DetalheDoItem({ id }: { id: string }) {
       () =>
         decidirItem(item, {
           decisao: "APROVADA",
-          veredito,
+          resultadoTriagem: veredito,
           texto,
           justificativa,
         }),
@@ -128,12 +128,6 @@ export function DetalheDoItem({ id }: { id: string }) {
               : item.resultadoTriagem === "NAO_VIAVEL"
                 ? "Não viável"
                 : item.situacao}
-          </dd>
-          <dt className="text-muted">Tipo</dt>
-          <dd>
-            {item.veredito
-              ? rotulosDoVeredito[item.veredito]
-              : item.situacao}
           </dd>
           {solicitacao ? (
             <>
@@ -167,10 +161,10 @@ export function DetalheDoItem({ id }: { id: string }) {
               <dd>{item.contatoTelefone ?? "não informado"}</dd>
               <dt className="text-muted">Veredito sugerido</dt>
               <dd>sem base para sugerir</dd>
-              {item.vereditoJustificativa ? (
+              {item.justificativaTriagem ? (
                 <>
                   <dt className="text-muted">Justificativa interna</dt>
-                  <dd className="break-words">{item.vereditoJustificativa}</dd>
+                  <dd className="break-words">{item.justificativaTriagem}</dd>
                 </>
               ) : null}
             </>
