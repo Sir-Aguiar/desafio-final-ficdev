@@ -1,5 +1,7 @@
 # Implementação: Solicitação e Manifestação pelo WhatsApp
 
+**Validação atual da recuperação KEV-01 a KEV-12:** [alterações, escopo, resultados reproduzidos e pendências](entrega-kev-01-12.md). Os números de testes nas seções abaixo são registros históricos, não certificam a árvore atual.
+
 **Atualização de acesso — KEV-05/06:** [consulta de usuários, acesso uniforme e logout local](kev-05-06.md). A configuração do WhatsApp e as demais áreas internas agora exigem sessão. Esta atualização substitui as observações históricas abaixo sobre áreas administrativas abertas. Não há administração nem desativação de contas nesta entrega.
 
 H-01 a H-08 implementadas. Nada foi commitado nem implantado.
