@@ -27,7 +27,7 @@ export default function ConversaWeb() {
   const [ocupado, setOcupado] = useState(false);
   const [pronto, setPronto] = useState(false);
   const emEnvio = useRef(false);
-  const ultimaEm = useRef(Date.now());
+  const ultimaEm = useRef(0);
   const lista = useRef<HTMLDivElement>(null);
 
   // Reabre a conversa da aba se a coleta ainda vale (menos de 10 minutos).
