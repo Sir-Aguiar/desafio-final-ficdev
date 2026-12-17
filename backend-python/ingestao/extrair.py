@@ -2,6 +2,7 @@ import csv
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from docx import Document
@@ -14,7 +15,18 @@ from ingestao.erros import ErroIngestao
 from ingestao.modelos import EXTENSOES, LIMITE_BYTES
 
 
+@dataclass(frozen=True)
+class Bloco:
+    texto: str
+    origem: dict
+
+
 def extrair(caminho: Path) -> tuple[str, str]:
+    blocos, mime = extrair_blocos(caminho)
+    return _juntar(blocos), mime
+
+
+def extrair_blocos(caminho: Path) -> tuple[list[Bloco], str]:
     if not caminho.is_file():
         raise ErroIngestao("Escolha um arquivo.")
 
@@ -31,23 +43,27 @@ def extrair(caminho: Path) -> tuple[str, str]:
 
     try:
         if extensao == ".pdf":
-            texto = _pdf(caminho)
+            blocos = _pdf_blocos(caminho)
         elif extensao == ".docx":
-            texto = _docx(caminho)
+            blocos = _docx_blocos(caminho)
         elif extensao == ".xlsx":
-            texto = _xlsx(caminho)
+            blocos = _xlsx_blocos(caminho)
         elif extensao == ".csv":
-            texto = _csv(caminho)
+            blocos = _csv_blocos(caminho)
         else:
-            texto = caminho.read_text(encoding="utf-8-sig")
+            blocos = _texto_blocos(caminho.read_text(encoding="utf-8-sig"))
     except ErroIngestao:
         raise
     except (OSError, UnicodeError, PdfReadError, PackageNotFoundError, csv.Error, ValueError) as erro:
         raise ErroIngestao("Não foi possível ler o arquivo.") from erro
 
-    if not texto.strip():
+    if not _juntar(blocos).strip():
         raise ErroIngestao("O arquivo não tem texto para indexar.")
-    return texto, mime
+    return blocos, mime
+
+
+def _juntar(blocos: list[Bloco]) -> str:
+    return "\n\n".join(bloco.texto for bloco in blocos if bloco.texto.strip())
 
 
 # Acima disso, o texto do PDF é tratado como quebrado (ex.: "terap锚utica").
@@ -80,20 +96,28 @@ def texto_legivel(texto: str) -> bool:
     return FAIXA_VOGAIS[0] <= proporcao <= FAIXA_VOGAIS[1]
 
 
-def _pdf(caminho: Path) -> str:
+def _pdf_blocos(caminho: Path) -> list[Bloco]:
     leitor = PdfReader(caminho)
     if leitor.is_encrypted:
         raise ErroIngestao("O PDF está protegido por senha.")
     # 1) pypdf; 2) poppler (pdftotext, UTF-8); 3) OCR. Só texto que passa na validação segue.
     for metodo in (
-        lambda: "\n\n".join((pagina.extract_text() or "") for pagina in leitor.pages),
-        lambda: _pdftotext(caminho),
-        lambda: _ocr_pdf(caminho),
+        lambda: [pagina.extract_text() or "" for pagina in leitor.pages],
+        lambda: _pdftotext_paginas(caminho),
+        lambda: _ocr_paginas(caminho),
     ):
-        texto = metodo()
-        if texto_legivel(texto):
-            return texto
+        blocos = _paginas(metodo())
+        if texto_legivel(_juntar(blocos)):
+            return blocos
     raise ErroIngestao("Não foi possível ler o texto do PDF com qualidade. Envie outro arquivo ou um PDF com texto selecionável.")
+
+
+def _paginas(paginas: list[str]) -> list[Bloco]:
+    return [
+        Bloco(texto.strip(), {"pagina": indice})
+        for indice, texto in enumerate(paginas, start=1)
+        if texto.strip()
+    ]
 
 
 def _rodar(comando: list[str]) -> bytes:
@@ -107,11 +131,15 @@ def _rodar(comando: list[str]) -> bytes:
 
 
 def _pdftotext(caminho: Path) -> str:
+    return _juntar(_paginas(_pdftotext_paginas(caminho)))
+
+
+def _pdftotext_paginas(caminho: Path) -> list[str]:
     saida = _rodar(["pdftotext", "-enc", "UTF-8", str(caminho), "-"]).decode("utf-8", errors="replace")
-    return saida.replace("\x0c", "\n\n")  # quebra de página do pdftotext
+    return saida.split("\x0c")
 
 
-def _ocr_pdf(caminho: Path) -> str:
+def _ocr_paginas(caminho: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as pasta:
         prefixo = Path(pasta) / "p"
         _rodar(["pdftoppm", "-r", "200", "-l", str(PAGINAS_OCR), "-png", str(caminho), str(prefixo)])
@@ -119,42 +147,56 @@ def _ocr_pdf(caminho: Path) -> str:
         for imagem in sorted(Path(pasta).glob("p-*.png")):
             saida = _rodar(["tesseract", str(imagem), "stdout", "-l", "por+eng"])
             partes.append(saida.decode("utf-8", errors="replace"))
-    return "\n\n".join(partes)
+    return partes
 
 
-def _docx(caminho: Path) -> str:
+def _docx_blocos(caminho: Path) -> list[Bloco]:
     documento = Document(caminho)
-    partes = [paragrafo.text.strip() for paragrafo in documento.paragraphs]
-    for tabela in documento.tables:
-        for linha in tabela.rows:
+    blocos = [
+        Bloco(paragrafo.text.strip(), {"paragrafo": indice})
+        for indice, paragrafo in enumerate(documento.paragraphs, start=1)
+        if paragrafo.text.strip()
+    ]
+    for tabela_n, tabela in enumerate(documento.tables, start=1):
+        for linha_n, linha in enumerate(tabela.rows, start=1):
             celulas = [celula.text.strip() for celula in linha.cells]
-            if any(celulas):
-                partes.append(" | ".join(celula for celula in celulas if celula))
-    return "\n".join(parte for parte in partes if parte)
+            texto = " | ".join(celula for celula in celulas if celula)
+            if texto:
+                blocos.append(Bloco(texto, {"tabela": tabela_n, "linha": linha_n}))
+    return blocos
 
 
-def _xlsx(caminho: Path) -> str:
+def _xlsx_blocos(caminho: Path) -> list[Bloco]:
     planilha = load_workbook(caminho, read_only=True, data_only=True)
     try:
-        partes: list[str] = []
+        blocos: list[Bloco] = []
         for aba in planilha.worksheets:
-            linhas: list[str] = []
-            for linha in aba.iter_rows(values_only=True):
+            if aba.title.strip():
+                blocos.append(Bloco(aba.title.strip(), {"aba": aba.title}))
+            for numero, linha in enumerate(aba.iter_rows(values_only=True), start=1):
                 celulas = ["" if valor is None else str(valor).strip() for valor in linha]
-                if any(celulas):
-                    linhas.append(" | ".join(celula for celula in celulas if celula))
-            if linhas:
-                partes.append(aba.title + "\n" + "\n".join(linhas))
-        return "\n\n".join(partes)
+                texto = " | ".join(celula for celula in celulas if celula)
+                if texto:
+                    blocos.append(Bloco(texto, {"aba": aba.title, "linha": numero}))
+        return blocos
     finally:
         planilha.close()
 
 
-def _csv(caminho: Path) -> str:
+def _csv_blocos(caminho: Path) -> list[Bloco]:
     with caminho.open(newline="", encoding="utf-8-sig") as arquivo:
-        linhas = []
-        for linha in csv.reader(arquivo):
+        blocos = []
+        for numero, linha in enumerate(csv.reader(arquivo), start=1):
             celulas = [celula.strip() for celula in linha]
-            if any(celulas):
-                linhas.append(" | ".join(celula for celula in celulas if celula))
-    return "\n".join(linhas)
+            texto = " | ".join(celula for celula in celulas if celula)
+            if texto:
+                blocos.append(Bloco(texto, {"linha": numero}))
+    return blocos
+
+
+def _texto_blocos(texto: str) -> list[Bloco]:
+    return [
+        Bloco(linha.strip(), {"linha": numero})
+        for numero, linha in enumerate(texto.splitlines(), start=1)
+        if linha.strip()
+    ]

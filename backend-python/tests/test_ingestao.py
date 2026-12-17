@@ -10,10 +10,11 @@ from openpyxl import Workbook
 
 from ingestao import extrair as modulo_extrair
 from ingestao.erros import ErroIngestao
-from ingestao.extrair import extrair, texto_legivel
+from ingestao.extrair import extrair, extrair_blocos, texto_legivel
+from ingestao.job import codigo_de
 from ingestao.fatiar import fatiar
 from ingestao.metadados import normalizar
-from ingestao.persistir import montar_linhas
+from ingestao.persistir import gravar, montar_linhas
 from ingestao.servico import ingerir
 
 
@@ -88,6 +89,11 @@ class ExtrairTeste(unittest.TestCase):
             self.assertIn("Parágrafo do ofício", extrair(docx)[0])
             self.assertIn("Itens", extrair(xlsx)[0])
             self.assertIn("dipirona | 500 mg", extrair(xlsx)[0])
+            self.assertEqual(extrair_blocos(csv)[0][1].origem, {"linha": 2})
+            self.assertEqual(extrair_blocos(txt)[0][0].origem, {"linha": 1})
+            self.assertEqual(
+                extrair_blocos(xlsx)[0][-1].origem, {"aba": "Itens", "linha": 2}
+            )
 
     def test_rejeita_extensao_desconhecida(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -121,8 +127,8 @@ class PdfTeste(unittest.TestCase):
 
     def test_pdf_bom_nao_chama_alternativos(self):
         with tempfile.TemporaryDirectory() as pasta:
-            with mock.patch.object(modulo_extrair, "_pdftotext") as poppler, mock.patch.object(
-                modulo_extrair, "_ocr_pdf"
+            with mock.patch.object(modulo_extrair, "_pdftotext_paginas") as poppler, mock.patch.object(
+                modulo_extrair, "_ocr_paginas"
             ) as ocr:
                 texto, mime = extrair(_pdf_fictício(pasta))
         self.assertIn("terapêutica", texto)
@@ -134,8 +140,8 @@ class PdfTeste(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             caminho = _pdf_fictício(pasta)
             with mock.patch("pypdf.PageObject.extract_text", return_value="terap锚utica"), mock.patch.object(
-                modulo_extrair, "_pdftotext", return_value="terapêutica"
-            ), mock.patch.object(modulo_extrair, "_ocr_pdf") as ocr:
+                modulo_extrair, "_pdftotext_paginas", return_value=["terapêutica"]
+            ), mock.patch.object(modulo_extrair, "_ocr_paginas") as ocr:
                 texto, _ = extrair(caminho)
         self.assertEqual(texto, "terapêutica")
         ocr.assert_not_called()
@@ -144,8 +150,8 @@ class PdfTeste(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             caminho = _pdf_fictício(pasta)
             with mock.patch("pypdf.PageObject.extract_text", return_value=""), mock.patch.object(
-                modulo_extrair, "_pdftotext", return_value="terap锚utica"
-            ), mock.patch.object(modulo_extrair, "_ocr_pdf", return_value="terapêutica"):
+                modulo_extrair, "_pdftotext_paginas", return_value=["terap锚utica"]
+            ), mock.patch.object(modulo_extrair, "_ocr_paginas", return_value=["terapêutica"]):
                 texto, _ = extrair(caminho)
         self.assertEqual(texto, "terapêutica")
 
@@ -153,8 +159,8 @@ class PdfTeste(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             caminho = _pdf_fictício(pasta)
             with mock.patch("pypdf.PageObject.extract_text", return_value="terap锚utica"), mock.patch.object(
-                modulo_extrair, "_pdftotext", return_value="terap锚utica"
-            ), mock.patch.object(modulo_extrair, "_ocr_pdf", return_value=""):
+                modulo_extrair, "_pdftotext_paginas", return_value=["terap锚utica"]
+            ), mock.patch.object(modulo_extrair, "_ocr_paginas", return_value=[""]):
                 with self.assertRaisesRegex(ErroIngestao, "com qualidade"):
                     extrair(caminho)
 
@@ -180,6 +186,12 @@ class PersistirTeste(unittest.TestCase):
         self.assertIsNone(linhas[0][5])
         self.assertTrue(linhas[0][6].startswith("[0.50000000,"))
         self.assertEqual(linhas[0][14], '{"aspas \\"internas\\""}')
+        linhas_com_origem = montar_linhas(
+            dados, "manual.pdf", "application/pdf", ["trecho"], [[0.5] * 3072], [{"pagina": 2}], "job-1", 3
+        )
+        self.assertEqual(linhas_com_origem[0][17].obj["origem"], {"pagina": 2})
+        self.assertEqual(linhas_com_origem[0][17].obj["versao"], 3)
+        self.assertEqual(linhas_com_origem[0][17].obj["jobId"], "job-1")
 
     def test_substitui_os_trechos_quando_ha_documento(self):
         documento = str(uuid.uuid4())
@@ -203,6 +215,104 @@ class PersistirTeste(unittest.TestCase):
         self.assertIn('DELETE FROM operacao."TrechoDocumento"', conexao.comandos[1][1])
         self.assertIn("embeddingPequeno", conexao.comandos[2][1])
         self.assertEqual(len(conexao.comandos[2][2]), 1)
+
+
+class JobTeste(unittest.TestCase):
+    def test_codigo_curto_nao_repete_o_motivo(self):
+        self.assertEqual(codigo_de("O PDF está protegido por senha."), "PDF_PROTEGIDO")
+        self.assertEqual(codigo_de("A indexação excedeu as tentativas."), "LIMITE_TENTATIVAS")
+        self.assertEqual(codigo_de("algo inesperado"), "FALHA_INDEXACAO")
+
+    def test_nao_reindexa_job_que_ja_terminou(self):
+        documento = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "manual.txt"
+            caminho.write_text("Conteúdo indexável do manual.", encoding="utf-8")
+            conexao = ConexaoSituacao("INDEXADO")
+
+            def embed(_textos, _modelo):
+                raise AssertionError("não deveria gerar embedding de novo")
+
+            resultado = ingerir(
+                caminho,
+                {
+                    "titulo": "Manual",
+                    "tipo": "norma",
+                    "documentoId": documento,
+                    "jobId": str(uuid.uuid4()),
+                },
+                embed=embed,
+                abrir=lambda: conexao,
+            )
+
+        self.assertTrue(resultado["ignorado"])
+        self.assertEqual(resultado["trechos"], 0)
+        self.assertTrue(conexao.confirmou)
+
+    def test_job_encerrado_nao_apaga_o_indice(self):
+        documento = str(uuid.uuid4())
+        conexao = ConexaoJob("FALHOU")
+        total = gravar(
+            conexao,
+            normalizar({"titulo": "Manual", "tipo": "norma", "documentoId": documento}),
+            "manual.txt",
+            "text/plain",
+            ["trecho"],
+            [[0.25] * 1536],
+            [{"linha": 1}],
+            str(uuid.uuid4()),
+            2,
+        )
+        self.assertEqual(total, 0)
+        self.assertFalse(any("DELETE" in comando for comando in conexao.comandos))
+
+
+class ConexaoSituacao:
+    def __init__(self, situacao):
+        self.situacao = situacao
+        self.confirmou = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, _consulta, _params=None):
+        return Resultado((self.situacao,))
+
+    def commit(self):
+        self.confirmou = True
+
+
+class Resultado:
+    def __init__(self, linha):
+        self.linha = linha
+
+    def fetchone(self):
+        return self.linha
+
+
+class ConexaoJob:
+    def __init__(self, situacao):
+        self.situacao = situacao
+        self.comandos = []
+
+    def transaction(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, consulta, params=None):
+        self.comandos.append(consulta)
+        return Resultado((self.situacao,))
+
+    def cursor(self):
+        return CursorFalso(self)
 
 
 class ConexaoFalsa:
