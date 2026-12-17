@@ -66,7 +66,7 @@ def ocr(caminho: Path, prazo: float) -> str:
 
 
 def transcrever(caminho: Path, prazo: float) -> str:
-    """Whisper local em subprocesso (faster-whisper, modelo `small`)."""
+    """Whisper local em subprocesso (faster-whisper, modelo `base` por padrão)."""
     saida = _rodar([sys.executable, "-m", "midia.transcrever", str(caminho)], prazo)
     if saida.returncode != 0:
         raise ErroMidia("FERRAMENTA_FALHOU")

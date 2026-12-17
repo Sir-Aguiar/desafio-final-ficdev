@@ -76,26 +76,7 @@ compose_base() {
 
 # Use a configuração resolvida para incluir todas as imagens locais dos perfis ativos.
 compose_config=$(compose_base "$release" "$whatsapp_novo" config --format json)
-python3 -c '
-import json
-import sys
-
-services = json.load(sys.stdin)["services"]
-print("services:")
-for name, service in services.items():
-    if service.get("build"):
-        print(f"  {name}:")
-        # O seed usa a imagem do backend e só roda pelo `compose run` do workflow,
-        # depois das migrations e com o gestor definido nos secrets.
-        imagem = "backend-node" if name == "backend-seed" else name
-        print(f"    image: ficdev-develop/{imagem}:{sys.argv[1]}")
-        if name == "backend-seed":
-            print("    profiles: [manual]")
-    elif name == "redis-1":
-        print(f"  {name}:")
-    if name in ("postgres", "redis-1"):
-        print("    ports: !reset []")
-' "$sha" <<< "$compose_config" > "$release/compose.deploy.yaml"
+python3 "$release/docker/compose-deploy.py" "$sha" <<< "$compose_config" > "$release/compose.deploy.yaml"
 unset compose_config
 
 compose() {
@@ -105,7 +86,20 @@ compose() {
 }
 
 compose "$release" "$whatsapp_novo" config --quiet
-compose "$release" "$whatsapp_novo" build
+# Nada é construído na VPS (2 vCPU, sem swap): a CI envia as imagens prontas por
+# `docker save | ssh | docker load`. Sem elas, o deploy para antes de tocar na stack.
+faltando=$(python3 - "$release/compose.deploy.yaml" <<'PY'
+import re, subprocess, sys
+for imagem in sorted(set(re.findall(r"image: (ficdev-develop/\S+)", open(sys.argv[1]).read()))):
+    if subprocess.run(["docker", "image", "inspect", imagem], capture_output=True).returncode:
+        print(imagem)
+PY
+)
+if [[ -n "$faltando" ]]; then
+  echo "Imagens ausentes na VPS (a CI deve enviá-las antes):" >&2
+  echo "$faltando" >&2
+  exit 1
+fi
 
 # Prepare o banco antes de iniciar o backend, o seed e os workflows novos.
 compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 120 postgres
@@ -166,9 +160,24 @@ if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-time
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
     mv -Tf "$whatsapp_enviado" "$whatsapp_atual"
   fi
+  anterior=""
+  if [[ -L "$root/current" ]]; then
+    anterior=$(basename "$(readlink -f "$root/current")")
+    anterior=${anterior%%.*}
+  fi
   ln -s "$release" "$release/current-link"
   mv -Tf "$release/current-link" "$root/current"
   echo "Deploy confirmado: $sha"
+
+  # Libera disco: fica só a imagem deste deploy e a do anterior (para o rollback).
+  # Só imagens do projeto; volumes não são tocados e imagem em uso nunca é removida.
+  docker image ls --format '{{.Repository}}:{{.Tag}}' 'ficdev-develop/*' |
+    while IFS= read -r imagem; do
+      tag=${imagem##*:}
+      if [[ "$tag" != "$sha" && "$tag" != "$anterior" ]]; then
+        docker image rm "$imagem" >/dev/null 2>&1 || true
+      fi
+    done
 
   exit 0
 fi

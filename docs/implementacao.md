@@ -587,3 +587,12 @@ Branch `feat/anexos-midia` (a partir de `origin/develop`). Sem commit, push ou d
 - **Baixos:** resposta da OpenAI fora do esquema agora grava `sucesso=false` com `RESPOSTA_INVALIDA`; novo `backend-python/requirements-dev.txt` (pytest e ruff).
 - **Testes:** `qa-parte5.spec.ts` sem `it.fails`; novos testes de texto longo e do limite no web.
 - **Resultados:** backend `tsc` ok, `lint` sem avisos, `vitest` 304 passaram (2 xfail esperados); Python `pytest` 40 passaram.
+
+## Deploy sem build na VPS
+
+- Imagens construídas no runner (`deploy-develop.yml`, job `implantar`) e enviadas uma a uma por `docker save | gzip | ssh 'gunzip | docker load'`; a VPS usa `up -d --no-build`.
+- `docker/compose-deploy.py` gera o `compose.deploy.yaml` (runner e VPS). `deploy-vps.sh` confere as imagens, mantém migrations, verificação e rollback, e remove imagens `ficdev-develop/*` antigas (nunca volumes).
+- Timeouts: job 60 min, build 30 min, envio 40 min, 15 min por imagem.
+- Python: `mem_limit: 1g`, Whisper `base` por padrão (`WHISPER_MODELO`).
+- Superset só entra com a variável `DEV_COMPOSE_PROFILES=superset`.
+- Verificado: `compose config`, tsc, lint, pytest (40). actionlint e shellcheck indisponíveis; usados `bash -n` e parse YAML. Fluxo completo só valida no primeiro deploy real.

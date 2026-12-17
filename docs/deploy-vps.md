@@ -1,6 +1,6 @@
 # Deploy da branch develop em uma VPS
 
-O GitHub Actions valida o Compose, roda os testes do NestJS e constrói as três imagens da aplicação a cada push em `develop`. Com a VPS configurada, o runner envia o código do commit por SSH e a VPS constrói e sobe a stack de sete serviços. Quando um commit mais recente já está na branch, a execução antiga encerra antes de publicar.
+O GitHub Actions valida o Compose, roda os testes do NestJS e constrói as três imagens da aplicação a cada push em `develop`. Com a VPS configurada, o runner envia o código do commit por SSH e as imagens são construídas no runner e enviadas à VPS, que só sobe a stack (sem build). Quando um commit mais recente já está na branch, a execução antiga encerra antes de publicar.
 
 O destino da pipeline é um ambiente Linux com Bash e Docker Engine. Na VPS Windows, identifique primeiro o sistema e a situação do WSL pelo PowerShell.
 
@@ -86,9 +86,26 @@ ssh -N -L 3000:127.0.0.1:3000 -L 5678:127.0.0.1:5678 usuario@host-da-vps
 
 Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <http://localhost:3000> e <http://localhost:5678>. Em caso de conflito local, ajuste a porta do túnel. Para o n8n, mantenha a porta local do túnel igual a `N8N_PORT` da VPS para que o editor e os links configurados usem a mesma origem. Webhooks acessados pela internet exigem um endereço público e configuração adicional de HTTPS. Importe os fluxos de homologação pelo [guia do n8n](../n8n/README.md) se precisar habilitá-los na VPS.
 
+## Imagens construídas no runner
+
+A VPS tem 2 vCPU e 3,9 GB de RAM; `docker compose build` ali esgotou a memória e o deploy estourou o tempo. O fluxo agora é:
+
+1. O runner gera `compose.deploy.yaml` com `docker/compose-deploy.py <sha>` e roda `docker compose build`. As imagens levam a tag `ficdev-develop/<serviço>:<sha>`.
+2. Cada imagem segue sozinha por `docker save | gzip | ssh ... 'gunzip | docker load'`, com limite de 15 minutos por imagem. Não há registry nem credencial nova.
+3. `deploy-vps.sh` falha, sem tocar na stack, se alguma imagem faltar. Depois aplica as migrations, roda `up -d --no-build --wait` e mantém o rollback para a versão anterior.
+4. Após o sucesso, remove só imagens `ficdev-develop/*` que não são da versão nova nem da anterior. Volumes nunca são removidos.
+
+Para incluir o Superset, defina a variável de repositório `DEV_COMPOSE_PROFILES=superset` (igual ao `COMPOSE_PROFILES` do `.env` da VPS). Sem ela, as imagens do Superset não são construídas nem enviadas.
+
+Riscos: o primeiro deploy envia todas as imagens (a de Python com Whisper `base`, OCR e ffmpeg é a maior; Superset também é grande), então pode levar vários minutos conforme a banda. Os envios seguintes reaproveitam o cache de camadas só no runner; a VPS recebe a imagem inteira de novo. O disco da VPS precisa comportar duas versões.
+
+Memória do Python: limite de 1 GB no Compose e Whisper `base` por padrão (`WHISPER_MODELO`, argumento de build). Áudio ou vídeo que estoura memória ou tempo fica como evidência para o gestor. Só uma tarefa pesada roda por vez.
+
+Recomendação (não aplicada): criar 2 GB de swap na VPS (`fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile` e uma linha em `/etc/fstab`).
+
 ## Operação
 
-O deploy constrói a versão nova antes de atualizar os contêineres. Com o PostgreSQL disponível, aplica, antes de iniciar a nova aplicação e o seed, as migrations de `backend/prisma/migrations` cujos objetos ainda não existem. A lista está no `deploy-vps.sh`: toda migration nova precisa ser acrescentada ali. Uma falha de migration impede a troca da aplicação. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
+O deploy não constrói nada na VPS. Veja a seção seguinte. Ele confere se as imagens chegaram antes de atualizar os contêineres. Com o PostgreSQL disponível, aplica, antes de iniciar a nova aplicação e o seed, as migrations de `backend/prisma/migrations` cujos objetos ainda não existem. A lista está no `deploy-vps.sh`: toda migration nova precisa ser acrescentada ali. Uma falha de migration impede a troca da aplicação. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
 
 Para conferir o estado na VPS, rode como o usuário de deploy:
 

@@ -83,13 +83,30 @@ jobs:
       group: ficdev-develop-vps
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
 
+      - name: Construir as imagens no runner
+        timeout-minutes: 30
+        run: |
+          # A VPS não constrói nada: as imagens nascem aqui e seguem por `docker save`.
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          # Perfil superset só entra se a VPS o usa (ver a etapa de envio).
+          echo "COMPOSE_PROFILES=${DEPLOY_PROFILES}" >> "$RUNNER_TEMP/compose-ci.env"
+          docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --format json |
+            python3 docker/compose-deploy.py "$GITHUB_SHA" > compose.deploy.yaml
+          docker compose --env-file "$RUNNER_TEMP/compose-ci.env" -f compose.yaml -f compose.deploy.yaml build
+          docker compose --env-file "$RUNNER_TEMP/compose-ci.env" -f compose.yaml -f compose.deploy.yaml config --images |
+            grep '^ficdev-develop/' | sort -u > "$RUNNER_TEMP/imagens.txt"
+          cat "$RUNNER_TEMP/imagens.txt"
+        env:
+          DEPLOY_PROFILES: ${{ vars.DEV_COMPOSE_PROFILES }}
+
       - name: Enviar o commit e atualizar a stack
+        timeout-minutes: 40
         shell: bash
         env:
           VPS_HOST: ${{ vars.DEV_VPS_HOST }}
@@ -156,6 +173,12 @@ jobs:
               "umask 077; mkdir -p \"\$HOME/ficdev-develop/.incoming\" && cat > \"\$HOME/ficdev-develop/.incoming/$archive\""
           ssh "${ssh_options[@]}" -- "$target" \
             "umask 077; cat > \"\$HOME/ficdev-develop/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
+          # Uma imagem por vez, comprimida, sem registry. Reenvio é seguro (load é idempotente).
+          while IFS= read -r imagem; do
+            echo "Enviando $imagem"
+            docker save "$imagem" | gzip -1 |
+              timeout 15m ssh "${ssh_options[@]}" -- "$target" 'gunzip | docker load'
+          done < "$RUNNER_TEMP/imagens.txt"
           ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh
 
           if [[ -n "$GESTOR_EMAIL" && -z "$GESTOR_SENHA" ]]; then

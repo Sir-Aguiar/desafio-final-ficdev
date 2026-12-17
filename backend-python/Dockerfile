@@ -12,8 +12,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --uid 10001 --create-home python-app
 
-# O modelo Whisper `small` entra na imagem: em execução nenhuma mídia sai da VPS.
-RUN python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='/opt/whisper')" \
+# Modelo Whisper escolhido na construção (padrão `base`, cabe na VPS de 4 GB). Ele entra na imagem: em execução nenhuma mídia sai da VPS.
+ARG WHISPER_MODELO=base
+ENV WHISPER_MODELO=$WHISPER_MODELO
+RUN python -c "import os; from faster_whisper import WhisperModel; WhisperModel(os.environ['WHISPER_MODELO'], device='cpu', compute_type='int8', download_root='/opt/whisper')" \
     && chmod -R a+rX /opt/whisper
 
 COPY app.py minuta.py ./

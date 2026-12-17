@@ -8,7 +8,7 @@ def main() -> None:
     from faster_whisper import WhisperModel
 
     modelo = WhisperModel(
-        os.environ.get("WHISPER_MODELO", "small"),
+        os.environ.get("WHISPER_MODELO", "base"),
         device="cpu",
         compute_type="int8",
         cpu_threads=2,

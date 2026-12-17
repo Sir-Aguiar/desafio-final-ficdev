@@ -166,7 +166,11 @@ services:
         condition: service_healthy
 
   backend-python:
-    build: ./backend-python
+    build:
+      context: ./backend-python
+      args:
+        # Modelo de fala embutido na imagem (base ~150 MB; small ~480 MB e mais memória).
+        WHISPER_MODELO: ${WHISPER_MODELO:-base}
     restart: unless-stopped
     environment:
       PGHOST: postgres
@@ -185,8 +189,9 @@ services:
     volumes:
       - acervo_data:/var/lib/ficdev/acervo:ro
       - anexos_data:/var/lib/ficdev/anexos:ro
-    # Tesseract e Whisper dividem 4 GB com banco, n8n e Redis (F-16).
-    mem_limit: 2g
+    # A VPS tem ~3,9 GB, sem swap, e a stack já usa ~2,5 GB: 1 GB para Tesseract e Whisper `base`.
+    # Estourar a memória ou o tempo deixa o anexo como evidência para o gestor (F-16).
+    mem_limit: 1g
     cpus: 1.5
     networks: [api, database, python-redis]
     depends_on:
