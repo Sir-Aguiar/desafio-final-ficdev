@@ -81,3 +81,17 @@ TALISMAN_CONFIG = {
     "force_https": False,
     "session_cookie_secure": False,
 }
+
+# Paleta dos painéis, na identidade do sistema: azul da MTI com amarelo e laranja
+# de contraste. Validada em todos os pares (daltonismo e visão normal); ordem fixa.
+# As cores por rótulo (desfecho, situação, setor) ficam no json_metadata de cada
+# painel, iguais nos quatro.
+EXTRA_CATEGORICAL_COLOR_SCHEMES = [
+    {
+        "id": "simt",
+        "label": "SIMT",
+        "description": "Paleta do Saúde Integrada MT",
+        "isDefault": True,
+        "colors": ["#0048B6", "#F2A600", "#6AA6F0", "#E8590C", "#8A63D2"],
+    }
+]
