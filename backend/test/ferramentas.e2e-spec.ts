@@ -82,6 +82,7 @@ describe('Ferramentas do n8n (e2e)', () => {
         },
       ],
     });
+    expect(resposta.text).not.toMatch(/[^\x00-\x7f]/);
     expect(JSON.stringify(resposta.body)).not.toContain('embedding');
     expect(buscar).toHaveBeenCalledWith(
       expect.objectContaining({

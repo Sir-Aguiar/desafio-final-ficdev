@@ -53,6 +53,8 @@ export class ChatbotController {
       servico: dados.classificacao.servico_codigo,
       macrofluxo: dados.classificacao.macrofluxo,
       tipo: 'ATENDIMENTO',
+      canal: dados.canal,
+      desfecho: dados.resumo_atendimento.desfecho,
       resumo: {
         canal: dados.canal,
         timestamp_inicio: dados.timestamp_inicio,

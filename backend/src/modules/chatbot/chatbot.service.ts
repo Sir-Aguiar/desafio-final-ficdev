@@ -23,7 +23,26 @@ type Registro = {
   macrofluxo: keyof typeof categorias;
   tipo: 'ATENDIMENTO' | 'MINUTA' | 'MANIFESTACAO';
   resumo: Prisma.InputJsonObject;
+  /** Canal e desfecho do atendimento, para contar as orientações no painel. */
+  canal?: 'WHATSAPP' | 'WEB' | 'HOMOLOGACAO';
+  desfecho?: string;
 };
+
+/** Dúvida respondida (com ou sem trecho) conta como orientação no painel. */
+function orientacao(registro: Registro) {
+  if (
+    registro.tipo !== 'ATENDIMENTO' ||
+    registro.macrofluxo !== 'ORIENTACAO' ||
+    !registro.desfecho?.startsWith('ORIENTACAO_')
+  )
+    return undefined;
+  return {
+    canal:
+      registro.canal === 'HOMOLOGACAO'
+        ? ('HOMOLOGACAO' as const)
+        : ('CHATBOT' as const),
+  };
+}
 
 @Injectable()
 export class ChatbotService {
@@ -59,6 +78,7 @@ export class ChatbotService {
       tipo: registro.tipo,
       servicoCategoriaId: servicoCategoria?.id,
       resumo,
+      orientacao: orientacao(registro),
     });
     return this.confirmar(salvo, registro, resumo);
   }

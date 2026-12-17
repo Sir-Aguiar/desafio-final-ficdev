@@ -69,7 +69,13 @@ export class RagService {
     };
   }
 
-  private async recuperar(dados: BuscarTrechosDto) {
+  /** Catálogo para a classificação automática da pergunta. */
+  servicosAtivos() {
+    return this.trechos.servicosAtivos();
+  }
+
+  /** Também usado pela RespostaService, que redige a resposta. */
+  async recuperar(dados: BuscarTrechosDto) {
     const servico = await this.trechos.servicoAtivoPorCodigo(
       dados.servicoCodigo,
     );

@@ -15,6 +15,11 @@ export const buscarTrechosSchema = z.strictObject(
       .trim()
       .min(1, 'Informe o código do serviço.')
       .max(32, 'Informe o código do serviço.'),
+    contexto: z
+      .string('Informe o contexto como texto.')
+      .trim()
+      .max(1000, 'O contexto deve ter no máximo 1000 caracteres.')
+      .optional(),
     limite: z.coerce
       .number(limiteInvalido)
       .int(limiteInvalido)

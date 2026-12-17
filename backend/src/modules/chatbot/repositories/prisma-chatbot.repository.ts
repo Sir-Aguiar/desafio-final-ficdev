@@ -5,7 +5,10 @@ import type {
 } from '../../../generated/prisma/client.js';
 import { persistir } from '../../../infra/prisma/db.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
-import { ChatbotRepository } from './chatbot.repository.js';
+import {
+  ChatbotRepository,
+  type OrientacaoRegistrada,
+} from './chatbot.repository.js';
 
 const select = {
   id: true,
@@ -37,13 +40,32 @@ export class PrismaChatbotRepository implements ChatbotRepository {
     );
   }
 
-  inserirSeAusente(dados: Prisma.RecebimentoChatbotUncheckedCreateInput) {
+  inserirSeAusente({
+    orientacao,
+    ...dados
+  }: Prisma.RecebimentoChatbotUncheckedCreateInput & {
+    orientacao?: OrientacaoRegistrada;
+  }) {
     return persistir(() =>
-      this.prisma.recebimentoChatbot.upsert({
-        where: { id: dados.id },
-        create: dados,
-        update: { id: dados.id },
-        select,
+      this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.recebimentoChatbot.createMany({
+          data: [dados],
+          skipDuplicates: true,
+        });
+        if (count && orientacao && dados.servicoCategoriaId) {
+          await tx.atendimento.create({
+            data: {
+              servicoCategoriaId: dados.servicoCategoriaId,
+              acao: 'ORIENTAR',
+              canal: orientacao.canal,
+              desfecho: 'ORIENTADO',
+            },
+          });
+        }
+        return tx.recebimentoChatbot.findUniqueOrThrow({
+          where: { id: dados.id },
+          select,
+        });
       }),
     );
   }
