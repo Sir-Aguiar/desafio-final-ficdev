@@ -11,8 +11,9 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
 
-from comprovante import router as comprovante_router
+from minuta import router as minuta_router
 from ingestao.worker import consumir_documentos
+from midia.worker import consumir_anexos
 
 TEST_STREAM = "ingestao:teste"
 GROUP = "workers"
@@ -72,6 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         workers = [
             asyncio.create_task(consume_test_events(redis)),
             asyncio.create_task(consumir_documentos(redis)),
+            asyncio.create_task(consumir_anexos(redis)),
         ]
         app.state.workers = workers
         try:
@@ -85,7 +87,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Saúde Integrada MT · Python", lifespan=lifespan)
-app.include_router(comprovante_router)
+app.include_router(minuta_router)
 
 
 @app.get("/health")

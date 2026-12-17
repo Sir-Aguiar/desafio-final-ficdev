@@ -423,3 +423,176 @@ n8n real com o novo WF-02, OpenAI real, envio de mídia pela Meta, construção 
 ## Deploy: `OPENAI_API_KEY`
 
 O workflow leva o secret `OPENAI_API_KEY` até a VPS no mesmo arquivo do WhatsApp. Substitui a orientação anterior de preencher o `.env` da VPS à mão. Detalhes em `docs/deploy-vps.md`. Testado localmente com valor falso; o workflow e a VPS não foram executados.
+
+# Parte 4: anexos de mídia e denúncia como manifestação (17/12/2026)
+
+Branch `feat/anexos-midia` (a partir de `origin/develop`). Sem commit, push ou deploy.
+
+## O que foi feito por história
+
+| História | Estado | Resumo |
+|---|---|---|
+| F-17 Denúncia como manifestação | Feita | Tipo `Denúncia` em `tiposDeManifestacao` (opção 5 do menu). Ciência própria (sigilo parcial, sem anonimato, Fale Cidadão para anônima, sem nome nem telefone). Relato até 3.000 caracteres. Registra como manifestação com `modalidade = SIGILOSA`. Mesma lógica no TypeScript (`conversa.ts`) e no WF-06. Vale também a classificação do gestor (`Denúncia` em `ClassificacaoDto` e no formulário do painel). |
+| F-08 Ciência com anexos | Feita | Texto aprovado em `TEXTO_ANEXOS` (`conversa.ts`) e em `ANEXOS` (WF-06), antes de "Você aceita?". |
+| F-09 Receber e guardar | Feita para o WhatsApp | Baixa da Meta por streaming, confere o tipo real pelo conteúdo (`tipo-real.ts`), grava com nome gerado, registra em `operacao."Anexo"` e publica em `anexos:processar`. Resposta "Recebi seu arquivo e vou analisá-lo. Pode continuar." sem esperar o processamento. Recusas: fora de coleta, antes de responder ciência/tipo, denúncia, download, tipo/corrompido, disco. Idempotente por `origemId` (id da mensagem). Python fora: o anexo fica `RECEBIDO` e é retomado. Legenda com urgência vale como texto (P-09). |
+| F-10 Gestor vê e baixa | Feita | `GET /painel/itens/:id/anexos`, `GET /painel/anexos/:id/arquivo[?baixar=1]` (JWT, sem URL pública, `nosniff`, `no-store`), `AcessoAnexo` (quem, quando, ação, anexo, item; sem conteúdo). Bloco "Anexos do cidadão" no detalhe, separado do relato, com rótulo "extraído automaticamente, pode conter erros", estado em texto e atualização sozinha enquanto processa. Texto extraído nunca altera situação, decisão ou veredito (nenhum código lê o texto). |
+| F-16 Salvaguardas | Feita | Um único consumidor sequencial no Python (uma tarefa pesada por vez). Cada ferramenta roda em subprocesso com prazo: 3 min imagem, 15 min áudio e vídeo. Falha só do anexo. Disco: `GET /painel/anexos/resumo`; alerta visual em 80%, bloqueio de anexos novos em 90%; contagem e disco na lista. `mem_limit: 2g` e `cpus: 1.5` no `backend-python`. |
+| F-11 Imagem OCR | Feita | Pillow normaliza (e detecta corrupção) e Tesseract `por+eng`. Sem texto = `SEM_TEXTO`. |
+| F-12 Áudio | Feita | faster-whisper `small`, int8, CPU, `language=pt`, VAD, em subprocesso (`midia/transcrever.py`). Modelo baixado na construção da imagem; em execução `local_files_only`. Cidadão não vê nem confirma a transcrição. |
+| F-15 Retenção | Feita | `AnexoService.varrer` (a cada 1 h): sem confirmar em 24 h, ou 90 dias após a última decisão APROVADA/REPROVADA. Também descarta na hora ao cancelar, interromper por urgência ou encerrar por inatividade. Fica só o registro (tipo, tamanho, datas, motivo), sem arquivo nem texto. Gestor também apaga (botão com confirmação). |
+| F-14 Reprocessar | Feita | `POST /painel/anexos/:id/reprocessar` (só estados finais; 409 em andamento), botão desabilitado em processamento, ação registrada em `AcessoAnexo`, não toca situação nem decisão. |
+| F-13 Vídeo | Feita | ffprobe detecta trilha; sem áudio só os quadros. ffmpeg extrai áudio (Whisper) e 1 quadro a cada 5 s, até 12 (OCR). Texto montado como `[Fala] ...` e `[Quadro n] ...`. Estouro de 15 min: `EVIDENCIA` / `TEMPO_ESGOTADO`; com a fila vazia o worker refaz em segundo plano (até 30 min), terminando em `PROCESSADO`/`SEM_TEXTO` ou `TEMPO_ESGOTADO_FINAL`. |
+| F-18 Denúncia com aviso, sem EXIF, quadros | Não feita | Por segurança, **denúncia não aceita arquivo** nesta rodada (o robô avisa). Sem isso, a cópia com EXIF não poderia ser evitada. |
+
+## Arquivos principais
+
+- Banco: `backend/prisma/schema.prisma` (`Anexo`, `AcessoAnexo`), `backend/prisma/migrations/20261219000000_anexos_midia/migration.sql`, `docker/deploy-vps.sh` (linha `aplicar_migracao ... anexos_midia`). Permissões: node SELECT/INSERT/UPDATE; python SELECT/UPDATE em `Anexo`.
+- Backend: `backend/src/modules/anexo/` (`tipo-real.ts`, `meta-midia.ts`, `anexo.service.ts`, `anexo.controller.ts`, `anexo.module.ts` e specs), `chatbot/whatsapp.controller.ts`, `chatbot/conversa.service.ts` (`situacaoParaAnexo`, vínculo ao registrar, descarte), `chatbot/conversa.ts`, `chatbot/orquestracao.ts`, `item/item.ts`, `config/env.schema.ts` (`ANEXOS_DIR`), `infra/fila/filas.ts` (`FILA_ANEXOS`).
+- n8n: `n8n/workflows/WF-06.json`.
+- Python: `backend-python/midia/` (`ferramentas.py`, `transcrever.py`, `processar.py`, `worker.py`), `app.py`, `Dockerfile` (tesseract, ffmpeg, modelo Whisper), `requirements.txt` (Pillow, faster-whisper), `tests/test_midia.py`.
+- Infra: `compose.yaml` (volume `anexos_data`, `anexos-init`, `ANEXOS_DIR`, limites do Python), `compose.dev.yaml`.
+- Frontend: `manifestacoes/[id]/anexos.tsx`, `manifestacoes/[id]/detalhe.tsx`, `manifestacoes/acesso.ts`, `manifestacoes/lista.tsx`, `manifestacoes/schemas/triagem.ts`.
+
+## Decisões técnicas
+
+- Sem serviço novo: segundo consumidor Redis no `backend-python`, no padrão do worker de ingestão (fila `anexos:processar`, grupo `workers`). Reentrega não duplica (estado final é ignorado). Varredura a cada 30 s com a fila vazia recupera `RECEBIDO` sem mensagem (Redis fora) e vídeos em segundo plano.
+- Anexo nasce sem item (`processoId` nulo) e é ligado ao item quando o registro é confirmado (`vincular` pelo `operacaoId`). Soltos somem em 24 h ou ao encerrar a coleta.
+- Anexo só entra depois de ciência e tipo conhecidos (passos município em diante), para saber se é denúncia.
+- Python só lê o volume de anexos (`:ro`). Quem grava e apaga é o Node. Arquivos criados com modo 0666 sob umask 022 (leitura para o Python).
+- Nenhuma mídia ou texto extraído vai a IA externa, log ou auditoria. Logs do Python trazem só id do anexo e estado; falhas guardam código curto (`ARQUIVO_INVALIDO`, `TEMPO_ESGOTADO`...).
+- Tipo real por assinatura do arquivo (JPEG, PNG, WebP, WAV, OGG, AMR, MP3, WebM, MP4/3GP/M4A). Corrupção profunda só aparece no processamento (`FALHOU`/`ARQUIVO_INVALIDO`, original visível), não na recepção.
+- Auditoria de acesso em tabela própria `AcessoAnexo`, para não poluir a tela de auditoria existente.
+
+## Divergências do backlog e o que ficou de fora
+
+- Chat web (botão de anexo, teto 50 MB ou 5 min): **não feito**. O chat web não usa a máquina de conversa do WhatsApp (WF-01 a WF-05, sem estado no NestJS nem item no painel), então não há onde ligar o anexo sem redesenho. Entrega o WhatsApp.
+- Álbum: cada foto gera uma resposta própria, não "Recebi 3 arquivos".
+- Resumo antes de confirmar não lista anexos e o cidadão não remove anexo antes de confirmar (só "cancelar" descarta tudo).
+- Arquivo recusado por tipo não é distinguido de corrompido na recepção (mesma mensagem).
+- Dúvida ou conversa sem coleta: o robô diz que só recebe em solicitação ou manifestação, mas não pergunta se quer abrir uma.
+- Denúncia sem arquivo (F-18 pendente). "Todo operador vê" já vale (painel sem perfil).
+- Teto de 100 MB no download é só válvula técnica contra resposta anômala; vale a Meta.
+- Retenção usa decisão APROVADA ou REPROVADA como "decisão do gestor" (correção pedida não conta).
+- Contagem de uso de disco só no painel de manifestações; o alerta ao operador é visual, sem e-mail.
+
+## Como testar manualmente
+
+1. Aplicar a migração (`deploy-vps.sh` já faz) e subir `docker compose up -d --build` (o `backend-python` baixa o Whisper na construção; imagem grande).
+2. No WhatsApp de homologação: "quero fazer uma reclamação" > sim > sim (ciência com texto de anexos) > tipo > município. Enviar uma foto de texto fictício: resposta "Recebi seu arquivo...". Concluir e confirmar o registro.
+3. Painel > Pedidos e manifestações > item: bloco "Anexos do cidadão" com estado, texto extraído, Ver, Baixar original, Reprocessar, Apagar. O estado muda de "Recebido" para "Processado" sozinho.
+4. Enviar áudio de voz e vídeo curto: transcrição (`[Fala]`) e texto dos quadros.
+5. Enviar foto antes da ciência ou fora de coleta: recusa. Denúncia: "quero denunciar" > sim > ciência de sigilo parcial > município > relato > confirmar; no painel aparece com tipo "Denúncia" e sem telefone. Enviar foto na denúncia: recusa.
+6. Retenção: `UPDATE operacao."Anexo" SET "recebidoEm" = now() - interval '25 hours' WHERE "processoId" IS NULL` e esperar a varredura horária (ou reiniciar o backend e chamar `varrer`).
+
+## Resultados dos comandos
+
+- Backend: `npx tsc --noEmit` ok; `npm run lint` (oxlint) sem avisos; `npm test` 245 passaram (2 xfail esperados); `npm run test:e2e` 56 passaram. Corrigido um teste que dependia do relógio (`avancar(null, frase, 1)`: o carimbo de tempo contendo "192" quebrava o teste de urgência, independente desta entrega).
+- Python: `python -m unittest discover -s tests` 33 testes ok (incluindo OCR real com Tesseract); `ruff check` sem erros nos arquivos novos (restam avisos antigos em `comprovante.py` e `ingestao/`).
+- Frontend: `npm run lint` ok. `npx tsc --noEmit` só acusa 2 erros antigos (`informativos` e `solicitacoes` layouts, `LayoutRoutes`). `npm test` falha antes de rodar: o Node 22 local não tem suporte a TypeScript (`ERR_NO_TYPESCRIPT`), igual antes da mudança.
+
+## Pendências e riscos
+
+- Verificado localmente com Docker: a imagem do `backend-python` constrói (Tesseract 5.3, ffmpeg 5.1, Whisper `small` embutido, Python 3.14), os 33 testes passam dentro dela, o Whisper roda offline como usuário `python-app` e o ffmpeg lê um vídeo fictício. `av` foi fixado em 16.1.0 porque a 19.x quebra o faster-whisper 1.2.1 (`metadata_errors`). Não verificado: o fluxo real com a Meta, tempo do Whisper em fala real, compose completo e a VPS. Testes unitários usam ferramentas falsas, exceto OCR (real).
+- Medir o tempo do Whisper `small` em 2 vCPU. Áudio longo pode cair em `FALHOU / TEMPO_ESGOTADO` (reprocessar não resolve se for sempre longo).
+- A tarefa em segundo plano de vídeo pode ocupar a vaga por até 30 min; uma tarefa nova espera.
+- Memória: `mem_limit: 2g` no Python; Whisper `small` int8 usa cerca de 1 GB mais o ffmpeg. Ajustar conforme medição.
+- Migração e permissões só rodam no deploy; `docker/postgres` inicial não foi alterado (o `GRANT` vai na migração).
+- Sem antivírus (decisão do usuário). Texto extraído é exibido como texto puro.
+
+# Parte 5: chat web, OpenAI no WF-06, RAG com geração (17/12/2026)
+
+## O que foi feito por história
+
+| História | Estado | Resumo |
+|---|---|---|
+| F-19 PDF sem acentos quebrados | Feita | `backend-python/ingestao/extrair.py`: `pypdf`, depois `pdftotext -enc UTF-8` (poppler), depois OCR (`pdftoppm` + Tesseract `por+eng`, até 40 páginas). Cada resultado passa por `texto_legivel` (proporção de CJK, U+FFFD, uso privado, controle e mojibake `Ã§` acima de 1% reprova). Só texto aprovado é indexado; senão `ErroIngestao` com motivo legível. PDF bom não chama poppler nem OCR. `poppler-utils` entrou no `Dockerfile`. Aviso "Confira os trechos extraídos depois do cadastro" na tela do acervo. Reindexação pela rota existente `POST /documentos/:id/reindexar` (a persistência já troca os trechos antigos pelos novos). |
+| F-20 WF-02 gera resposta | Feita | `buscar-trechos` com `limite: 5`; novo nó "Gerar resposta" chama `POST /chatbot/ferramentas/responder-duvida`. O backend (`IaService.responderDuvida`) manda à OpenAI só a pergunta mascarada e os trechos; exige JSON `{encontrou, resposta, fontes[]}`; sem base devolve "Não encontrei base..." com o Fale Cidadão; a fonte (título) é montada no código, não pelo modelo; resposta com "apto/inapto" é descartada. Sem chave, erro, tempo ou sem trecho: `{ok:false}` e o WF-02 usa o trecho cru de antes. Contrato `mensagem`/`fontes` igual. Prompt trata pergunta e trechos como dado. |
+| F-21 Registro de uso | Feita | Tabela `operacao."UsoOpenAi"` (migração `20261220000000_uso_openai`, também no `docker/deploy-vps.sh`): data, canal, workflow, etapa, modelo, tokens, custo estimado, duração, sucesso, código curto de erro, versão do prompt. Preço e modelo em `OPENAI_MODELO`, `OPENAI_PRECO_ENTRADA`, `OPENAI_PRECO_SAIDA`. Falha de gravação só loga o nome do erro. Sem limite nem teto. |
+| F-22 OpenAI no WF-06 | Feita | Ferramenta `POST /chatbot/ferramentas/classificar`. No WF-06, só quando as regras não entendem (`precisa_ia`), no passo `assunto` ou `mais`, depois do aviso inicial, o nó chama a ferramenta e volta ao "Aplicar regras" com o resultado (nó "Voltar às regras?"). O resultado é validado (cenário e tipo só das listas; nunca Denúncia). Texto com cara de denúncia (`PARECE_DENUNCIA`) vai direto ao tipo Denúncia, sem OpenAI. Falha, sem chave ou resposta fora do esquema: aviso simples e menu numerado (passo `menu`, agora aceito em `orquestracao.ts`). Urgência, "cancelar" e "menu" nunca chamam a OpenAI. O aviso inicial agora cita o provedor externo. Canal (`WHATSAPP`/`WEB`) vai no pedido ao WF-06. |
+| F-23 Chat web | Feita | Backend: `WebController` (`/chatbot/web/mensagem`, `estado`, `apagar`, `minuta`), protegido por `ChatbotGuard`; chama `ConversaService.responder(..., {web:true})`, o mesmo ponto do WhatsApp (as duas chamadas ao n8n foram extraídas para `fluxo-n8n.ts`). Pergunta de telefone vira "Qual telefone com DDD? Por exemplo: 65 99999-0000." e nunca oferece o número do WhatsApp. Frontend: página `/atendimento/conversa` (`conversa-web.tsx`, `guardado.ts`) com `sessionStorage` por aba, 10 min, recarregar reabre, aviso de encerramento, "Apagar esta conversa", texto sempre como texto. Rotas do Next em `app/api/conversa/*` guardam `NODE_API_URL` e `CHATBOT_API_TOKEN` (adicionado ao serviço `frontend` no `compose.yaml`); o navegador não vê token nem chave do n8n. UUID v4 validado no Next e no Nest. |
+| F-24 Consulta de protocolo no web | Feita | `ConversaService.consultarNoWeb`: só pelo protocolo (qualquer protocolo existente), resposta só com "Situação" (e o veredito da triagem quando já publicado), sem texto da resposta, nome, telefone, relato ou anexos. Formato inválido, inexistente e denúncia sem decisão têm a mesma frase. Limite de 10 consultas em 10 min **por sessão** (sem limite por IP, decisão do usuário). Verificação do protocolo: `MT-` + 12 caracteres de `randomBytes` em base 32 (`gerarProtocolo`, `prisma-processo.repository.ts`), **não é sequencial**; nada foi trocado. O WhatsApp segue como antes (só protocolos da própria sessão). O WF-06 passa `canal` à ferramenta `consultar`. |
+| F-25 Minuta | Feita | "comprovante" virou "minuta" em código, PDF, rotas, testes e docs novos: `minuta.ts`, `minuta.py`, `POST /minuta` do Python, chave Redis `chatbot:wa:minuta:*`, nome do arquivo `minuta-<protocolo>.pdf`, título "Minuta de triagem". O PDF diz que não é decisão e que o gestor decide apto ou inapto, e traz o prazo em dias úteis. No web: botão "Baixar minuta" (`GET /chatbot/web/minuta?sessao=`), gerada em memória, disponível por 5 min só para a sessão que registrou; manifestação e denúncia não geram minuta. Resta "comprovante" apenas em `docs/` antigos (qa.md, backlog, requisitos, implementacao anteriores, `docs/rag/inventario-fontes.md`), que são registro histórico. |
+| F-26 Relatório de uso | Feita (SQL) | Consultas em `docs/uso-openai.md` (por dia e canal, por workflow/etapa/modelo, erros, pico). Sem tela. |
+| F-27 Anexos pelo web | Não feita | Não coube. O texto de ciência no web diz que fotos, áudios e vídeos ainda não são aceitos neste canal (`TEXTO_ANEXOS_WEB`). |
+
+### Correções do QA da Parte 4
+
+- **M-1** (`whatsapp.controller.ts`, `conversa.service.ts`): depois do download, `conciliarAnexo(sessaoRef, inicio)` toma a trava e, se a coleta acabou nesse meio tempo, liga o anexo ao item registrado depois do início do download (`registrado.em >= inicio`) ou o descarta. Sem trava durante o download (que pode levar 60 s).
+- **M-2** (`midia/processar.py`, `midia/worker.py`): `retomar_segundo_plano` roda uma vez ao iniciar o consumidor (único) e volta `EM_SEGUNDO_PLANO` para `TEMPO_ESGOTADO`, o que o devolve à fila de segundo plano.
+- **M-3** (`anexo.service.ts`, `anexo.controller.ts`): `GET /painel/itens/:id/anexos` grava `AcessoAnexo` com ação `VER_TEXTO` quando devolve texto extraído, no máximo uma vez a cada 10 min por usuário e anexo (a tela consulta a lista sozinha enquanto processa).
+- **B-5**: `anexos.tsx` revoga a URL do blob 30 s depois do clique.
+
+## Arquivos principais
+
+- Backend: `src/modules/ia/` (`ia.service.ts`, `uso-openai.service.ts`, `mascarar.ts`, `ia.module.ts`, spec), `chatbot/web.controller.ts`, `chatbot/fluxo-n8n.ts`, `chatbot/minuta.ts`, `chatbot/ferramentas.controller.ts`, `chatbot/conversa.service.ts`, `chatbot/orquestracao.ts`, `chatbot/whatsapp.controller.ts`, `item/` (consulta sem sessão), `anexo/`, `config/env.schema.ts`, `prisma/schema.prisma` e migração `20261220000000_uso_openai`.
+- n8n: `WF-02.json` (nó "Gerar resposta"), `WF-06.json` (IA, `Voltar às regras?`, aviso, canal), `n8n/README.md`.
+- Python: `ingestao/extrair.py`, `minuta.py`, `midia/`, `Dockerfile`, testes.
+- Frontend: `app/(acesso_cidadao)/atendimento/conversa/`, `app/api/conversa/`, `app/(acesso_gestor)/acervo/formulario.tsx`, `manifestacoes/[id]/anexos.tsx`, links na home e no chat antigo.
+- Infra: `compose.yaml` (`OPENAI_MODELO`, preços, `CHATBOT_API_TOKEN` no frontend), `.env.example`, `docker/deploy-vps.sh`.
+- Docs: `docs/decisoes.md` (OpenAI no WF-06), `docs/uso-openai.md`.
+
+## Decisões técnicas
+
+- **A OpenAI é chamada pelo backend, não por um nó do n8n.** O WF-06 e o WF-02 decidem quando (orquestração) e chamam ferramentas do NestJS. Motivo: a chave fica num só lugar, o registro de uso (F-21), a máscara, o esquema de saída e a versão do prompt ficam em TypeScript testável, e não é preciso credencial nova no n8n. A "OpenAI orquestrando" do pedido foi lida como "n8n orquestra, OpenAI classifica e redige".
+- **Classificação só do texto livre do começo da conversa**, e só quando as regras fixas não entendem. Manifestação e relato coletados depois não vão à OpenAI (menos exposição que o permitido). O WF-02 manda à OpenAI a pergunta já mascarada pelo WF-01 (e mascara de novo no backend) e os trechos públicos do acervo.
+- Mascaramento em `mascarar.ts` com as mesmas duas expressões do WF-01.
+- Esquema da classificação em `classificacaoSchema` (zod): é o "dicionário de resposta" do RF10 para a IA. Versões de prompt: `classificar-v1`, `responder-v1` (RF12, gravadas em F-21).
+- Web: `destino` vazio e opção `{web:true}`; o estado e a trava são os do WhatsApp. O telefone do web vem do passo `telefone` com `recusouNumero: true` (já existia), então não há campo novo no estado.
+- Timeouts: OpenAI 6 s; chamada de dúvida (WF-01 + acervo + geração) 20 s; orquestração 12 s. O aviso "Recebi sua mensagem" do WhatsApp (7 s) continua.
+- O chat novo está em `/atendimento/conversa`. `/atendimento` (trilha anônima e formulário do CEAF) **não foi removido**, como pedido; a home aponta o botão principal para a conversa e o chat antigo ganhou o link "Conversa".
+
+## Divergências do backlog
+
+- A consulta no web mostra só a situação, sem o texto da resposta aprovada (o backlog F-24 admitia o texto; o usuário pediu "só a situação, sem dados pessoais").
+- F-24: sem limite por IP (o backlog sugeria 10 em 10 min por IP; o usuário disse "sem limite por IP"). Só por sessão, que se burla trocando o UUID.
+- A mensagem de telefone no web é "Qual telefone com DDD? Por exemplo: 65 99999-0000." (um texto só).
+- Campos extraídos pela OpenAI: só assunto, cenário e tipo de manifestação. Município e relato continuam sendo perguntados (mais simples e menos dado ao provedor).
+- Mensagem espontânea de encerramento por inatividade não existe no web; o chat avisa ao reabrir ou ao enviar depois de 10 min (cronômetro no navegador, o servidor descarta pela mesma regra).
+- A minuta no web fica 5 min (TTL do Redis) e pode ser baixada de novo nesse prazo.
+- "Aposentadoria" da trilha anônima e do CEAF: mantidas.
+
+## Como testar manualmente
+
+1. Aplicar a migração (`deploy-vps.sh` já faz) e subir o compose. `OPENAI_API_KEY` precisa estar no backend.
+2. PDF: cadastrar no acervo um PDF gerado por "Imprimir, Salvar como PDF" do navegador com "terapêutica". O trecho deve sair legível (conferir em Acervo, ficha do documento). Documento antigo quebrado: reindexar.
+3. WF-02: no WhatsApp ou web, com acervo carregado, perguntar algo coberto: resposta curta com "Fonte: título". Sem `OPENAI_API_KEY`: trecho cru com "Fonte".
+4. WF-06: mandar "oi", depois "o posto me tratou mal ontem". Primeira resposta traz o aviso do provedor externo. Depois, `SELECT * FROM operacao."UsoOpenAi" ORDER BY em DESC` mostra a chamada sem conteúdo. "quero denunciar um desvio" não gera linha de uso.
+5. Web: abrir `/atendimento/conversa`, "preciso de uma consulta com ortopedista", seguir até o resumo (a pergunta é "Qual telefone com DDD?"), confirmar, "Baixar minuta". Recarregar antes de 10 min mantém a conversa. "Apagar esta conversa" limpa. Consultar protocolo: "consultar protocolo" e o número.
+6. Re-importar os workflows (`n8n/workflows`) no n8n da VPS: WF-02 e WF-06 mudaram.
+
+## Resultados dos comandos
+
+- Backend: `npx tsc --noEmit` ok; `npm run lint` sem avisos; `npm test` 297 passaram (2 xfail esperados); `npm run test:e2e` 56 passaram. Antes da suíte, `prisma generate` (rodado) regenerou o cliente com `UsoOpenAi`.
+- Python (venv local, sem Whisper): `pytest tests` 40 passaram; `ruff check` só com 2 avisos antigos de estilo. As suítes de OCR real e `pdftotext` real rodaram com Tesseract e poppler da máquina.
+- Frontend: `npx eslint app` sem avisos; `npx tsc --noEmit` só os 2 erros antigos (`informativos` e `solicitacoes` layouts). `npm test` não roda aqui (Node sem `--experimental-strip-types`, igual antes); o teste novo `tests/conversa-guardado.test.mjs` foi validado compilando `guardado.ts` à parte (3 passaram).
+
+## Pendências e riscos
+
+- Não testei com a OpenAI real, com o n8n real nem com a Meta. Testes usam `fetch` simulado e rodam o JavaScript dos nós do WF-06 e WF-02 contra o serviço. É preciso reimportar os workflows e testar o fluxo na VPS.
+- Imagem do Python precisa ser reconstruída (poppler). Não construí a imagem Docker nesta rodada.
+- Sem PDF real quebrado para reproduzir "terap锚utica": o teste simula a falha do `pypdf` e confere a cascata. Vale testar com o PDF do relato.
+- Sem limite por IP, sem teto de gasto e sem CAPTCHA (decisões do usuário, R-20 do backlog): qualquer pessoa pode gerar custo na OpenAI pelo `/atendimento/conversa`. Só o limite por sessão (30 mensagens em 10 min, 3 registros por dia) vale e se burla trocando o UUID. Reavaliar com `docs/uso-openai.md`.
+- `PARECE_DENUNCIA` é uma lista de palavras: uma denúncia sem essas palavras, escrita como primeira mensagem, pode ir mascarada à OpenAI para classificar. O aviso inicial diz o que vai ao provedor.
+- Lacunas do backlog que continuam abertas e que o PO deve decidir: RF02 (PDF, DOCX etc. enviados pelo cidadão), RF07 (painéis no Superset), RF08 (minuta gerencial do gestor), RF10 formal, RF11 (PEAS). O RF10 está parcialmente atendido pelo esquema da classificação.
+- F-27 (anexos no web) fica para outra rodada. A trilha anônima e o formulário do CEAF seguem ativos; falta o QA validar se o chat novo cobre C-01, C-04, C-05, C-06, C-08, C-10 e C-11 antes de remover.
+- O erro `ENCERRADO` mostrado no web depende do relógio do navegador.
+
+## Parte 5: correções depois do QA (17/12/2026)
+
+- **A-1 (denúncia e OpenAI):** o WF-06 só manda à OpenAI texto de até 120 caracteres (`LIMITE_IA`; a ferramenta `classificar` também recusa mais que isso). Texto mais longo cai no menu sem IA. A lista `PARECE_DENUNCIA` foi ampliada (cobra, extorsão, ameaça, maus-tratos, discriminação, esquema, vende, etc.) e passou a valer também no passo `duvida`: texto com cara de denúncia não segue para a resposta gerada, e sim para a confirmação do tipo Denúncia. O aviso inicial (WF-06 e `conversa-web.tsx`) agora diz só o que é verdade: mensagens curtas não reconhecidas e perguntas sobre serviços vão à OpenAI, sem e-mails nem números longos, e quem diz "denúncia" tem o relato fora da IA. Risco que fica: denúncia curta sem nenhuma palavra da lista, na 2ª mensagem, ainda pode ser classificada pela OpenAI.
+- **A-2 (consulta web):** `consultar` do repositório devolve também `tipo`; denúncia sem resposta publicada responde com a mesma frase de protocolo inexistente.
+- **Consulta sem limite (decisão do usuário):** removido o limite de 10 consultas em 10 min por sessão da F-24. Continua só a situação, protocolo imprevisível e formato validado antes do banco. Substitui o que a tabela da Parte 5 dizia sobre limite por sessão.
+- **M-1:** a partir da 32ª mensagem em 10 min o web recebe o aviso de limite em vez de resposta vazia (o WhatsApp mantém o aviso único).
+- **M-2:** `texto_legivel` também reprova texto com proporção de vogais fora de 30% a 65% (a partir de 20 letras; textos curtos não são reprovados). O `\f` do `pdftotext` virou quebra de parágrafo e não conta como caractere estranho.
+- **Baixos:** resposta da OpenAI fora do esquema agora grava `sucesso=false` com `RESPOSTA_INVALIDA`; novo `backend-python/requirements-dev.txt` (pytest e ruff).
+- **Testes:** `qa-parte5.spec.ts` sem `it.fails`; novos testes de texto longo e do limite no web.
+- **Resultados:** backend `tsc` ok, `lint` sem avisos, `vitest` 304 passaram (2 xfail esperados); Python `pytest` 40 passaram.
+
+## Deploy sem build na VPS (GHCR)
+
+Medições locais do `backend-python` sem cache (legacy builder): total 147 s; apt (Tesseract, poppler, ffmpeg) ~45 s; pip ~40 s (todas as dependências têm wheel, incluindo `av` e Pillow, sem compilação); download do modelo Whisper `base` ~12 s. Imagem 1,89 GB, 542 MB com `gzip -1`. Causa da explosão: o envio por `docker save | ssh` a ~0,5 MB/s (backend-node 13 min, backend-python acima de 15 min); o build no runner leva ~6 min.
+
+- `deploy-develop.yml`: job `construir` publica no GHCR com `buildx bake` e cache de registro por serviço, em paralelo a `validar`; `implantar` faz pull só das imagens ausentes via SSH, com token por stdin e `DOCKER_CONFIG` temporário. Build de `validar` só fora de develop. Timeouts: job 25 min, passo 20 min, 10 min por pull.
+- `compose-deploy.py <sha> <prefixo>`: tag `ghcr.io/<dono>/<repo>/<serviço>:<sha>`; `deploy-vps.sh` recebe o prefixo, confere as imagens, mantém migrations, rollback e limpeza (nunca volumes).
+- Python: `mem_limit: 1g`, Whisper `base` (`WHISPER_MODELO`). Divisão leve/pesado não feita: com o registro, o cache de camadas já faz o pull das camadas pesadas só uma vez.
+- Verificado: `compose config`, `compose-deploy.py`, `bash -n`, parse YAML. buildx, actionlint e shellcheck indisponíveis localmente; o fluxo de bake e pull só valida no CI.

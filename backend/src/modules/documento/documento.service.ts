@@ -12,8 +12,10 @@ import { FILA_INGESTAO } from '../../infra/fila/filas.js';
 import { CatalogoRepository } from '../catalogo/repositories/catalogo.repository.js';
 import type { CreateDocumentoDto } from './dto/create-documento.dto.js';
 import type { GetDocumentosQueryDto } from './dto/get-documentos-query.dto.js';
+import type { GetIngestaoQueryDto } from './dto/get-ingestao-query.dto.js';
 import type { GetTrechosQueryDto } from './dto/get-trechos-query.dto.js';
 import type { UpdateDocumentoDto } from './dto/update-documento.dto.js';
+import type { OrigemDoJob } from './repositories/documento.repository.js';
 import { DocumentoRepository } from './repositories/documento.repository.js';
 import { tiposDocumento } from './tipos.js';
 
@@ -96,8 +98,9 @@ export class DocumentoService {
       throw new ApplicationError(500, 'Falha de persistência.', erro);
     }
     try {
-      await this.fila.publish(FILA_INGESTAO, mensagemIngestao(documento));
+      await this.enfileirar(documento);
     } catch (erro) {
+      if (erro instanceof ApplicationError) throw erro;
       throw new ApplicationError(
         503,
         'O documento foi salvo, mas a indexação não foi enfileirada.',
@@ -137,22 +140,64 @@ export class DocumentoService {
     return { documento, stream };
   }
 
+  listarIngestao(query: GetIngestaoQueryDto) {
+    return this.documentos.listarJobs(query);
+  }
+
   async reindexar(id: string) {
     const documento = await this.buscar(id);
     if (!documento.ativo)
       throw new ApplicationError(422, 'Ative o documento antes de reindexar.');
     try {
-      const mensagemId = await this.fila.publish(
-        FILA_INGESTAO,
-        mensagemIngestao(documento),
-      );
-      return { documentoId: id, mensagemId };
+      return await this.enfileirar(documento);
     } catch (erro) {
+      if (erro instanceof ApplicationError) throw erro;
       throw new ApplicationError(
         503,
         'A indexação não foi enfileirada. Tente de novo.',
         erro,
       );
+    }
+  }
+
+  private async enfileirar(documento: OrigemDoJob) {
+    const { job, novo } = await this.documentos.abrirJob(documento);
+    if (!novo) {
+      return {
+        documentoId: documento.id,
+        jobId: job.id,
+        versao: job.versao,
+        situacao: job.situacao,
+        repetido: true,
+        mensagemId: null,
+      };
+    }
+    try {
+      const mensagemId = await this.fila.publish(FILA_INGESTAO, {
+        ...mensagemIngestao(documento),
+        jobId: job.id,
+        versao: job.versao,
+      });
+      await this.documentos.registrarFila(job.id, mensagemId);
+      return {
+        documentoId: documento.id,
+        jobId: job.id,
+        versao: job.versao,
+        situacao: job.situacao,
+        repetido: false,
+        mensagemId,
+      };
+    } catch (erro) {
+      try {
+        await this.documentos.marcarFalha(
+          job.id,
+          'FILA_INDISPONIVEL',
+          'A indexação não foi enfileirada.',
+        );
+      } catch {
+        // A resposta segue a falha da fila. O job aberto expira e libera nova tentativa.
+      }
+      throw erro;
     }
   }
 

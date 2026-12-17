@@ -1,6 +1,8 @@
 // Contrato com o worker Python: os dois lados usam estes streams e o mesmo grupo.
 export const FILA_INGESTAO = 'ingestao:documentos';
 export const FILA_FALHAS = 'ingestao:falhas';
+/** Anexos de mídia (OCR e transcrição): consumidos pelo backend-python. */
+export const FILA_ANEXOS = 'anexos:processar';
 export const GRUPO_INGESTAO = 'workers';
 
 export const CAMPO_DADOS = 'dados';

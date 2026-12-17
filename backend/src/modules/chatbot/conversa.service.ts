@@ -4,18 +4,21 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
-import { cenarios, situacoes, vereditos } from '../item/item.js';
-import type { Comprovante } from './comprovante.js';
+import { cenarios, TIPO_DENUNCIA } from '../item/item.js';
+import { AnexoService } from '../anexo/anexo.service.js';
+import type { Minuta } from './minuta.js';
 import {
   avancar,
   AVISO_TRIAGEM,
   avisoSomenteTexto,
   emColeta,
   MENU,
+  TEXTO_ANEXOS,
   type Conversa,
   type Passo,
 } from './conversa.js';
@@ -41,6 +44,15 @@ const AVISO_LIMITE =
   'Você enviou muitas mensagens. Aguarde alguns minutos para continuar. Em caso de emergência, ligue 192.';
 const ENCERRADO_POR_TEMPO =
   'Encerrei o atendimento por falta de resposta. Os dados não confirmados foram apagados; o que já foi registrado continua.';
+const PERGUNTA_NUMERO =
+  /Posso usar o número \[\[telefone\]\] para contato\?(?:\n1\. Sim\n2\. Não| \(sim ou não\))?/;
+/** No web não há número do cidadão: pergunta-se o telefone (RF-61). */
+const PERGUNTA_TELEFONE_WEB =
+  'Qual telefone com DDD? Por exemplo: 65 99999-0000.';
+/** Neste canal ainda não há botão de anexo: a ciência não pode prometer o que não existe. */
+const TEXTO_ANEXOS_WEB =
+  'Neste canal ainda não é possível enviar fotos, áudios ou vídeos. Envie só dados fictícios.';
+const CONSULTA_NAO_ENCONTRADA = 'Não encontrei um registro com esse protocolo.';
 const CONTINGENCIA = 'Estou com uma instabilidade. Responda pelo menu.';
 const SEM_DUVIDAS = 'Não consigo responder dúvidas agora. Tente mais tarde.';
 
@@ -59,8 +71,7 @@ const chaveDoEstado = (sessaoRef: string) => `chatbot:wa:conversa:${sessaoRef}`;
 const chaveDaTrava = (sessaoRef: string) => `chatbot:wa:trava:${sessaoRef}`;
 const chaveDoRegistrado = (sessaoRef: string) =>
   `chatbot:wa:registrado:${sessaoRef}`;
-const chaveDoComprovante = (sessaoRef: string) =>
-  `chatbot:wa:comprovante:${sessaoRef}`;
+const chaveDaMinuta = (sessaoRef: string) => `chatbot:wa:minuta:${sessaoRef}`;
 const chaveDaUrgencia = (sessaoRef: string) =>
   `chatbot:wa:urgencia:${sessaoRef}`;
 
@@ -92,6 +103,9 @@ export class ConversaService {
   constructor(
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(ItemService) private readonly itens: ItemService,
+    @Optional()
+    @Inject(AnexoService)
+    private readonly anexos?: AnexoService,
   ) {}
 
   /**
@@ -105,6 +119,7 @@ export class ConversaService {
     duvida: Duvida,
     orquestrar: Orquestrar,
     destino?: string,
+    { web = false }: { web?: boolean } = {},
   ): Promise<string> {
     // M-7: a urgência não espera a mensagem anterior terminar.
     if (texto !== null && (await this.ocupada(sessaoRef))) {
@@ -125,6 +140,7 @@ export class ConversaService {
           !(await this.jaRegistrado(sessaoRef, emCurso));
         await this.redis.client.del(chaveDoEstado(sessaoRef));
         await this.redis.client.zrem(PRAZOS, sessaoRef);
+        await this.descartarAnexos(sessaoRef);
         return interrompida
           ? `${urgencia.resposta}\n\nA coleta foi interrompida e nada foi registrado.`
           : urgencia.resposta;
@@ -150,7 +166,7 @@ export class ConversaService {
       const urgente = fixo?.acao === 'responder' && fixo.urgente;
       const mensagens = await this.contarMensagem(sessaoRef);
       if (!urgente && mensagens > LIMITE_MENSAGENS)
-        return mensagens === LIMITE_MENSAGENS + 1 ? AVISO_LIMITE : '';
+        return web || mensagens === LIMITE_MENSAGENS + 1 ? AVISO_LIMITE : '';
 
       let { conversa, resposta } = urgente
         ? { conversa: fixo.conversa, resposta: fixo.resposta }
@@ -162,6 +178,7 @@ export class ConversaService {
             duvida,
             orquestrar,
             destino,
+            web,
           )));
       // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
       if (!urgente && !gravado)
@@ -169,9 +186,17 @@ export class ConversaService {
           sessaoRef,
           atual,
         )) ?? { conversa, resposta });
+      // Coleta que terminou sem registro: os arquivos soltos não ficam.
+      if (emColeta(estado.conversa) && !emColeta(conversa))
+        await this.descartarAnexos(sessaoRef);
       if (venceu && !urgente)
         resposta = `${ENCERRADO_POR_TEMPO}\n\n${resposta}`;
 
+      if (web && conversa?.passo === 'telefone' && !conversa.recusouNumero) {
+        conversa = { ...conversa, recusouNumero: true };
+        resposta = resposta.replace(PERGUNTA_NUMERO, PERGUNTA_TELEFONE_WEB);
+      }
+      if (web) resposta = resposta.replace(TEXTO_ANEXOS, TEXTO_ANEXOS_WEB);
       resposta = resposta.replaceAll(
         '[[telefone]]',
         destino ?? 'deste WhatsApp',
@@ -219,6 +244,7 @@ export class ConversaService {
           const salvo = await this.redis.client.get(chave);
           await this.redis.client.del(chave);
           await this.redis.client.zrem(PRAZOS, sessaoRef);
+          await this.descartarAnexos(sessaoRef);
           const destino = salvo && (JSON.parse(salvo) as Estado).destino;
           if (destino) await avisar(destino, ENCERRADO_POR_TEMPO);
         });
@@ -226,6 +252,75 @@ export class ConversaService {
         this.registrarFalha('encerrar', erro);
       }
     }
+  }
+
+  /**
+   * F-09: só há anexo com coleta ativa, ciência dada e tipo conhecido. Denúncia
+   * ainda não aceita arquivo (F-18).
+   */
+  async situacaoParaAnexo(
+    sessaoRef: string,
+  ): Promise<'ok' | 'sem_coleta' | 'responder_antes' | 'denuncia'> {
+    const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+    const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
+    const conversa = estado?.conversa ?? null;
+    if (
+      !conversa ||
+      !emColeta(conversa) ||
+      conversa.passo === 'protocolo' ||
+      (!!estado?.expiraEm && Date.now() > estado.expiraEm)
+    )
+      return 'sem_coleta';
+    if (conversa.tipo === TIPO_DENUNCIA) return 'denuncia';
+    return ['cenario', 'ciencia', 'tipo'].includes(conversa.passo)
+      ? 'responder_antes'
+      : 'ok';
+  }
+
+  /**
+   * M-1: o download pode terminar depois de o cidadão confirmar, cancelar ou ser
+   * interrompido. Se a coleta acabou nesse meio tempo, o anexo recém-gravado é
+   * ligado ao item registrado depois do início do download, ou descartado.
+   */
+  async conciliarAnexo(sessaoRef: string, inicio: number) {
+    await this.comTrava(sessaoRef, async () => {
+      if ((await this.situacaoParaAnexo(sessaoRef)) !== 'sem_coleta') return;
+      const salvo = await this.redis.client.get(chaveDoRegistrado(sessaoRef));
+      const feito = salvo
+        ? (JSON.parse(salvo) as { operacaoId: string; em?: number })
+        : null;
+      if (feito?.em !== undefined && feito.em >= inicio)
+        await this.anexos
+          ?.vincular(sessaoRef, feito.operacaoId)
+          .catch((erro: unknown) =>
+            this.registrarFalha('vincular anexos a', erro),
+          );
+      else await this.descartarAnexos(sessaoRef);
+    });
+  }
+
+  /** Web: "Apagar esta conversa" (RN-67). Descarta coleta e anexos não confirmados. */
+  async apagar(sessaoRef: string) {
+    await this.comTrava(sessaoRef, async () => {
+      await this.redis.client.del(chaveDoEstado(sessaoRef));
+      await this.redis.client.zrem(PRAZOS, sessaoRef);
+      await this.descartarAnexos(sessaoRef);
+    });
+  }
+
+  /** Web: a coleta ainda vale (menos de 10 minutos sem mensagem)? */
+  async coletaAtiva(sessaoRef: string) {
+    const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+    const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
+    return !!estado?.expiraEm && Date.now() <= estado.expiraEm;
+  }
+
+  private async descartarAnexos(sessaoRef: string) {
+    await this.anexos
+      ?.descartar(sessaoRef)
+      .catch((erro: unknown) =>
+        this.registrarFalha('descartar anexos de', erro),
+      );
   }
 
   /** Ferramenta do n8n: grava o resumo guardado, nunca o que o n8n mandar. */
@@ -236,26 +331,32 @@ export class ConversaService {
     return novo ? this.registrarComLimite(novo) : undefined;
   }
 
-  /** Ferramenta do n8n e contingência: situação de um item do próprio número. */
-  async consultar(sessaoRef: string, protocolo: string) {
-    const item = await this.itens.consultar(protocolo, sessaoRef);
+  /** O repositório projeta somente campos autorizados para este canal. */
+  async consultar(sessaoRef: string, protocolo: string, web = false) {
+    const item = /^MT-[0-9A-Z]{1,40}$/.test(protocolo)
+      ? await this.itens.consultar(protocolo, sessaoRef, web)
+      : null;
     if (!item)
-      return 'Não encontrei um registro com esse protocolo para este número.';
-    if (item.resultadoTriagem && item.texto) {
-      const alcance =
-        item.resultadoTriagem === 'VIAVEL'
-          ? 'É uma triagem: o caso segue para outra área da secretaria. Não é agendamento, vaga, inscrição em lista nem concessão.'
-          : 'É uma triagem de viabilidade, não o pedido formal.';
-      return `Situação: ${vereditos[item.resultadoTriagem]}.\n\n${item.texto}\n\n${alcance}\n${AVISO_PROTOTIPO}`;
-    }
-    const base = `Situação: ${item.situacao}.`;
-    if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;
-    if (
-      item.situacao === situacoes.CORRECAO ||
-      item.situacao === situacoes.REPROVADO
-    )
-      return `${base}\nPara continuar, abra um novo registro.`;
-    return base;
+      return web
+        ? CONSULTA_NAO_ENCONTRADA
+        : 'Não encontrei um registro com esse protocolo para este número.';
+    const data = item.atualizadoEm.toLocaleString('pt-BR', {
+      timeZone: 'America/Cuiaba',
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    return [
+      'Situação: ' + item.situacao + '.',
+      'Último andamento em ' + data + '.',
+      ...item.pendencias,
+      ...(item.minuta_resposta
+        ? [
+            item.minuta_resposta,
+            'Esta resposta administrativa não garante atendimento nem substitui decisão oficial.',
+          ]
+        : []),
+      AVISO_PROTOTIPO,
+    ].join('\n');
   }
 
   private async conduzir(
@@ -265,7 +366,51 @@ export class ConversaService {
     duvida: Duvida,
     orquestrar: Orquestrar,
     destino?: string,
+    web = false,
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    const consulta = /^consultar\s+(MT-\S*)$/i.exec(texto?.trim() ?? '');
+    if (consulta) {
+      const resposta = await this.consultar(
+        sessaoRef,
+        consulta[1].toUpperCase(),
+        web,
+      ).catch(() => 'Não consegui consultar agora. Tente novamente.');
+      return { conversa: atual, resposta };
+    }
+    // Complementos nunca seguem ao modelo ou a um fluxo de classificação.
+    if (texto && /^complementar\b/i.test(texto.trim())) {
+      const partes =
+        /^complementar\s+(MT-[A-Z0-9]{1,40})\s+(\d{1,9})\s+([\s\S]{1,2000})$/i.exec(
+          texto.trim(),
+        );
+      if (!partes)
+        return {
+          conversa: atual,
+          resposta:
+            'Consulte o protocolo e envie o comando indicado com a informação solicitada (até 2.000 caracteres).',
+        };
+      try {
+        const protocolo = partes[1].toUpperCase();
+        const ok = await this.itens.complementar(
+          protocolo,
+          sessaoRef,
+          Number(partes[2]),
+          partes[3],
+        );
+        return {
+          conversa: atual,
+          resposta: ok
+            ? 'Complemento recebido no protocolo ' + protocolo + '.'
+            : 'Não encontrei essa pendência nesta conversa. Consulte o protocolo na conversa de origem.',
+        };
+      } catch {
+        return {
+          conversa: atual,
+          resposta:
+            'Não consegui confirmar o complemento. Reenvie o mesmo comando.',
+        };
+      }
+    }
     let decisao: Decisao;
     try {
       decisao = await orquestrar({
@@ -277,7 +422,7 @@ export class ConversaService {
         throw new Error('Ação recusada.');
     } catch (erro) {
       this.registrarFalha('conduzir', erro);
-      return this.contingencia(sessaoRef, atual, texto, destino);
+      return this.contingencia(sessaoRef, atual, texto, destino, web);
     }
     const conversa = { ...decisao.conversa, atualizadoEm: Date.now() };
     if (decisao.acao !== 'duvida')
@@ -298,6 +443,7 @@ export class ConversaService {
     atual: Conversa | null,
     texto: string | null,
     destino?: string,
+    web = false,
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
     if (texto === null)
       return { conversa: atual, resposta: avisoSomenteTexto(atual) };
@@ -322,7 +468,7 @@ export class ConversaService {
       try {
         return {
           conversa: passo.conversa,
-          resposta: await this.consultar(sessaoRef, passo.protocolo),
+          resposta: await this.consultar(sessaoRef, passo.protocolo, web),
         };
       } catch (erro) {
         this.registrarFalha('consultar', erro);
@@ -373,21 +519,28 @@ export class ConversaService {
     if (!feitos.includes(novo.operacaoId) && feitos.length >= LIMITE_REGISTROS)
       return null;
     const protocolo = await this.itens.registrar(novo);
+    await this.anexos
+      ?.vincular(novo.sessaoRef, novo.operacaoId)
+      .catch((erro: unknown) => this.registrarFalha('vincular anexos a', erro));
     await this.redis.client.set(
       chaveDoRegistrado(novo.sessaoRef),
-      JSON.stringify({ operacaoId: novo.operacaoId, protocolo }),
+      JSON.stringify({
+        operacaoId: novo.operacaoId,
+        protocolo,
+        em: Date.now(),
+      }),
       'EX',
       VALIDADE_SEGUNDOS,
     );
     if (!feitos.includes(novo.operacaoId))
-      await this.guardarComprovante(novo, protocolo);
+      await this.guardarMinuta(novo, protocolo);
     await this.redis.client.sadd(chave, novo.operacaoId);
     if (!feitos.length) await this.redis.client.expire(chave, DIA_SEGUNDOS);
     return protocolo;
   }
 
   /** Dados do PDF de um registro recém-feito. Só solicitação tem PDF. */
-  private async guardarComprovante(novo: NovoItem, protocolo: string) {
+  private async guardarMinuta(novo: NovoItem, protocolo: string) {
     if (novo.fluxo !== 'solicitacao') return;
     const cenario = cenarios[novo.cenario ?? 'medicamento'];
     const dados = {
@@ -401,21 +554,27 @@ export class ConversaService {
       motivo: novo.relato,
       nome: novo.contatoNome!,
       telefone: novo.contatoTelefone!,
-    } satisfies Comprovante;
+    } satisfies Minuta;
     await this.redis.client.set(
-      chaveDoComprovante(novo.sessaoRef),
+      chaveDaMinuta(novo.sessaoRef),
       JSON.stringify(dados),
       'EX',
       5 * 60,
     );
   }
 
+  /** Web: a minuta fica disponível por 5 minutos para baixar de novo, só para quem registrou. */
+  async lerMinuta(sessaoRef: string): Promise<Minuta | null> {
+    const salvo = await this.redis.client.get(chaveDaMinuta(sessaoRef));
+    return salvo ? (JSON.parse(salvo) as Minuta) : null;
+  }
+
   /** Entrega o PDF pendente uma única vez. */
-  async retirarComprovante(sessaoRef: string): Promise<Comprovante | null> {
-    const chave = chaveDoComprovante(sessaoRef);
+  async retirarMinuta(sessaoRef: string): Promise<Minuta | null> {
+    const chave = chaveDaMinuta(sessaoRef);
     const salvo = await this.redis.client.get(chave);
     if (!salvo || !(await this.redis.client.del(chave))) return null;
-    return JSON.parse(salvo) as Comprovante;
+    return JSON.parse(salvo) as Minuta;
   }
 
   private async registrar(

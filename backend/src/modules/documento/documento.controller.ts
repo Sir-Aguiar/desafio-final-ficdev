@@ -25,6 +25,7 @@ import { DocumentoService, type ArquivoRecebido } from './documento.service.js';
 import { CreateDocumentoDto } from './dto/create-documento.dto.js';
 import { DocumentoParamsDto } from './dto/documento-params.dto.js';
 import { GetDocumentosQueryDto } from './dto/get-documentos-query.dto.js';
+import { GetIngestaoQueryDto } from './dto/get-ingestao-query.dto.js';
 import { GetTrechosQueryDto } from './dto/get-trechos-query.dto.js';
 import { UpdateDocumentoDto } from './dto/update-documento.dto.js';
 
@@ -47,6 +48,17 @@ export class DocumentoController {
   })
   listarServicos() {
     return this.documentoService.listarServicos();
+  }
+
+  @Get('ingestao')
+  @ApiOperation({
+    summary: 'Lista as indexações do acervo',
+    description:
+      'Mostra versão, situação, parâmetros e erro. Não devolve o arquivo nem a chave de armazenamento.',
+  })
+  async listarIngestao(@Query() query: GetIngestaoQueryDto) {
+    const { jobs, total } = await this.documentoService.listarIngestao(query);
+    return paginate(jobs, total, query);
   }
 
   @Get('documentos')
@@ -124,7 +136,11 @@ export class DocumentoController {
 
   @Post('documentos/:id/reindexar')
   @HttpCode(202)
-  @ApiOperation({ summary: 'Enfileira novamente o original do acervo' })
+  @ApiOperation({
+    summary: 'Enfileira novamente o original do acervo',
+    description:
+      'Se já houver indexação na fila ou em processamento, devolve a mesma tentativa e não publica outra mensagem.',
+  })
   reindexar(@Param() params: DocumentoParamsDto) {
     return this.documentoService.reindexar(params.id);
   }

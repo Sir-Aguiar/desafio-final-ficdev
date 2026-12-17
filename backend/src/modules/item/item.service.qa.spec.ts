@@ -19,9 +19,12 @@ function ambiente(solicitacao = false) {
         textoResposta: estado.texto,
         resultadoTriagem: null,
         processo: {
+          protocolo: 'MT-TESTE',
+          pendencias: [],
           revisao: 1,
           situacao: 'RECEBIDO',
           servicoCategoria: {
+            servico: { codigo: 'SES09' },
             categoriaCodigo: solicitacao ? 'SOLICITACOES' : 'MANIFESTACOES',
           },
           versoesResposta: [],
@@ -83,7 +86,7 @@ describe('Revisao atomica de itens', () => {
       a.repo.decidir(
         'p',
         { versao: 1, texto: 'novo', decisao: 'APROVADA' },
-        'autor',
+        '60b20609-b984-48dc-87ee-56762fbae81e',
       ),
     ).rejects.toThrow('falha de auditoria');
     expect(a.estado).toEqual({
@@ -99,7 +102,7 @@ describe('Revisao atomica de itens', () => {
     await a.repo.decidir(
       'p',
       { versao: 1, texto: 'novo', decisao: 'APROVADA' },
-      'autor',
+      '60b20609-b984-48dc-87ee-56762fbae81e',
     );
     expect(a.estado).toMatchObject({
       texto: 'novo',

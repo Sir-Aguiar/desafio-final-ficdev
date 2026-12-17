@@ -61,13 +61,17 @@ export const ModelName = {
   User: 'User',
   RecuperacaoSenha: 'RecuperacaoSenha',
   Documento: 'Documento',
+  JobIngestao: 'JobIngestao',
   RequisitoDocumental: 'RequisitoDocumental',
   PendenciaProcesso: 'PendenciaProcesso',
   VersaoRespostaProcesso: 'VersaoRespostaProcesso',
   RecebimentoChatbot: 'RecebimentoChatbot',
   TrechoDocumento: 'TrechoDocumento',
   EventoAuditoria: 'EventoAuditoria',
-  RelatorioGerencial: 'RelatorioGerencial'
+  RelatorioGerencial: 'RelatorioGerencial',
+  Anexo: 'Anexo',
+  AcessoAnexo: 'AcessoAnexo',
+  UsoOpenAi: 'UsoOpenAi'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -240,6 +244,24 @@ export const DocumentoScalarFieldEnum = {
 export type DocumentoScalarFieldEnum = (typeof DocumentoScalarFieldEnum)[keyof typeof DocumentoScalarFieldEnum]
 
 
+export const JobIngestaoScalarFieldEnum = {
+  id: 'id',
+  documentoId: 'documentoId',
+  versao: 'versao',
+  situacao: 'situacao',
+  parametros: 'parametros',
+  mensagemFila: 'mensagemFila',
+  trechos: 'trechos',
+  codigoErro: 'codigoErro',
+  motivo: 'motivo',
+  criadoEm: 'criadoEm',
+  iniciadoEm: 'iniciadoEm',
+  concluidoEm: 'concluidoEm'
+} as const
+
+export type JobIngestaoScalarFieldEnum = (typeof JobIngestaoScalarFieldEnum)[keyof typeof JobIngestaoScalarFieldEnum]
+
+
 export const RequisitoDocumentalScalarFieldEnum = {
   id: 'id',
   servicoId: 'servicoId',
@@ -253,6 +275,8 @@ export type RequisitoDocumentalScalarFieldEnum = (typeof RequisitoDocumentalScal
 
 
 export const PendenciaProcessoScalarFieldEnum = {
+  orientacao: 'orientacao',
+  complemento: 'complemento',
   id: 'id',
   processoId: 'processoId',
   tipo: 'tipo',
@@ -268,6 +292,7 @@ export type PendenciaProcessoScalarFieldEnum = (typeof PendenciaProcessoScalarFi
 
 
 export const VersaoRespostaProcessoScalarFieldEnum = {
+  dicionario: 'dicionario',
   id: 'id',
   processoId: 'processoId',
   numero: 'numero',
@@ -355,6 +380,58 @@ export const RelatorioGerencialScalarFieldEnum = {
 } as const
 
 export type RelatorioGerencialScalarFieldEnum = (typeof RelatorioGerencialScalarFieldEnum)[keyof typeof RelatorioGerencialScalarFieldEnum]
+
+
+export const AnexoScalarFieldEnum = {
+  id: 'id',
+  sessaoRef: 'sessaoRef',
+  processoId: 'processoId',
+  origemId: 'origemId',
+  tipo: 'tipo',
+  mimeType: 'mimeType',
+  tamanhoBytes: 'tamanhoBytes',
+  chaveArquivo: 'chaveArquivo',
+  estado: 'estado',
+  textoExtraido: 'textoExtraido',
+  detalhe: 'detalhe',
+  recebidoEm: 'recebidoEm',
+  processadoEm: 'processadoEm',
+  excluidoEm: 'excluidoEm',
+  motivoExclusao: 'motivoExclusao'
+} as const
+
+export type AnexoScalarFieldEnum = (typeof AnexoScalarFieldEnum)[keyof typeof AnexoScalarFieldEnum]
+
+
+export const AcessoAnexoScalarFieldEnum = {
+  id: 'id',
+  anexoId: 'anexoId',
+  processoId: 'processoId',
+  usuarioRef: 'usuarioRef',
+  acao: 'acao',
+  em: 'em'
+} as const
+
+export type AcessoAnexoScalarFieldEnum = (typeof AcessoAnexoScalarFieldEnum)[keyof typeof AcessoAnexoScalarFieldEnum]
+
+
+export const UsoOpenAiScalarFieldEnum = {
+  id: 'id',
+  em: 'em',
+  canal: 'canal',
+  workflow: 'workflow',
+  etapa: 'etapa',
+  modelo: 'modelo',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
+  custoEstimadoUsd: 'custoEstimadoUsd',
+  duracaoMs: 'duracaoMs',
+  sucesso: 'sucesso',
+  codigoErro: 'codigoErro',
+  versaoPrompt: 'versaoPrompt'
+} as const
+
+export type UsoOpenAiScalarFieldEnum = (typeof UsoOpenAiScalarFieldEnum)[keyof typeof UsoOpenAiScalarFieldEnum]
 
 
 export const SortOrder = {

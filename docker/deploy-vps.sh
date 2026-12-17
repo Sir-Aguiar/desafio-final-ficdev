@@ -3,7 +3,9 @@ set -euo pipefail
 
 sha=${1:?Informe o SHA do deploy}
 archive_name=${2:?Informe o nome do arquivo}
-if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || ! "$archive_name" =~ ^[0-9]+-[0-9]+\.tar\.gz$ ]]; then
+# Prefixo das imagens no registro (ex.: ghcr.io/dono/repo). A CI já as baixou na VPS.
+prefix=${3:-ficdev-develop}
+if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || ! "$archive_name" =~ ^[0-9]+-[0-9]+\.tar\.gz$ || ! "$prefix" =~ ^[a-z0-9][a-z0-9._/-]*$ ]]; then
   echo "SHA ou nome de arquivo inválido." >&2
   exit 1
 fi
@@ -76,26 +78,7 @@ compose_base() {
 
 # Use a configuração resolvida para incluir todas as imagens locais dos perfis ativos.
 compose_config=$(compose_base "$release" "$whatsapp_novo" config --format json)
-python3 -c '
-import json
-import sys
-
-services = json.load(sys.stdin)["services"]
-print("services:")
-for name, service in services.items():
-    if service.get("build"):
-        print(f"  {name}:")
-        # O seed usa a imagem do backend e só roda pelo `compose run` do workflow,
-        # depois das migrations e com o gestor definido nos secrets.
-        imagem = "backend-node" if name == "backend-seed" else name
-        print(f"    image: ficdev-develop/{imagem}:{sys.argv[1]}")
-        if name == "backend-seed":
-            print("    profiles: [manual]")
-    elif name == "redis-1":
-        print(f"  {name}:")
-    if name in ("postgres", "redis-1"):
-        print("    ports: !reset []")
-' "$sha" <<< "$compose_config" > "$release/compose.deploy.yaml"
+python3 "$release/docker/compose-deploy.py" "$sha" "$prefix" <<< "$compose_config" > "$release/compose.deploy.yaml"
 unset compose_config
 
 compose() {
@@ -105,7 +88,20 @@ compose() {
 }
 
 compose "$release" "$whatsapp_novo" config --quiet
-compose "$release" "$whatsapp_novo" build
+# Nada é construído na VPS (2 vCPU, sem swap): a CI publica as imagens no registro e
+# baixa as novas aqui. Sem elas, o deploy para antes de tocar na stack.
+faltando=$(python3 - "$release/compose.deploy.yaml" <<'PY'
+import re, subprocess, sys
+for imagem in sorted(set(re.findall(r"image: (\S+)", open(sys.argv[1]).read()))):
+    if subprocess.run(["docker", "image", "inspect", imagem], capture_output=True).returncode:
+        print(imagem)
+PY
+)
+if [[ -n "$faltando" ]]; then
+  echo "Imagens ausentes na VPS (a CI deve baixá-las antes):" >&2
+  echo "$faltando" >&2
+  exit 1
+fi
 
 # Prepare o banco antes de iniciar o backend, o seed e os workflows novos.
 compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 120 postgres
@@ -121,18 +117,22 @@ rodar_migracao() {
     return 1
   fi
 }
-# Sem histórico do Prisma na VPS: cada migration é reconhecida pelo objeto que cria.
+# Sem histórico do Prisma na VPS: cada migration é reconhecida pela tabela ou coluna que cria.
 falta() {
-  local objeto=$1 existe
-  if ! existe=$(psql_app -Atc "SELECT to_regclass('$objeto') IS NOT NULL" </dev/null); then
+  local objeto=$1 coluna=${2:-} existe consulta
+  consulta="SELECT to_regclass('$objeto') IS NOT NULL"
+  if [[ -n "$coluna" ]]; then
+    consulta="SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('$objeto') AND attname = '$coluna' AND attnum > 0 AND NOT attisdropped)"
+  fi
+  if ! existe=$(psql_app -Atc "$consulta" </dev/null); then
     echo "Não foi possível consultar $objeto no banco." >&2
     exit 1
   fi
   [[ "$existe" == f ]]
 }
 aplicar_migracao() {
-  local nome=$1 objeto=$2
-  if falta "$objeto"; then
+  local nome=$1 objeto=$2 coluna=${3:-}
+  if falta "$objeto" "$coluna"; then
     rodar_migracao "$nome"
     echo "Migration $nome aplicada."
   fi
@@ -157,14 +157,38 @@ aplicar_migracao 20261217000000_revisao_auditoria 'operacao."EventoAuditoria"'
 rodar_migracao 20261217000000_veredito_triagem
 # Reconciliação idempotente; conflito de resultados interrompe o deploy.
 rodar_migracao 20261218000000_contrato_triagem
+# Anexos de mídia: tabelas novas e permissões; idempotente.
+aplicar_migracao 20261219000000_anexos_midia 'operacao."Anexo"'
+# Registro de uso da OpenAI (sem conteúdo): tabela nova; idempotente.
+aplicar_migracao 20261220000000_uso_openai 'operacao."UsoOpenAi"'
+# Os ALTER TABLE de cada migration são atômicos; a coluna indica se já foi aplicada.
+aplicar_migracao 20261221000000_dicionario_resposta 'operacao."VersaoRespostaProcesso"' dicionario
+aplicar_migracao 20261222000000_complemento_rf10 'operacao."PendenciaProcesso"' complemento
+aplicar_migracao 20261223000000_job_ingestao 'operacao."JobIngestao"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
     mv -Tf "$whatsapp_enviado" "$whatsapp_atual"
   fi
+  anterior=""
+  if [[ -L "$root/current" ]]; then
+    anterior=$(basename "$(readlink -f "$root/current")")
+    anterior=${anterior%%.*}
+  fi
   ln -s "$release" "$release/current-link"
   mv -Tf "$release/current-link" "$root/current"
   echo "Deploy confirmado: $sha"
+
+  # Libera disco: fica só a imagem deste deploy e a do anterior (para o rollback).
+  # Só imagens do projeto; volumes não são tocados e imagem em uso nunca é removida.
+  { docker image ls --format '{{.Repository}}:{{.Tag}}' "$prefix/*"
+    docker image ls --format '{{.Repository}}:{{.Tag}}' 'ficdev-develop/*'; } |
+    while IFS= read -r imagem; do
+      tag=${imagem##*:}
+      if [[ "$tag" != "$sha" && "$tag" != "$anterior" ]]; then
+        docker image rm "$imagem" >/dev/null 2>&1 || true
+      fi
+    done
 
   exit 0
 fi

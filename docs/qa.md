@@ -584,3 +584,261 @@ PostgreSQL 17 com pgvector e Redis 7 descartáveis; backend compilado; `fetch` p
 ### Testes do QA no repositório
 
 `backend/src/modules/chatbot/conversa.qa.spec.ts` e `backend/src/modules/item/item.service.qa.spec.ts`, incluídos nos 105. Não há `it.fails` pendente.
+
+
+---
+
+# Parte 4: anexos de mídia e denúncia como manifestação (17/12/2026)
+
+Branch `feat/anexos-midia` (sem commit). QA: revisão de código, comandos e testes práticos com dados fictícios. Nenhum código de produção alterado. Nenhum conteúdo de mídia nem telefone registrado.
+
+## Comandos executados
+
+| Comando | Resultado |
+|---|---|
+| `backend`: `npx tsc --noEmit` | Passou (sem erros). |
+| `backend`: `npm run lint` (oxlint) | Passou (sem avisos). |
+| `backend`: `npm test` (vitest) | 28 arquivos, 251 passaram, 2 falhas esperadas (`expected fail`), 0 falhas. |
+| `backend-python`: imagem Docker construída (`docker build`, Tesseract, ffmpeg e Whisper `small` embutido) | Construída. |
+| `backend-python`: `pytest tests` na imagem (pytest instalado só no contêiner de teste; não está em `requirements.txt`) | 33 passaram. |
+| `frontend`: `npm run lint` | Passou. |
+| `frontend`: `npx tsc --noEmit` | 2 erros em `app/(acesso_gestor)/informativos/layout.tsx` e `solicitacoes/layout.tsx` (`LayoutRoutes`, tipos de rota gerados). Fora da Parte 4; não verificado se já existiam antes. |
+| `frontend`: `npm test` | Falhou no ambiente: o Node 22.22.1 desta máquina não tem suporte a TypeScript (`ERR_NO_TYPESCRIPT`). Falha de ambiente, não de código; `tests/triagem.test.mjs` não é da Parte 4. Testes de frontend: não verificado. |
+| `docker/deploy-vps.sh` completo | Não executado (exige VPS). Verificado por leitura (ver abaixo). |
+
+## Testes práticos (sem a Meta, `--network none` na imagem Docker)
+
+| Verificação | Resultado |
+|---|---|
+| OCR real de imagem fictícia com acentos | Passou: texto lido exato, 0,1 s. |
+| Imagem corrompida | Passou: `ARQUIVO_INVALIDO`. |
+| ffmpeg: vídeo fictício de 12 s (imagem + tom) | Passou: `ffprobe` achou áudio, 2 quadros extraídos (1 a cada 5 s), OCR do quadro correto. |
+| Whisper offline (sem rede, `local_files_only`) | Passou o carregamento e a execução (1,2 s, tom sem fala devolve texto vazio). Precisão em fala real: não verificado (sem sintetizador de voz na máquina). |
+| Prazo de subprocesso (0,5 s) | Passou: `TempoEsgotado`. |
+| Path traversal no worker (`../etc/passwd`, `/etc/passwd`) | Passou: `ARQUIVO_AUSENTE`. |
+| Migração `20261219000000_anexos_midia` em PostgreSQL 16 com papéis fictícios, aplicada 2 vezes | Passou: 2ª execução só emite NOTICE de "já existe"; grants corretos (`ficdev_node` SELECT/INSERT/UPDATE em Anexo, SELECT/INSERT em AcessoAnexo; `ficdev_python` SELECT/UPDATE em Anexo; ninguém além do dono tem DELETE). |
+| `deploy-vps.sh` | Passou por leitura: linha 161 chama `aplicar_migracao 20261219000000_anexos_midia 'operacao."Anexo"'` depois da 20261218 e antes do `up`; só aplica se a tabela não existe; falha aborta o deploy e preserva a versão anterior. Transação única (`BEGIN`/`COMMIT`) evita estado parcial. |
+
+## Matriz de critérios
+
+| Critério | Verificação | Resultado |
+|---|---|---|
+| Tipo real pelo conteúdo, não pelo nome | `tipo-real.ts` (assinaturas), `guardar` anexo.service.ts:100-116, spec | Passou. Sem SVG/HTML/PDF aceitos. |
+| Nome aleatório, sem URL pública | `randomUUID()` (service:117), rota só com JWT global, `nosniff`, `no-store` | Passou. |
+| Autenticação + auditoria `AcessoAnexo` | VER/BAIXAR/REPROCESSAR/EXCLUIR gravam quem, quando, ação (service:306) | Passou, com ressalva M-3. |
+| Path traversal | `caminho()` service:65 e `caminho_do_anexo` Python; chave vem do banco | Passou (teste prático). |
+| Tamanho por streaming | `meta-midia.ts:49-57`, teto 100 MB, `redirect:'error'`, host da Meta em lista | Passou. |
+| Sem limite nosso (decisão 8) | Só teto técnico de 100 MB | Passou. |
+| EXIF | Denúncia não aceita arquivo (F-18 não feita). Fora de denúncia o original com EXIF é servido | Parcial, ver B-2. |
+| Limpeza em cancelamento, urgência, inatividade | `descartarAnexos` em conversa.service:133, 180, 231 | Passou, com ressalva M-1. |
+| Retenção 24 h (sem confirmar) e 90 dias (após decisão) | `varrer` service:253-288, spec | Passou (revisão + spec). Execução horária; erro isolado e logado sem conteúdo. |
+| Sem conteúdo/telefone em logs | Todos os `logger` só emitem nome do erro ou id do anexo | Passou. |
+| Prazo 3 min imagem, 15 min áudio/vídeo | `processar.py:15-17`; teste prático de prazo | Passou. |
+| Vídeo estourado vira EVIDENCIA e é refeito em segundo plano (1800 s) | `processar.py:99-101`, `proximo_em_segundo_plano`, `worker.varrer` só com fila vazia | Passou, com ressalva B-3. |
+| Disco 80% alerta, 90% bloqueia | service:22-23, 84-85, 247-248; painel `lista.tsx:78-92` | Passou. Alerta só no painel, sem log. |
+| Limite de memória/CPU | `compose.yaml:186-187`: 2 GB e 1,5 CPU no Python; Whisper com 2 threads | Passou. |
+| Python lê o volume em modo somente leitura | `compose.yaml:184` `:ro`; grants mínimos | Passou. |
+| Denúncia: ciência própria, sem anonimato, Fale Cidadão, sem nome/telefone | `CIENCIA_DENUNCIA` em `conversa.ts` e WF-06; fluxo de manifestação vai de `texto` direto a `resumo` | Passou. |
+| Relato até 3.000 caracteres | `LIMITE_DENUNCIA` em `conversa.ts:13` e WF-06; `contratos.ts` `max(3000)` | Passou. |
+| Modalidade SIGILOSA | `prisma-item.repository.ts:153` | Passou. |
+| TypeScript e WF-06 coerentes | `conversa.n8n.spec.ts` executa o código do WF-06 contra o serviço; passou | Passou. |
+
+## Problemas
+
+Nenhum Crítico. Nenhum Alto.
+
+### Médio
+
+**M-1. Corrida entre download de mídia e confirmação/cancelamento.** `receberAnexo` (whatsapp.controller.ts:181-196) não usa a trava `comTrava` da conversa e o download pode levar até 60 s. Passos: enviar vídeo e, antes do download terminar, responder "sim" no resumo (ou cancelar/urgência). Esperado: o anexo entra no item registrado, ou é descartado no cancelamento. Obtido (por leitura, não reproduzido): `vincular`/`descartar` rodam antes do `create` do anexo; o anexo fica sem `processoId`, não aparece ao gestor e é apagado em 24 h. Risco: evidência perdida sem aviso. Sugestão: tomar a trava ao receber, ou vincular depois do `create` se o item já existe.
+
+**M-2. Vídeo preso em segundo plano.** `processar.py:73` grava `detalhe='EM_SEGUNDO_PLANO'` antes de reler. Se o serviço cair nesse ponto, `proximo_em_segundo_plano` (só `detalhe='TEMPO_ESGOTADO'`) não o pega mais e `proximo_pendente` só olha `RECEBIDO`/`EM_PROCESSAMENTO`. Fica como EVIDENCIA para sempre (o gestor ainda pode reprocessar). Passos: derrubar o worker durante o segundo plano. Esperado: retomar. Obtido (por leitura): não retoma.
+
+**M-3. Texto extraído é entregue sem auditoria.** `GET /painel/itens/:id/anexos` (service:174) devolve `textoExtraido` e não grava `AcessoAnexo`; só ver/baixar o arquivo grava. O texto pode conter dados sensíveis (OCR/fala de denúncia). Esperado: leitura do conteúdo extraído auditada, ou decisão registrada de que não é necessário.
+
+### Baixo
+
+**B-1.** `caminho_do_anexo` com `\0` levanta `ValueError` (vira `ERRO_INESPERADO`) em vez de `ARQUIVO_AUSENTE` (processar.py:31-33; a checagem vem depois do `resolve`). A chave vem do banco, sem risco prático.
+
+**B-2.** Fora de denúncia, o original com EXIF (GPS, data, aparelho) é servido ao gestor. O requisitos.md (RN-36, CA-22) fala em remover metadados na cópia exibida; o backlog restringiu a denúncia e F-18 não foi feita (denúncia recusa arquivo). Conforme o backlog, mas diverge de RN-36 para os demais tipos. Confirmar com o PO.
+
+**B-3.** Arquivos `.tmp-*` deixados por queda do processo durante o download não são varridos (service:86). Pequeno vazamento de disco.
+
+**B-4.** `createWriteStream(..., { mode: 0o666 })` (meta-midia.ts:58) depende do umask. O mount `:ro` do Python exige leitura, mas mídia sensível fica legível por grupo/outros dentro do volume. O volume é interno; avaliar 0o640 com grupo comum.
+
+**B-5.** `baixar()` no frontend revoga a URL do blob logo após `click()` (anexos.tsx:112-113); alguns navegadores podem cancelar o download. Não verificado em navegador.
+
+**B-6.** Alerta de 80% de disco só aparece no painel; nada é logado ou enviado. Aceitável para o protótipo.
+
+**B-7.** `pytest` não consta em `requirements.txt` do backend-python; a suíte só roda instalando-o à mão.
+
+## Regressões (solicitação, manifestação, urgência, consulta de protocolo)
+
+Suíte do backend inteira verde, incluindo `conversa.spec.ts` e `conversa.n8n.spec.ts` (paridade com WF-06, que cobre solicitação, manifestação e consulta de protocolo) e testes de urgência. Nenhuma regressão encontrada por teste ou leitura. A urgência descarta anexos soltos (conversa.service:133). Legenda com urgência vale como texto (whatsapp.controller.ts:330). Fluxo real contra Meta/n8n com anexo: não verificado.
+
+## Não verificado
+
+- Recebimento real da Meta, tokens e URL de mídia.
+- Precisão do Whisper em fala real.
+- `docker/deploy-vps.sh` executado de ponta a ponta.
+- Frontend no navegador e testes de frontend (ambiente sem suporte a TypeScript no Node).
+- Tempo e memória reais do Whisper com 15 min de áudio na VPS de 2 vCPU.
+- Falta F-18 (denúncia com arquivo, sem EXIF, quadros candidatos): não feita, documentada em implementacao.md, prioridade Should.
+
+## Parecer final da Parte 4: APROVADO
+
+Sem problemas Críticos ou Altos abertos. Recomendado corrigir M-1 a M-3 antes de usar com cidadãos reais.
+
+
+---
+
+# Parte 5: chat web, OpenAI no WF-06, RAG com geração (QA de 17/12/2026)
+
+Parecer: **REPROVADO** (2 problemas Altos abertos: A-1 e A-2). Nenhum Crítico.
+
+## Comandos executados
+
+| Comando | Resultado |
+|---|---|
+| Backend `npx tsc --noEmit` | sem erros |
+| Backend `npm run lint` (oxlint type-aware) | sem avisos |
+| Backend `npm test` | 30 arquivos, 297 passaram, 2 xfail esperados (antes do spec do QA) |
+| Backend `npm run test:e2e` | 3 arquivos, 56 passaram |
+| Backend, spec do QA `src/modules/chatbot/qa-parte5.spec.ts` | 4 passam, 2 `it.fails` documentam A-1 e M-1 |
+| Python, `docker build backend-python` (com `poppler-utils`) | build ok (`qa-py-p5`) |
+| Python `pytest tests` dentro da imagem | 40 passaram |
+| Python `ruff check` (padrão, o repositório não tem config) | 10 avisos de estilo (UP017, SIM117, I001, BLE001, UP035); sem relação com a Parte 5. Não é gate do projeto |
+| Frontend `npx eslint app` | sem avisos |
+| Frontend `npx tsc --noEmit` | só os 2 erros antigos (`informativos` e `solicitacoes` layout) |
+| Frontend `npm test` | falha: Node 22.22.1 sem `--experimental-strip-types` para `.ts` (`ERR_NO_TYPESCRIPT`). Pré-existente, ambiente. Não verificado por este caminho |
+| Migração 20261220000000 em Postgres 16 (pgvector) descartável, aplicada 2x | 1ª cria; 2ª só NOTICE "already exists, skipping"; sem erro |
+| Navegador em `/atendimento/conversa` | **não verificado** (precisa de backend, Redis e n8n no ar; só Chrome headless está disponível) |
+| OpenAI real, n8n real, Meta | **não verificado** (sem chave e sem n8n) |
+
+## Matriz de critérios
+
+| Item | Critério | Como verifiquei | Resultado |
+|---|---|---|---|
+| F-19 | PDF de navegador com "terapêutica" sai legível | Gerei PDF com Chrome headless (acentos); `_pdf()` na imagem Docker devolveu "Terapêutica ... terapêutica ... ação, coração..." | Passou |
+| F-19 | Fonte sem mapa de caracteres (`/ToUnicode` removido) | pypdf e pdftotext devolveram lixo ("7HUDS¬XWLFD", `\x03`), reprovados por `texto_legivel`; OCR (pdftoppm + Tesseract) recuperou o texto correto, só ele foi aceito | Passou |
+| F-19 | Cascata pypdf, pdftotext, OCR; PDF bom não chama poppler/OCR | Leitura de `ingestao/extrair.py` 85-100 e testes (40 passam) | Passou |
+| F-19 | Nenhum método legível: falha com motivo | `ErroIngestao("Não foi possível ler o texto do PDF com qualidade...")`, `extrair.py` | Passou (leitura + teste do dev) |
+| F-19 | UTF-8 | `pdftotext -enc UTF-8`; `decode("utf-8")`; saída acima com acentos | Passou |
+| F-19 | Aviso na tela do acervo; reindexar substitui trechos | Aviso: `acervo/formulario.tsx` (diff). Reindexar: rota existente, testes do dev. Não rodei a tela nem a rota | Parcial, não verificado em execução |
+| F-19 | Validação cobre qualquer lixo | Texto com letras trocadas sem controle ("7HUDSXWLFD PHGLFDPHQWRV") passa em `texto_legivel` (True) | Falhou parcialmente (M-2) |
+| F-20 | WF-02 chama `responder-duvida` com até 5 trechos, contrato `mensagem`/`fontes`, `onError: continueRegularOutput` | JSON do WF-02 + `ia.service.ts` + spec do dev | Passou |
+| F-20 | Provedor recebe só pergunta mascarada e trechos; "apto/inapto" descartado; fonte pelo código | `ia.service.ts` 96-125 | Passou |
+| F-21 | Tabela sem conteúdo, telefone, protocolo, sessão | `schema.prisma` 439-456, migração SQL (colunas conferidas com `\d`) | Passou |
+| F-21 | Migração idempotente e no `deploy-vps.sh` | 2 aplicações; linha 163 do script | Passou |
+| F-21 | Uso gravado em sucesso e em erro (HTTP, tempo, rede, resposta inválida); falha de gravação só loga o nome do erro | `ia.service.ts` `chamar`, `uso-openai.service.ts`, spec | Passou |
+| F-22 | OpenAI só quando regras não entendem, só no passo `assunto`/`mais`, depois do aviso | Rodei o nó "Aplicar regras" (`conversa.n8n.spec` e meu spec) | Passou |
+| F-22 | Cancelar, menu, urgência e denúncia da lista não chamam a OpenAI | Spec do dev + meu spec; urgência sai antes no `ConversaService` | Passou |
+| F-22 | Falha cai no menu numerado sem perder a conversa | Spec do dev (falha e erro de rede) | Passou |
+| F-22 | Denúncia nunca vai à OpenAI | Só para palavras da lista `PARECE_DENUNCIA` | **Falhou** (A-1) |
+| F-23 | `/chatbot/web/*` usa o mesmo `ConversaService.responder` (`web:true`) | `web.controller.ts` 56-85 | Passou |
+| F-23 | Telefone "Qual telefone com DDD?" sem oferecer número | `conversa.service.ts` 198-201, spec | Passou |
+| F-23 | UUID v4 validado no Next e no Nest; token e chave do n8n só no servidor Next | `api/conversa/backend.ts`, `web.controller.ts` | Passou |
+| F-23 | sessionStorage por aba, 10 min, reabrir, apagar, texto como texto | `guardado.ts`, `conversa-web.tsx` (leitura; `whitespace-pre-wrap`, sem HTML); não executei no navegador | Passou por leitura |
+| F-23 | Limite 30 msgs/10 min mostra aviso | Executei: 31ª recebe aviso, da 32ª em diante a resposta é `''` e o chat mostra erro genérico | Falhou parcialmente (M-1) |
+| F-23 | Corpo grande e outra origem recusados | `lerCorpo` 16 KB, `sec-fetch-site: cross-site` recusado; cliente sem navegador passa (risco aceito, sem limite por IP) | Passou, ver B-3 |
+| F-24 | Só a situação; sem texto da resposta, nome, telefone, relato, anexos | `consultarNoWeb`; teste meu: texto "RESPOSTA SECRETA" não sai | Passou |
+| F-24 | Inexistente e malformado: mesma frase; malformado nem chega ao banco | Executei (3 entradas, 1 mensagem, 1 consulta ao banco) | Passou |
+| F-24 | Denúncia sem decisão: mesma frase do inexistente | `ItemService.consultar` não filtra tipo; `consultarNoWeb` nem recebe o tipo | **Falhou** (A-2) |
+| F-24 | Limite por sessão (10/10 min); outra sessão não afetada | Executei | Passou |
+| F-24 | Protocolo não sequencial | `gerarProtocolo`, `MT-` + 12 caracteres base 32 aleatórios (60 bits); leitura | Passou |
+| F-24 | Sem limite por IP | Decisão do usuário; só documentado (ver Riscos) | Documentado |
+| F-25 | "comprovante" fora de código, rotas, PDF, testes | `grep -rIi comprovante` em backend, frontend, backend-python, n8n, compose, docker: 0 ocorrências. Resta só em `docs/` (qa, backlog, requisitos, implementacao, `docs/rag/inventario-fontes.md`), histórico | Passou |
+| F-25 | Botão "Baixar minuta", PDF em memória, só da sessão que registrou, 5 min | `conversa-web.tsx:247`, `web.controller.ts` `minuta`, `lerMinuta` por sessão; não baixei o PDF no navegador | Passou por leitura |
+| F-26 | SQL documentada em `docs/uso-openai.md` | Arquivo existe (30 linhas); não executei as consultas | Parcial, consultas não executadas |
+| F-27 | Anexos pelo web | Não feita (Could, declarado) | N/A |
+
+## Problemas
+
+### Altos
+
+**A-1 Denúncia sem palavra da lista vai (mascarada) à OpenAI, contra a decisão 7 do usuário**
+- Onde: `n8n/workflows/WF-06.json`, nó "Aplicar regras", `PARECE_DENUNCIA` (só lista de palavras) e fim de `classificar()`; `ia.service.ts` `classificar`.
+- Reproduzir: `backend/src/modules/chatbot/qa-parte5.spec.ts` (`it.fails`). Em manual: enviar "oi", depois "o diretor do posto cobra dinheiro por fora para marcar vaga" (ou "a enfermeira ameaça os pacientes que reclamam"). Passo `assunto` ou `mais`, sem palavra da lista.
+- Esperado: nenhum texto de denúncia chega ao provedor, e o aviso ("nunca o relato de denúncia") é verdadeiro.
+- Obtido: o nó devolve `ferramenta.nome = 'classificar'` e o texto, mascarado só de e-mail e números, segue à OpenAI (até 4000 caracteres). O aviso inicial (WF-06 `AVISO`, `AVISO_INICIAL` em `conversa-web.tsx`, e a Parte 5 do `conversa.n8n.spec`) afirma o contrário. O dev já reportou o risco; confirmo e classifico como Alto porque quebra uma decisão explícita e o aviso fica falso.
+- Correção mínima proposta (qualquer uma serve; a 1 e a 3 juntas são o melhor custo):
+  1. Limitar o que vai à classificação: só enviar quando o texto tiver até ~120 caracteres e sem relato longo. Acima disso, não chamar a OpenAI e perguntar "Você quer tirar uma dúvida, fazer um pedido ou registrar uma manifestação?" (menu, sem IA). Denúncia costuma ser narrativa longa.
+  2. Ampliar `PARECE_DENUNCIA` (cobra, dinheiro por fora, ameaça, ameaçar, esquema, superfaturamento, favorecimento, perseguição, propina, "por fora", "mau uso", "desvio").
+  3. Reescrever o aviso para o que é verdade: "o relato só fica fora do provedor se você disser que é uma denúncia; em dúvida, escolha 'denúncia' no menu" e oferecer o menu antes da classificação ("Envie 'denúncia' se for o caso").
+- O problema persiste enquanto a lista for a única barreira; não há como garantir só por palavras.
+
+**A-2 Consulta de protocolo no web revela a existência e a situação de denúncia sem decisão**
+- Onde: `conversa.service.ts` `consultarNoWeb` (364-377), `item.service.ts`/`prisma-item.repository.ts` `consultar` (sem filtro de tipo; devolve só `situacao`, `resultadoTriagem`, `texto`, sem o tipo).
+- Reproduzir: registrar uma denúncia no web, pegar o protocolo, abrir outra aba (outra sessão) e enviar "consultar protocolo" e o número.
+- Esperado (backlog F-24 e pedido do QA): mesma frase "Não encontrei um registro com esse protocolo." para inexistente, malformado e denúncia sem decisão.
+- Obtido: "Situação: Aguardando análise." para a denúncia. O `implementacao.md` diz que a denúncia tem a mesma frase; não tem, e não consta em "Divergências".
+- Correção mínima: o repositório devolver também `tipo` (ou um booleano `denuncia`) e `consultarNoWeb` tratar denúncia sem resposta publicada como inexistente. Protocolo é de 60 bits, então o risco prático é baixo, mas o critério é explícito e a denúncia é sigilosa.
+
+### Médios
+
+**M-1 Web: acima de 30 mensagens em 10 min a resposta vira string vazia**
+- Onde: `conversa.service.ts` 171-172 (`return ... : ''`); `api/conversa/route.ts` e `conversa-web.tsx` (`!corpo.resposta`).
+- Reproduzir: `qa-parte5.spec.ts` (`it.fails`): 33 mensagens na mesma sessão com `web:true`. No navegador, a partir da 32ª mensagem aparece "Sua mensagem continua aqui. Tente enviar de novo." em vez do aviso de limite; reenviar repete o erro.
+- Esperado: o mesmo aviso de limite (ou 429 com texto claro) em todas as mensagens acima do limite.
+- Obtido: só a 31ª recebe o aviso; no WhatsApp o silêncio é intencional, no web vira erro enganoso.
+- Correção: no `web.controller` devolver o aviso sempre (ou 429 com `mensagem`), ou o `ConversaService` devolver `AVISO_LIMITE` quando `web`.
+
+**M-2 `texto_legivel` não reprova texto com letras trocadas sem caractere de controle**
+- Onde: `ingestao/extrair.py` 61-76.
+- Reproduzir: `texto_legivel("7HUDSXWLFD PHGLFDPHQWRV GR PXQLFLSLR")` devolve `True`. No PDF do teste (sem mapa) o lixo tinha `\x03` no lugar dos espaços e foi reprovado; outro PDF cujos códigos de glifo caiam em letras e espaço normal passaria e seria indexado como "indexado".
+- Esperado: texto sem sentido não é indexado.
+- Obtido: só CJK, U+FFFD, uso privado, controle e mojibake `Ã§` são detectados.
+- Correção: acrescentar um teste de plausibilidade (ex.: proporção de palavras com vogais acentuadas ou presença de palavras comuns do português, ou comparar com o OCR quando pypdf e pdftotext divergirem muito).
+
+### Baixos
+
+- **B-1** `texto_legivel` conta o `\x0c` (quebra de página do `pdftotext`) como suspeito: um PDF de 1 página com menos de ~100 caracteres úteis tem o pdftotext reprovado (observado: o PDF de teste, 1 pagina curta, deu `False` para um texto correto). Cai no OCR, que é lento e menos exato. Remover `\x0c` da classe.
+- **B-2** `UsoOpenAi` grava `sucesso=true` quando a OpenAI responde JSON válido que não passa em `classificacaoSchema` ou `respostaSchema`; a taxa de erro do F-26 fica subestimada. Registrar `RESPOSTA_FORA_DO_ESQUEMA` depois da validação.
+- **B-3** A proteção "outra origem" do Next só olha `Sec-Fetch-Site: cross-site`; clientes sem navegador (curl) passam. É coerente com a decisão de não limitar por IP; só documentar.
+- **B-4** No passo `duvida` (cidadão escolhe "tirar uma dúvida"), a pergunta vai ao WF-01/WF-02 e à OpenAI mesmo com palavras de denúncia (`PARECE_DENUNCIA` só vale em `assunto`/`mais`). Só é grave junto com A-1; incluir a mesma checagem.
+- **B-5** `implementacao.md` diz que a imagem Docker não foi construída; agora foi (ok, 40 testes passam dentro dela).
+- **B-6** `npm test` do frontend não roda no Node 22.22.1 local (`ERR_NO_TYPESCRIPT`), então `tests/conversa-guardado.test.mjs` não foi executado por mim. Pré-existente.
+
+## Paridade com o chat antigo (apenas lacunas; os dois continuam existindo)
+
+O `/atendimento` (trilha anônima e formulário do CEAF) segue no código e na home; nada foi removido. Lacunas do chat novo frente ao antigo:
+- Sem referências de cadastro do CEAF (UUIDs de modalidade, serviço, cadastro). O chat novo coleta cenário, município, item e motivo.
+- Sem a opção "manifestação sem texto livre armazenado" (eventos estruturados da trilha anônima); o novo guarda o texto no Redis e no banco.
+- Sem anexos pelo web (F-27 não feita); a ciência avisa isso.
+- Sem "Nova conversa" em paralelo (decisão 3) e sem histórico entre abas.
+- Sem mensagem espontânea de encerramento por inatividade no web (só ao reabrir ou enviar).
+- Consulta de protocolo no web só mostra a situação (sem o texto da resposta aprovada).
+Por isso a aposentadoria do antigo continua pendente de decisão do usuário.
+
+## Regressões
+
+Suíte backend (297 + 56 e2e) e Python (40) passam; WhatsApp (`whatsapp.controller.spec`, `conversa.service.spec`), solicitação, manifestação, denúncia, urgência e anexos da Parte 4 cobertos pelos testes existentes, sem falhas. Não testei com WhatsApp real nem n8n real. Correções M-1, M-2, M-3 e B-5 da Parte 4 constam no código (`conciliarAnexo`, `retomar_segundo_plano`, `VER_TEXTO`, revogação do blob); não as reexecutei além da suíte.
+
+## Riscos aceitos (só documentados)
+
+- Sem limite por IP, sem teto de gasto e sem CAPTCHA no `/atendimento/conversa`: qualquer pessoa gera custo na OpenAI e o limite por sessão se burla trocando o UUID (decisões do usuário 5 e 6, R-20).
+- Consulta por protocolo sem telefone: protege a entropia do protocolo (60 bits) e o limite por sessão, que também se burla trocando o UUID; não cria enumeração viável, mas não a impede.
+
+## Teste novo
+
+`backend/src/modules/chatbot/qa-parte5.spec.ts`: `it.fails` para A-1 e M-1 (viram erro quando o dev corrigir, e então devem virar `it` normal) e verificações de consulta web (malformado, sem texto da resposta, limite por sessão).
+
+## Parecer final
+
+**REPROVADO.** Abertos: A-1 (denúncia sem palavra da lista chega à OpenAI) e A-2 (consulta web revela denúncia sem decisão). Corrigidos A-1 e A-2, e preferencialmente M-1, a Parte 5 pode ser reavaliada; M-2, B-1 e B-2 podem ir para a próxima rodada.
+
+## Revalidação da Parte 5 (17/12/2026)
+
+Parecer: **APROVADO** (sem Crítico ou Alto abertos).
+
+Comandos: backend `tsc` ok, `lint` sem avisos, `npm test` 31 arquivos, 304 passaram (2 xfail esperados), `test:e2e` 56 passaram; Python `pytest` 40 passaram (código atual montado na imagem `qa-py-p5`). Frontend e navegador não reexecutados.
+
+| Item | Verificação | Resultado |
+|---|---|---|
+| A-1 | `qa-parte5.spec.ts` (sem `it.fails`): "o diretor do posto cobra dinheiro por fora..." não chama `classificar`; texto acima de 120 caracteres cai no menu sem IA; aviso reescrito (WF-06 e `conversa-web.tsx`) | Corrigido |
+| A-2 | Teste: denúncia sem resposta publicada tem a mesma frase do inexistente | Corrigido |
+| M-1 | Teste de 33 mensagens no web: recebe aviso de limite, não vazio | Corrigido |
+| M-2 | `texto_legivel("7HUDSXWLFD PHGLFDPHQWRV GR PXQLFLSLR DWULEXLFDR")` agora `False`; texto português correto `True`; PDF Chrome e PDF sem mapa seguem legíveis (OCR) | Corrigido |
+| B-1, B-2 | `\f` não conta mais; resposta fora do esquema grava `RESPOSTA_INVALIDA` (leitura do diff e testes) | Corrigidos |
+| Consulta de protocolo | Só a situação, formato validado antes do banco, sem limite (decisão do usuário substitui o limite do backlog F-24) | Conforme decisão |
+
+Risco residual (Médio, aceito e documentado pelo dev): denúncia curta (até 120 caracteres) sem nenhuma palavra da lista, a partir da 2ª mensagem, ainda pode ir mascarada à OpenAI. O aviso agora diz isso com exatidão. Recomendo oferecer o menu "dúvida, pedido, manifestação, denúncia" antes da classificação em uma próxima rodada.

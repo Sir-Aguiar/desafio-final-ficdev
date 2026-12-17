@@ -7,6 +7,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from ingestao.erros import ErroIngestao
+from ingestao.job import registrar_falha
 from ingestao.servico import ingerir
 
 STREAM = "ingestao:documentos"
@@ -60,13 +61,16 @@ async def tratar(
     entregas: int,
     *,
     executar=ingerir,
+    falhar_job=registrar_falha,
 ) -> None:
     bruto = decodificar(fields.get("dados"))
     original = fields.get("dados") or ""
     if not isinstance(bruto, dict):
         await falhar(redis, message_id, original, "A mensagem não é um objeto JSON.")
         return
+    job_id = bruto.get("jobId") if isinstance(bruto.get("jobId"), str) else None
     if entregas >= MAX_ENTREGAS:
+        await _registrar(falhar_job, job_id, "A indexação excedeu as tentativas.")
         await falhar(redis, message_id, original, "A indexação excedeu as tentativas.")
         return
     try:
@@ -78,11 +82,18 @@ async def tratar(
     except ErroIngestao as erro:
         if str(erro) in TRANSIENTES:
             return
+        await _registrar(falhar_job, job_id, str(erro))
         await falhar(redis, message_id, original, str(erro))
         return
     except Exception:
         return
     await redis.xack(STREAM, GROUP, message_id)
+
+
+async def _registrar(falhar_job, job_id: str | None, motivo: str) -> None:
+    if not job_id:
+        return
+    await asyncio.to_thread(falhar_job, job_id, motivo)
 
 
 def caminho_seguro(chave: str) -> Path:

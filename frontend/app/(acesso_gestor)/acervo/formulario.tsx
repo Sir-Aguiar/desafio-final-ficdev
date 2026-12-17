@@ -79,7 +79,7 @@ export function FormularioDocumento() {
     clearErrors("root");
     try {
       await enviarDocumento(dados);
-      setSucesso("Documento enviado para o acervo.");
+      setSucesso("Documento enviado para o acervo. Confira os trechos extraídos depois do cadastro.");
       reset(valoresIniciais);
     } catch (error) {
       const falha = mensagemDaFalha(error);

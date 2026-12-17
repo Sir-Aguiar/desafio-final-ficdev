@@ -21,11 +21,13 @@ import {
   textoDaVigencia,
   textoDosTrechos,
 } from "../consulta/rotulos";
+import { reindexarDocumento } from "../ingestao/acesso";
 import {
   baixarDocumento,
   buscarDocumento,
   listarTrechos,
   mensagemDaFalha,
+  textoDaOrigem,
   type DocumentoListado,
   type PaginaTrechos,
 } from "./acesso";
@@ -46,6 +48,7 @@ export function FichaDocumento() {
   const [carregando, setCarregando] = useState(Boolean(id));
   const [editando, setEditando] = useState(false);
   const [baixando, setBaixando] = useState(false);
+  const [indexando, setIndexando] = useState(false);
   const [aba, setAba] = useState<Aba>("resumo");
   const [pedido, setPedido] = useState(0);
 
@@ -81,6 +84,26 @@ export function FichaDocumento() {
       setErro(mensagemDaFalha(error).message);
     } finally {
       setBaixando(false);
+    }
+  }
+
+  async function indexar() {
+    if (!documento) return;
+    setErro("");
+    setSucesso("");
+    setIndexando(true);
+    try {
+      const resultado = await reindexarDocumento(documento.id);
+      setSucesso(
+        resultado.repetido
+          ? "Esta indexação já está em andamento. O índice não foi duplicado."
+          : "Nova indexação enfileirada. O índice anterior permanece até esta terminar.",
+      );
+      setPedido((valor) => valor + 1);
+    } catch (error) {
+      setErro(mensagemDaFalha(error).message);
+    } finally {
+      setIndexando(false);
     }
   }
 
@@ -121,7 +144,16 @@ export function FichaDocumento() {
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-4">
-              <Button type="button" variant="outlined" disabled={baixando} onClick={editar}>
+              <Button
+                type="button"
+                variant="outlined"
+                disabled={!documento.ativo || indexando || baixando}
+                loading={indexando}
+                onClick={() => void indexar()}
+              >
+                Indexar de novo
+              </Button>
+              <Button type="button" variant="outlined" disabled={baixando || indexando} onClick={editar}>
                 Editar
               </Button>
               <Button type="button" variant="contained" loading={baixando} onClick={() => void baixar()}>
@@ -256,6 +288,9 @@ function ArquivoIndexacao({ documento }: { documento: DocumentoListado }) {
         />
         <Item rotulo="Modelo de embedding" valor={documento.modeloEmbedding} />
       </dl>
+      <Link href="/acervo/ingestao" className="text-sm font-medium text-primary">
+        Acompanhar a ingestão
+      </Link>
     </section>
   );
 }
@@ -374,7 +409,13 @@ function Trechos({ documento, pedido }: { documento: DocumentoListado; pedido: n
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-sm font-medium text-muted">
                     Trecho {trecho.indice + 1}
-                    <span className="font-normal"> · {trecho.conteudo.length} caracteres</span>
+                    <span className="font-normal">
+                      {" "}
+                      · {textoDaOrigem(trecho.origem)}
+                      {trecho.versao ? ` · versão ${trecho.versao}` : ""}
+                      {" "}
+                      · {trecho.conteudo.length} caracteres
+                    </span>
                   </p>
                   <Button
                     type="button"

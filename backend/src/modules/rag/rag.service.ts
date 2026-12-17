@@ -65,6 +65,7 @@ export class RagService {
         nomeArquivo: trecho.nomeArquivo,
         indice: trecho.indice,
         distancia: trecho.distancia,
+        origem: trecho.origem,
       })),
     };
   }

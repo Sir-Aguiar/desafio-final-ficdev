@@ -1,14 +1,10 @@
 import { ConversaService } from './conversa.service.js';
-import { LIMITE_TEXTO } from './conversa.js';
-import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
+import { temUrgencia } from './conversa.js';
+import { AnexoService } from '../anexo/anexo.service.js';
+import type { TipoAnexo } from '../anexo/tipo-real.js';
+import { fluxoN8n } from './fluxo-n8n.js';
 import { enviarTexto, type CanalDeEnvio } from './enviar-texto.js';
-import { enviarComprovante } from './comprovante.js';
-import {
-  cenarios,
-  tiposDeManifestacao,
-  tiposDeSolicitacao,
-} from '../item/item.js';
-import { randomUUID } from 'node:crypto';
+import { enviarMinuta } from './minuta.js';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
   BadGatewayException,
@@ -43,6 +39,12 @@ const lote = z.object({
     }),
   ),
 });
+const midiaMeta = z
+  .object({
+    id: z.string().min(1).max(200),
+    caption: z.string().max(4096).optional(),
+  })
+  .optional();
 const mensagens = z.object({
   metadata: z.object({ phone_number_id: z.string() }),
   messages: z
@@ -52,36 +54,48 @@ const mensagens = z.object({
         from: fone,
         type: z.string(),
         text: z.object({ body: z.string() }).optional(),
+        image: midiaMeta,
+        audio: midiaMeta,
+        video: midiaMeta,
       }),
     )
     .optional(),
 });
-const resposta = z.object({
-  desfecho: z.string().optional(),
-  mensagem: z.string().trim().min(1),
-  fontes: z
-    .array(z.object({ url: z.url({ protocol: /^https$/ }) }))
-    .default([]),
-});
-
 // M-8: avisa que recebeu antes de a resposta passar de 8 s.
 const AVISO_ESPERA_MS = 7_000;
 const AVISO_ESPERA = 'Recebi sua mensagem. Já respondo.';
 
 const midias = new Set(['audio', 'image', 'video', 'document', 'sticker']);
 
-function mensagemWhatsApp(respostaFluxo: z.infer<typeof resposta>) {
-  const links = [...new Set(respostaFluxo.fontes.map(({ url }) => url))]
-    .filter((url) => url.length <= 500)
-    .slice(0, 2);
-  const fontes = links.length ? '\n\nFontes\n' + links.join('\n') : '';
-  const caracteres = Array.from(respostaFluxo.mensagem);
-  const limite = 4096 - Array.from(fontes).length;
-  const trecho =
-    caracteres.length > limite
-      ? caracteres.slice(0, limite - 1).join('') + '…'
-      : respostaFluxo.mensagem;
-  return trecho + fontes;
+const ANEXO_RECEBIDO = 'Recebi seu arquivo e vou analisá-lo. Pode continuar.';
+const AVISOS_ANEXO = {
+  sem_coleta:
+    'Só recebo arquivos durante uma solicitação ou manifestação. Envie "menu" para começar uma.',
+  responder_antes: 'Responda a pergunta atual e depois envie o arquivo.',
+  denuncia:
+    'Arquivos não são aceitos em denúncia por enquanto. Descreva em texto.',
+  DOWNLOAD:
+    'Não consegui baixar o arquivo. Envie uma versão menor ou escreva em texto.',
+  TIPO: 'Não consegui ler esse arquivo. Envie outro ou escreva em texto.',
+  DISCO: 'Não estou aceitando arquivos agora. Continue sem o anexo.',
+} as const;
+
+const categorias: Record<string, TipoAnexo> = {
+  image: 'IMAGEM',
+  audio: 'AUDIO',
+  video: 'VIDEO',
+};
+
+type MensagemMeta = z.infer<typeof mensagens>['messages'] extends
+  (infer M)[] | undefined
+  ? M
+  : never;
+
+function midiaAnexavel(msg: MensagemMeta) {
+  const categoria = categorias[msg.type];
+  const dados = msg.image ?? msg.audio ?? msg.video;
+  if (!categoria || !dados) return undefined;
+  return { categoria, mediaId: dados.id, legenda: dados.caption };
 }
 
 @Public()
@@ -94,6 +108,7 @@ export class WhatsappController {
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
     @Inject(ConversaService) private readonly conversa: ConversaService,
+    @Inject(AnexoService) private readonly anexos: AnexoService,
   ) {}
 
   @Get()
@@ -121,18 +136,38 @@ export class WhatsappController {
     destino: string,
   ) {
     try {
-      const dados = await this.conversa.retirarComprovante(sessionId);
+      const dados = await this.conversa.retirarMinuta(sessionId);
       const token = this.env.get('CHATBOT_API_TOKEN');
       if (!dados || !token) return;
       const url =
         this.env.get('PYTHON_API_URL') ?? 'http://backend-python:8000';
-      await enviarComprovante({ url, token }, canal, destino, dados);
+      await enviarMinuta({ url, token }, canal, destino, dados);
     } catch (erro) {
       // Só o nome do erro: a mensagem pode citar o destinatário.
       this.logger.warn(
         `PDF não enviado (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
       );
     }
+  }
+
+  private async receberAnexo(
+    sessaoRef: string,
+    origemId: string,
+    midia: NonNullable<ReturnType<typeof midiaAnexavel>>,
+    canal: { versao: string; token: string },
+  ) {
+    const situacao = await this.conversa.situacaoParaAnexo(sessaoRef);
+    if (situacao !== 'ok') return AVISOS_ANEXO[situacao];
+    const inicio = Date.now();
+    const resultado = await this.anexos.receberDaMeta({
+      sessaoRef,
+      origemId,
+      categoria: midia.categoria,
+      mediaId: midia.mediaId,
+      canal,
+    });
+    if (resultado.ok) await this.conversa.conciliarAnexo(sessaoRef, inicio);
+    return resultado.ok ? ANEXO_RECEBIDO : AVISOS_ANEXO[resultado.motivo];
   }
 
   @Post()
@@ -178,7 +213,13 @@ export class WhatsappController {
           throw new BadRequestException('Evento de mensagem inválido.');
         if (parsed.data.metadata.phone_number_id !== phoneId) continue;
         for (const msg of parsed.data.messages ?? []) {
-          const texto = msg.type === 'text' ? msg.text?.body : undefined;
+          const anexavel = midiaAnexavel(msg);
+          // P-09: urgência na legenda vale como mensagem de texto.
+          const legendaUrgente =
+            anexavel?.legenda && temUrgencia(anexavel.legenda)
+              ? anexavel.legenda
+              : undefined;
+          const texto = msg.type === 'text' ? msg.text?.body : legendaUrgente;
           if (texto === undefined && !midias.has(msg.type)) continue;
           const sessionId = uuidOpaco(
             chaveSessao,
@@ -200,60 +241,14 @@ export class WhatsappController {
             continue;
           }
 
-          const duvida = async () => {
-            const url =
-              this.env.get('WA_N8N_WEBHOOK_URL') ??
-              'http://n8n:5678/webhook/saude-mt-homologacao';
-            const wf = await fetch(url, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Saude-Hml-Key': hmlKey,
-              },
-              body: JSON.stringify({
-                session_id: sessionId,
-                message_id: messageId,
-                canal: 'WHATSAPP',
-                texto: texto?.slice(0, 500),
-                evento: { tipo: 'ORIENTAR' },
-              }),
-              signal: AbortSignal.timeout(8_000),
-              redirect: 'error',
-            });
-            if (!wf.ok) throw new Error('Workflow indisponível.');
-            const corpo = resposta.parse(await wf.json());
-            const mensagem = mensagemWhatsApp(corpo);
-            return corpo.desfecho === 'CONFIRMAR_ASSUNTO'
-              ? { pergunta: mensagem }
-              : mensagem;
-          };
-
-          const orquestrar: Orquestrar = async (contexto) => {
-            const wf = await fetch('http://n8n:5678/webhook/atendimento-mt', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Saude-Hml-Key': hmlKey,
-              },
-              body: JSON.stringify({
-                sessao: sessionId,
-                texto: texto?.slice(0, 4000) ?? null,
-                conversa: contexto.conversa,
-                novo_id: randomUUID(),
-                tipos: {
-                  solicitacao: tiposDeSolicitacao,
-                  manifestacao: tiposDeManifestacao,
-                },
-                cenarios,
-                limite_texto: LIMITE_TEXTO,
-                registro_disponivel: contexto.registroDisponivel,
-              }),
-              signal: AbortSignal.timeout(8_000),
-              redirect: 'error',
-            });
-            if (!wf.ok) throw new Error('Workflow indisponível.');
-            return decisaoDoFluxo.parse(await wf.json());
-          };
+          const { duvida, orquestrar } = fluxoN8n({
+            canal: 'WHATSAPP',
+            hmlKey,
+            sessionId,
+            messageId,
+            texto,
+            urlDuvida: this.env.get('WA_N8N_WEBHOOK_URL'),
+          });
 
           const canal = { versao, phoneId, token: acesso };
           const espera = setTimeout(() => {
@@ -261,14 +256,20 @@ export class WhatsappController {
           }, AVISO_ESPERA_MS);
           let mensagem: string;
           try {
-            mensagem = await this.conversa.responder(
-              sessionId,
-              messageId,
-              texto ?? null,
-              duvida,
-              orquestrar,
-              msg.from,
-            );
+            mensagem =
+              anexavel && !legendaUrgente
+                ? await this.receberAnexo(sessionId, messageId, anexavel, {
+                    versao,
+                    token: acesso,
+                  })
+                : await this.conversa.responder(
+                    sessionId,
+                    messageId,
+                    texto ?? null,
+                    duvida,
+                    orquestrar,
+                    msg.from,
+                  );
           } catch {
             await redis.del(chave);
             throw new BadGatewayException('Falha no workflow de atendimento.');

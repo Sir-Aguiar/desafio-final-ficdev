@@ -102,3 +102,13 @@ export const Desfecho = {
 } as const
 
 export type Desfecho = (typeof Desfecho)[keyof typeof Desfecho]
+
+
+export const SituacaoIngestao = {
+  ENFILEIRADO: 'ENFILEIRADO',
+  PROCESSANDO: 'PROCESSANDO',
+  INDEXADO: 'INDEXADO',
+  FALHOU: 'FALHOU'
+} as const
+
+export type SituacaoIngestao = (typeof SituacaoIngestao)[keyof typeof SituacaoIngestao]

@@ -1,4 +1,5 @@
 import type { DecisaoResposta } from '../../generated/prisma/client.js';
+import type { Dicionario } from './dto/dicionario.js';
 import type { Cenario, Veredito, Fluxo } from './item.js';
 export type NovoItem = {
   operacaoId: string;
@@ -13,7 +14,17 @@ export type NovoItem = {
   contatoTelefone?: string;
 };
 
+export type Fonte = Dicionario['fontes'][number];
+export type SugestaoFonte = Fonte & { texto: string };
+export type ConsultaPublica = {
+  protocolo: string;
+  situacao: string;
+  atualizadoEm: Date;
+  pendencias: string[];
+  minuta_resposta: string | null;
+};
 export type Decisao = {
+  trechos?: string[];
   versao: number;
   texto: string;
   decisao: DecisaoResposta;
@@ -34,10 +45,18 @@ export type ItemResumo = {
   municipio: string;
   abertoEm: Date;
   situacao: SituacaoDoItem;
+  estado: string;
   cenario: string;
   resultadoTriagem: Veredito | null;
 };
 export type ItemDetalhe = ItemResumo & {
+  dicionario: Dicionario | null;
+  versoes: { numero: number; dicionario: Dicionario | null }[];
+  complementos: {
+    orientacao: string;
+    resposta: string | null;
+    data: Date | null;
+  }[];
   rotulos: { detalhe: string; indicacao: string };
   justificativaTriagem: string | null;
   relato: string;

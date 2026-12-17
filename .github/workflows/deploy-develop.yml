@@ -26,6 +26,12 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --quiet
           bash -n docker/deploy-vps.sh
           bash -n n8n/entrypoint.sh
+          while IFS= read -r migracao; do
+            if [[ ! -f "backend/prisma/migrations/$migracao/migration.sql" ]]; then
+              echo "::error::Migration referenciada no deploy não encontrada: $migracao"
+              exit 1
+            fi
+          done < <(sed -nE 's/^[[:space:]]*(aplicar_migracao|rodar_migracao) ([0-9]{14}_[a-z0-9_]+).*/\2/p' docker/deploy-vps.sh)
 
       - name: Testar o NestJS
         run: |
@@ -72,24 +78,71 @@ jobs:
         if: always()
         run: docker compose -p kev04-tests -f backend/test/compose.recuperacao.yaml down -v
 
-      - name: Construir as imagens do projeto
+      - name: Construir as imagens do projeto (só PR; em develop o job construir publica)
+        if: ${{ github.ref != 'refs/heads/develop' }}
         run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
+
+  construir:
+    name: Construir e publicar imagens
+    # Roda em paralelo com a validação. O deploy só começa depois dos dois.
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.DEV_VPS_HOST != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DEPLOY_PROFILES: ${{ vars.DEV_COMPOSE_PROFILES }}
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Publicar as imagens no GHCR (cache de camadas no próprio registro)
+        timeout-minutes: 25
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          echo "COMPOSE_PROFILES=${DEPLOY_PROFILES}" >> "$RUNNER_TEMP/compose-ci.env"
+          compose=(docker compose --env-file "$RUNNER_TEMP/compose-ci.env")
+          "${compose[@]}" config --format json |
+            python3 docker/compose-deploy.py "$GITHUB_SHA" "$prefix" > compose.deploy.yaml
+          "${compose[@]}" -f compose.yaml -f compose.deploy.yaml config > "$RUNNER_TEMP/resolvido.yaml"
+          # backend-seed reutiliza a imagem do backend-node: não é construído de novo.
+          mapfile -t alvos < <("${compose[@]}" config --format json |
+            python3 -c 'import json,sys; print(*[n for n,s in json.load(sys.stdin)["services"].items() if s.get("build") and n != "backend-seed"], sep="\n")')
+
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --name ficdev --driver docker-container
+          opcoes=(--set "*.labels.org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY")
+          for alvo in "${alvos[@]}"; do
+            opcoes+=(--set "$alvo.cache-from=type=registry,ref=$prefix/cache:$alvo"
+                     --set "$alvo.cache-to=type=registry,ref=$prefix/cache:$alvo,mode=max,compression=zstd")
+          done
+          docker buildx bake -f "$RUNNER_TEMP/resolvido.yaml" --push "${opcoes[@]}" "${alvos[@]}"
+          docker logout ghcr.io
 
   implantar:
     name: Implantar na VPS
-    needs: validar
+    needs: [validar, construir]
+    permissions:
+      contents: read
+      packages: read
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.DEV_VPS_HOST != '' }}
     concurrency:
       group: ficdev-develop-vps
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
 
       - name: Enviar o commit e atualizar a stack
+        timeout-minutes: 20
         shell: bash
         env:
           VPS_HOST: ${{ vars.DEV_VPS_HOST }}
@@ -98,6 +151,7 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          DEPLOY_PROFILES: ${{ vars.DEV_COMPOSE_PROFILES }}
           # Segredo de repositório sem prefixo DEV_. Segue no mesmo arquivo do WhatsApp.
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           WA_PHONE_NUMBER_ID: ${{ vars.DEV_WA_PHONE_NUMBER_ID }}
@@ -156,7 +210,39 @@ jobs:
               "umask 077; mkdir -p \"\$HOME/ficdev-develop/.incoming\" && cat > \"\$HOME/ficdev-develop/.incoming/$archive\""
           ssh "${ssh_options[@]}" -- "$target" \
             "umask 077; cat > \"\$HOME/ficdev-develop/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
-          ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive'" < docker/deploy-vps.sh
+          # Lista das imagens deste commit (sem construir) e pull só das que faltam na VPS.
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          echo "COMPOSE_PROFILES=${DEPLOY_PROFILES}" >> "$RUNNER_TEMP/compose-ci.env"
+          compose=(docker compose --env-file "$RUNNER_TEMP/compose-ci.env")
+          "${compose[@]}" config --format json |
+            python3 docker/compose-deploy.py "$GITHUB_SHA" "$prefix" > "$RUNNER_TEMP/compose.deploy.yaml"
+          mapfile -t imagens < <("${compose[@]}" -f compose.yaml -f "$RUNNER_TEMP/compose.deploy.yaml" config --images | grep "^$prefix/" | sort -u)
+          # O token segue só pela entrada padrão do SSH. A VPS usa um DOCKER_CONFIG
+          # temporário: nada de credencial no disco nem nos argumentos de processo.
+          {
+            printf 'token=%q\n' "$GH_TOKEN"
+            cat <<'REMOTO'
+          set -euo pipefail
+          usuario=$1; shift
+          export DOCKER_CONFIG; DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          faltam=()
+          for imagem in "$@"; do
+            docker image inspect "$imagem" >/dev/null 2>&1 || faltam+=("$imagem")
+          done
+          if (( ${#faltam[@]} )); then
+            printf '%s' "$token" | docker login ghcr.io -u "$usuario" --password-stdin >/dev/null
+            for imagem in "${faltam[@]}"; do
+              echo "Baixando $imagem"
+              timeout 10m docker pull -q "$imagem" </dev/null >/dev/null
+            done
+            docker logout ghcr.io >/dev/null
+          fi
+          REMOTO
+          } |
+            ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_ACTOR' $(printf "'%s' " "${imagens[@]}")"
+          ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive' '$prefix'" < docker/deploy-vps.sh
 
           if [[ -n "$GESTOR_EMAIL" && -z "$GESTOR_SENHA" ]]; then
             echo "::warning::DEV_GESTOR_EMAIL é ignorado sem DEV_GESTOR_SENHA."

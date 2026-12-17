@@ -11,7 +11,9 @@ export const tiposDeManifestacao = [
   'Sugestão',
   'Elogio',
   'Solicitação de providências',
+  'Denúncia',
 ] as const;
+export const TIPO_DENUNCIA = 'Denúncia';
 
 /** Cenários de solicitação (Parte 3). Reaproveitam a triagem do SES01. */
 export const cenarios = {

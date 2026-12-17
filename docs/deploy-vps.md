@@ -1,6 +1,6 @@
 # Deploy da branch develop em uma VPS
 
-O GitHub Actions valida o Compose, roda os testes do NestJS e constrói as três imagens da aplicação a cada push em `develop`. Com a VPS configurada, o runner envia o código do commit por SSH e a VPS constrói e sobe a stack de sete serviços. Quando um commit mais recente já está na branch, a execução antiga encerra antes de publicar.
+O GitHub Actions valida o Compose, roda os testes do NestJS e constrói as três imagens da aplicação a cada push em `develop`. Com a VPS configurada, o runner envia o código do commit por SSH e as imagens são construídas no runner e enviadas à VPS, que só sobe a stack (sem build). Quando um commit mais recente já está na branch, a execução antiga encerra antes de publicar.
 
 O destino da pipeline é um ambiente Linux com Bash e Docker Engine. Na VPS Windows, identifique primeiro o sistema e a situação do WSL pelo PowerShell.
 
@@ -88,9 +88,28 @@ Com o Superset habilitado, acrescente `-L 8088:127.0.0.1:8088` para os painéis 
 
 Use `-p PORTA` se o SSH estiver em outra porta. Com as portas padrão, abra <http://localhost:3000> e <http://localhost:5678>. Em caso de conflito local, ajuste a porta do túnel. Para o n8n, mantenha a porta local do túnel igual a `N8N_PORT` da VPS para que o editor e os links configurados usem a mesma origem. Webhooks acessados pela internet exigem um endereço público e configuração adicional de HTTPS. Importe os fluxos de homologação pelo [guia do n8n](../n8n/README.md) se precisar habilitá-los na VPS.
 
+## Imagens no GHCR (build no runner, pull na VPS)
+
+A VPS tem 2 vCPU e 3,9 GB de RAM; `docker compose build` ali esgotou a memória. O envio por `docker save | ssh` também falhou: a imagem do Python tem 1,89 GB (542 MB comprimida) e a banda runner para VPS ficou em ~0,5 MB/s (backend-node levou 13 min, backend-python passou de 15 min). O fluxo atual usa o GitHub Container Registry, sem token novo:
+
+1. Job `construir` (paralelo à validação): `docker buildx bake --push` das imagens `ghcr.io/<dono>/<repo>/<serviço>:<sha>` (tudo em minúsculas). O cache de camadas fica no próprio registro (`.../cache:<serviço>`, `mode=max`), então só muda o que mudou: apt, pip e o modelo Whisper vêm do cache quando `Dockerfile` e `requirements.txt` não mudam. O rótulo `org.opencontainers.image.source` liga o pacote ao repositório.
+2. Job `implantar` (depende de `validar` e `construir`): pergunta à VPS quais imagens faltam (`docker image inspect`) e baixa só essas com `docker pull`. O `GITHUB_TOKEN` (`packages: read`) segue pela entrada padrão do SSH e a VPS usa um `DOCKER_CONFIG` temporário, apagado ao fim: nenhuma credencial fica no disco da VPS.
+3. `deploy-vps.sh` recebe o prefixo, falha sem tocar na stack se faltar imagem, aplica migrations, roda `up -d --no-build --wait` e mantém o rollback.
+4. Depois do sucesso, remove só imagens do projeto que não são da versão nova nem da anterior (prefixo novo e o legado `ficdev-develop/*`). Volumes nunca são removidos.
+
+Na primeira execução com o GHCR, pacotes novos nascem privados e ligados ao repositório pelo rótulo; o `GITHUB_TOKEN` do repositório consegue ler. Se o pull falhar com `denied`, abra Packages do repositório e confira o acesso do repositório ao pacote (Manage Actions access).
+
+Para incluir o Superset, defina a variável de repositório `DEV_COMPOSE_PROFILES=superset` (igual ao `COMPOSE_PROFILES` do `.env` da VPS).
+
+Estimativas de tempo: primeiro deploy, build sem cache ~6 min no runner mais push das camadas e pull na VPS de alguns minutos; deploys seguintes só de código, com cache: validação ~3 min (em paralelo ao build), build 1 a 2 min, pull de poucas camadas (as pesadas ficam em cache), subida ~1 min.
+
+Memória do Python: limite de 1 GB no Compose e Whisper `base` por padrão (`WHISPER_MODELO`, argumento de build). Áudio ou vídeo que estoura memória ou tempo fica como evidência para o gestor. Só uma tarefa pesada roda por vez.
+
+Recomendação (não aplicada): criar 2 GB de swap na VPS (`fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile` e uma linha em `/etc/fstab`).
+
 ## Operação
 
-O deploy constrói a versão nova antes de atualizar os contêineres. Com o PostgreSQL disponível, aplica, antes de iniciar a nova aplicação e o seed, as migrations de `backend/prisma/migrations` cujos objetos ainda não existem. A lista está no `deploy-vps.sh`: toda migration nova precisa ser acrescentada ali. Uma falha de migration impede a troca da aplicação. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
+O deploy não constrói nada na VPS. Veja a seção seguinte. Ele confere se as imagens chegaram antes de atualizar os contêineres. Com o PostgreSQL disponível, aplica, antes de iniciar a nova aplicação e o seed, as migrations de `backend/prisma/migrations` cujos objetos ainda não existem. A lista está no `deploy-vps.sh`: toda migration nova precisa ser acrescentada ali. Uma falha de migration impede a troca da aplicação. O diretório `current` passa a apontar para a nova versão só depois dos healthchecks. Se a nova versão falhar, o script tenta reaplicar a última versão saudável com as imagens construídas na publicação anterior. Os volumes e o `.env` são compartilhados entre as versões. Uma atualização pode reiniciar serviços. Migrations e recuperação de dados exigem um plano de backup próprio.
 
 Para conferir o estado na VPS, rode como o usuário de deploy:
 

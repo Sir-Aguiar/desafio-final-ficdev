@@ -6,7 +6,7 @@ from unittest import mock
 
 from pypdf import PdfReader
 
-from comprovante import Solicitacao, comprovante, gerar_pdf, somar_dias_uteis
+from minuta import Solicitacao, gerar_minuta, gerar_pdf, somar_dias_uteis
 
 DADOS = {
     "protocolo": "MT-2026-000001",
@@ -32,7 +32,7 @@ def texto_do_pdf(pdf):
     return " ".join(" ".join(p.extract_text() for p in paginas).split())
 
 
-class ComprovanteTest(unittest.TestCase):
+class MinutaTest(unittest.TestCase):
     def test_conteudo(self):
         texto = texto_do_pdf(
             gerar_pdf(Solicitacao(**DADOS), datetime(2026, 12, 17, 1, tzinfo=timezone.utc))
@@ -63,10 +63,10 @@ class ComprovanteTest(unittest.TestCase):
         for token, autorizacao in (("", "Bearer "), ("segredo", "Bearer outro")):
             with mock.patch.dict(os.environ, {"CHATBOT_API_TOKEN": token}):
                 with self.assertRaises(Exception) as erro:
-                    comprovante(Solicitacao(**DADOS), Pedido(autorizacao))
+                    gerar_minuta(Solicitacao(**DADOS), Pedido(autorizacao))
                 self.assertEqual(erro.exception.status_code, 401)
         with mock.patch.dict(os.environ, {"CHATBOT_API_TOKEN": "segredo"}):
-            resposta = comprovante(Solicitacao(**DADOS), Pedido("Bearer segredo"))
+            resposta = gerar_minuta(Solicitacao(**DADOS), Pedido("Bearer segredo"))
         self.assertTrue(resposta.body.startswith(b"%PDF"))
 
 

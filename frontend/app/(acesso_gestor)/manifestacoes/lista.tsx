@@ -16,10 +16,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import {
+  estados,
   formatarDataHora,
   listarItens,
+  resumoDeAnexos,
   rotulosDoVeredito,
   SemSessao,
+  type ResumoDeAnexos,
   type ResumoDoItem,
 } from "./acesso";
 
@@ -42,6 +45,7 @@ export function ListaDeItens() {
   const [itens, setItens] = useState<ResumoDoItem[] | null>(null);
   const [erro, setErro] = useState("");
   const [cenario, setCenario] = useState("");
+  const [anexos, setAnexos] = useState<ResumoDeAnexos | null>(null);
 
   useEffect(() => {
     listarItens().then(setItens, (falha: unknown) => {
@@ -49,6 +53,11 @@ export function ListaDeItens() {
       else setErro("Não foi possível carregar os itens. Recarregue a página.");
     });
   }, [router]);
+
+  useEffect(() => {
+    // Só contagem e disco; se falhar, a lista segue sem este aviso.
+    resumoDeAnexos().then(setAnexos, () => undefined);
+  }, []);
 
   if (erro) return <Alert severity="error">{erro}</Alert>;
   if (!itens) {
@@ -67,6 +76,22 @@ export function ListaDeItens() {
           <p className="text-base leading-6 text-muted">
             Itens registrados pelo WhatsApp para análise de um servidor.
           </p>
+          {anexos ? (
+            <p className="text-base leading-6 text-muted">
+              Anexos guardados: {anexos.total}. Disco em uso:{" "}
+              {anexos.usoDeDiscoPercentual}%.
+            </p>
+          ) : null}
+          {anexos?.bloqueado ? (
+            <Alert severity="error">
+              Disco acima de 90%: novos anexos não estão sendo aceitos.
+            </Alert>
+          ) : anexos?.alertaDeDisco ? (
+            <Alert severity="warning">
+              Disco acima de 80%. Libere espaço antes que os anexos sejam
+              bloqueados.
+            </Alert>
+          ) : null}
         </div>
       </header>
 
@@ -148,7 +173,7 @@ export function ListaDeItens() {
                 .toLocaleLowerCase("pt-BR")
                 .includes(busca.toLocaleLowerCase("pt-BR"))) &&
             (!situacao ||
-              item.situacao
+              `${estados[item.estado]} ${item.situacao}`
                 .toLocaleLowerCase("pt-BR")
                 .includes(situacao.toLocaleLowerCase("pt-BR"))) &&
             (!municipio ||
@@ -189,14 +214,19 @@ export function ListaDeItens() {
                       <TableRow key={item.id} hover>
                         <TableCell>{item.protocolo}</TableCell>
                         <TableCell>
-                          {item.fluxo === "solicitacao" ? item.cenario : item.tipo}
+                          {item.fluxo === "solicitacao"
+                            ? item.cenario
+                            : item.tipo}
                         </TableCell>
                         <TableCell>{item.municipio}</TableCell>
                         <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
                         <TableCell>
-                          {item.resultadoTriagem
-                            ? rotulosDoVeredito[item.resultadoTriagem]
-                            : item.situacao}
+                          {estados[item.estado] ?? item.situacao}
+                          {item.resultadoTriagem && (
+                            <div>
+                              {rotulosDoVeredito[item.resultadoTriagem]}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell align="right">
                           <Button

@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import type { EnvService } from '../../config/env.service.js';
 import type { RedisService } from '../../infra/redis/redis.service.js';
 import { assinaturaBiano } from './biano.js';
+import type { AnexoService } from '../anexo/anexo.service.js';
 import type { ConversaService } from './conversa.service.js';
 import type { WhatsappCanalService } from './whatsapp-canal.service.js';
 import { WhatsappController } from './whatsapp.controller.js';
@@ -30,6 +31,9 @@ function montar() {
   const responder = vi.fn<(...args: unknown[]) => Promise<string>>(
     async () => 'ok',
   );
+  const situacao = vi.fn(async () => 'ok');
+  const receberDaMeta = vi.fn(async () => ({ ok: true, duplicado: false }));
+  const conciliarAnexo = vi.fn(async () => {});
   const controller = new WhatsappController(
     { get: (nome: string) => variaveis[nome] } as unknown as EnvService,
     redis as unknown as RedisService,
@@ -38,15 +42,19 @@ function montar() {
     } as unknown as WhatsappCanalService,
     {
       responder,
-      retirarComprovante: async () => null,
+      situacaoParaAnexo: situacao,
+      conciliarAnexo,
+      retirarMinuta: async () => null,
     } as unknown as ConversaService,
+    { receberDaMeta } as unknown as AnexoService,
   );
-  return { controller, responder };
+  return { controller, responder, situacao, receberDaMeta, conciliarAnexo };
 }
 
 function receber(
   controller: WhatsappController,
-  mensagens: { id: string; from: string; type: string }[],
+  mensagens: { id: string; from: string; type: string }[] &
+    Record<string, unknown>[],
   { phoneId = '12345', assinatura = '' } = {},
 ) {
   const corpo = {
@@ -109,6 +117,59 @@ describe('webhook do WhatsApp', () => {
       { id: 'c', from: '5565911111111', type: 'reaction' },
     ]);
     expect(responder).toHaveBeenCalledOnce();
+  });
+
+  describe('anexos de mídia', () => {
+    const imagem = (legenda?: string) => ({
+      id: 'm1',
+      from: '5565911111111',
+      type: 'image',
+      text: undefined,
+      image: { id: 'media-1', ...(legenda ? { caption: legenda } : {}) },
+    });
+    const respostas = () =>
+      enviar.mock.calls.map(([, o]) => JSON.stringify(o)).join();
+
+    it('guarda a imagem com coleta ativa, sem passar pelo workflow', async () => {
+      const { controller, responder, receberDaMeta } = montar();
+      await receber(controller, [imagem()]);
+      expect(receberDaMeta).toHaveBeenCalledWith(
+        expect.objectContaining({ categoria: 'IMAGEM', mediaId: 'media-1' }),
+      );
+      expect(responder).not.toHaveBeenCalled();
+      expect(respostas()).toContain('Recebi seu arquivo');
+    });
+
+    it('M-1: concilia o anexo com o fim da coleta depois do download', async () => {
+      const { controller, conciliarAnexo } = montar();
+      await receber(controller, [imagem()]);
+      expect(conciliarAnexo).toHaveBeenCalledOnce();
+    });
+
+    it('recusa arquivo fora de uma coleta e não baixa nada', async () => {
+      const { controller, situacao, receberDaMeta } = montar();
+      situacao.mockResolvedValueOnce('sem_coleta');
+      await receber(controller, [imagem()]);
+      expect(receberDaMeta).not.toHaveBeenCalled();
+      expect(respostas()).toContain('Só recebo arquivos durante');
+    });
+
+    it('avisa quando o download ou o tipo falham', async () => {
+      const { controller, receberDaMeta } = montar();
+      receberDaMeta.mockResolvedValueOnce({
+        ok: false,
+        motivo: 'TIPO',
+      } as never);
+      await receber(controller, [imagem()]);
+      expect(respostas()).toContain('Não consegui ler esse arquivo');
+    });
+
+    it('trata urgência na legenda como mensagem de texto', async () => {
+      const { controller, responder, receberDaMeta } = montar();
+      await receber(controller, [imagem('socorro')]);
+      expect(responder).toHaveBeenCalledOnce();
+      expect(receberDaMeta).not.toHaveBeenCalled();
+    });
   });
 
   it('recusa assinatura inválida', async () => {

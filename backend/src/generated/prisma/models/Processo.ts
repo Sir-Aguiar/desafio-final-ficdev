@@ -270,6 +270,7 @@ export type ProcessoWhereInput = {
   pendencias?: Prisma.PendenciaProcessoListRelationFilter
   versoesResposta?: Prisma.VersaoRespostaProcessoListRelationFilter
   conteudo?: Prisma.XOR<Prisma.ConteudoProcessoNullableScalarRelationFilter, Prisma.ConteudoProcessoWhereInput> | null
+  anexos?: Prisma.AnexoListRelationFilter
 }
 
 export type ProcessoOrderByWithRelationInput = {
@@ -290,6 +291,7 @@ export type ProcessoOrderByWithRelationInput = {
   pendencias?: Prisma.PendenciaProcessoOrderByRelationAggregateInput
   versoesResposta?: Prisma.VersaoRespostaProcessoOrderByRelationAggregateInput
   conteudo?: Prisma.ConteudoProcessoOrderByWithRelationInput
+  anexos?: Prisma.AnexoOrderByRelationAggregateInput
 }
 
 export type ProcessoWhereUniqueInput = Prisma.AtLeast<{
@@ -313,6 +315,7 @@ export type ProcessoWhereUniqueInput = Prisma.AtLeast<{
   pendencias?: Prisma.PendenciaProcessoListRelationFilter
   versoesResposta?: Prisma.VersaoRespostaProcessoListRelationFilter
   conteudo?: Prisma.XOR<Prisma.ConteudoProcessoNullableScalarRelationFilter, Prisma.ConteudoProcessoWhereInput> | null
+  anexos?: Prisma.AnexoListRelationFilter
 }, "id" | "operacaoAberturaId" | "protocolo">
 
 export type ProcessoOrderByWithAggregationInput = {
@@ -368,6 +371,7 @@ export type ProcessoCreateInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateInput = {
@@ -387,6 +391,7 @@ export type ProcessoUncheckedCreateInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUpdateInput = {
@@ -406,6 +411,7 @@ export type ProcessoUpdateInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateInput = {
@@ -425,6 +431,7 @@ export type ProcessoUncheckedUpdateInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoCreateManyInput = {
@@ -672,6 +679,22 @@ export type ProcessoUpdateOneRequiredWithoutVersoesRespostaNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProcessoUpdateToOneWithWhereWithoutVersoesRespostaInput, Prisma.ProcessoUpdateWithoutVersoesRespostaInput>, Prisma.ProcessoUncheckedUpdateWithoutVersoesRespostaInput>
 }
 
+export type ProcessoCreateNestedOneWithoutAnexosInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutAnexosInput, Prisma.ProcessoUncheckedCreateWithoutAnexosInput>
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutAnexosInput
+  connect?: Prisma.ProcessoWhereUniqueInput
+}
+
+export type ProcessoUpdateOneWithoutAnexosNestedInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutAnexosInput, Prisma.ProcessoUncheckedCreateWithoutAnexosInput>
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutAnexosInput
+  upsert?: Prisma.ProcessoUpsertWithoutAnexosInput
+  disconnect?: Prisma.ProcessoWhereInput | boolean
+  delete?: Prisma.ProcessoWhereInput | boolean
+  connect?: Prisma.ProcessoWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProcessoUpdateToOneWithWhereWithoutAnexosInput, Prisma.ProcessoUpdateWithoutAnexosInput>, Prisma.ProcessoUncheckedUpdateWithoutAnexosInput>
+}
+
 export type ProcessoCreateWithoutServicoCategoriaInput = {
   id?: string
   operacaoAberturaId: string
@@ -688,6 +711,7 @@ export type ProcessoCreateWithoutServicoCategoriaInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutServicoCategoriaInput = {
@@ -706,6 +730,7 @@ export type ProcessoUncheckedCreateWithoutServicoCategoriaInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutServicoCategoriaInput = {
@@ -767,6 +792,7 @@ export type ProcessoCreateWithoutAtendimentosInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutAtendimentosInput = {
@@ -785,6 +811,7 @@ export type ProcessoUncheckedCreateWithoutAtendimentosInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutAtendimentosInput = {
@@ -819,6 +846,7 @@ export type ProcessoUpdateWithoutAtendimentosInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutAtendimentosInput = {
@@ -837,6 +865,7 @@ export type ProcessoUncheckedUpdateWithoutAtendimentosInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoCreateWithoutConteudoInput = {
@@ -855,6 +884,7 @@ export type ProcessoCreateWithoutConteudoInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoCreateNestedManyWithoutProcessoInput
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutConteudoInput = {
@@ -873,6 +903,7 @@ export type ProcessoUncheckedCreateWithoutConteudoInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutConteudoInput = {
@@ -907,6 +938,7 @@ export type ProcessoUpdateWithoutConteudoInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUpdateManyWithoutProcessoNestedInput
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutConteudoInput = {
@@ -925,6 +957,7 @@ export type ProcessoUncheckedUpdateWithoutConteudoInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoCreateWithoutMovimentacoesInput = {
@@ -943,6 +976,7 @@ export type ProcessoCreateWithoutMovimentacoesInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutMovimentacoesInput = {
@@ -961,6 +995,7 @@ export type ProcessoUncheckedCreateWithoutMovimentacoesInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutMovimentacoesInput = {
@@ -995,6 +1030,7 @@ export type ProcessoUpdateWithoutMovimentacoesInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutMovimentacoesInput = {
@@ -1013,6 +1049,7 @@ export type ProcessoUncheckedUpdateWithoutMovimentacoesInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoCreateWithoutPendenciasInput = {
@@ -1031,6 +1068,7 @@ export type ProcessoCreateWithoutPendenciasInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutPendenciasInput = {
@@ -1049,6 +1087,7 @@ export type ProcessoUncheckedCreateWithoutPendenciasInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutPendenciasInput = {
@@ -1083,6 +1122,7 @@ export type ProcessoUpdateWithoutPendenciasInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutPendenciasInput = {
@@ -1101,6 +1141,7 @@ export type ProcessoUncheckedUpdateWithoutPendenciasInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoCreateWithoutVersoesRespostaInput = {
@@ -1119,6 +1160,7 @@ export type ProcessoCreateWithoutVersoesRespostaInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoCreateNestedManyWithoutProcessoInput
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoUncheckedCreateWithoutVersoesRespostaInput = {
@@ -1137,6 +1179,7 @@ export type ProcessoUncheckedCreateWithoutVersoesRespostaInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
   pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
 }
 
 export type ProcessoCreateOrConnectWithoutVersoesRespostaInput = {
@@ -1171,6 +1214,7 @@ export type ProcessoUpdateWithoutVersoesRespostaInput = {
   movimentacoes?: Prisma.MovimentacaoProcessoUpdateManyWithoutProcessoNestedInput
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutVersoesRespostaInput = {
@@ -1188,6 +1232,99 @@ export type ProcessoUncheckedUpdateWithoutVersoesRespostaInput = {
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
+}
+
+export type ProcessoCreateWithoutAnexosInput = {
+  id?: string
+  operacaoAberturaId: string
+  situacao?: $Enums.Situacao
+  revisao?: number
+  modalidade?: $Enums.Modalidade | null
+  protocolo?: string | null
+  setorAtual?: string | null
+  municipioIbge?: string | null
+  abertoEm?: Date | string
+  encerradoEm?: Date | string | null
+  servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
+  atendimentos?: Prisma.AtendimentoCreateNestedManyWithoutProcessoInput
+  movimentacoes?: Prisma.MovimentacaoProcessoCreateNestedManyWithoutProcessoInput
+  pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
+  conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+}
+
+export type ProcessoUncheckedCreateWithoutAnexosInput = {
+  id?: string
+  operacaoAberturaId: string
+  servicoCategoriaId: string
+  situacao?: $Enums.Situacao
+  revisao?: number
+  modalidade?: $Enums.Modalidade | null
+  protocolo?: string | null
+  setorAtual?: string | null
+  municipioIbge?: string | null
+  abertoEm?: Date | string
+  encerradoEm?: Date | string | null
+  atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+}
+
+export type ProcessoCreateOrConnectWithoutAnexosInput = {
+  where: Prisma.ProcessoWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProcessoCreateWithoutAnexosInput, Prisma.ProcessoUncheckedCreateWithoutAnexosInput>
+}
+
+export type ProcessoUpsertWithoutAnexosInput = {
+  update: Prisma.XOR<Prisma.ProcessoUpdateWithoutAnexosInput, Prisma.ProcessoUncheckedUpdateWithoutAnexosInput>
+  create: Prisma.XOR<Prisma.ProcessoCreateWithoutAnexosInput, Prisma.ProcessoUncheckedCreateWithoutAnexosInput>
+  where?: Prisma.ProcessoWhereInput
+}
+
+export type ProcessoUpdateToOneWithWhereWithoutAnexosInput = {
+  where?: Prisma.ProcessoWhereInput
+  data: Prisma.XOR<Prisma.ProcessoUpdateWithoutAnexosInput, Prisma.ProcessoUncheckedUpdateWithoutAnexosInput>
+}
+
+export type ProcessoUpdateWithoutAnexosInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  operacaoAberturaId?: Prisma.StringFieldUpdateOperationsInput | string
+  situacao?: Prisma.EnumSituacaoFieldUpdateOperationsInput | $Enums.Situacao
+  revisao?: Prisma.IntFieldUpdateOperationsInput | number
+  modalidade?: Prisma.NullableEnumModalidadeFieldUpdateOperationsInput | $Enums.Modalidade | null
+  protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
+  atendimentos?: Prisma.AtendimentoUpdateManyWithoutProcessoNestedInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUpdateManyWithoutProcessoNestedInput
+  pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
+  conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+}
+
+export type ProcessoUncheckedUpdateWithoutAnexosInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  operacaoAberturaId?: Prisma.StringFieldUpdateOperationsInput | string
+  servicoCategoriaId?: Prisma.StringFieldUpdateOperationsInput | string
+  situacao?: Prisma.EnumSituacaoFieldUpdateOperationsInput | $Enums.Situacao
+  revisao?: Prisma.IntFieldUpdateOperationsInput | number
+  modalidade?: Prisma.NullableEnumModalidadeFieldUpdateOperationsInput | $Enums.Modalidade | null
+  protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
 }
 
@@ -1220,6 +1357,7 @@ export type ProcessoUpdateWithoutServicoCategoriaInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutServicoCategoriaInput = {
@@ -1238,6 +1376,7 @@ export type ProcessoUncheckedUpdateWithoutServicoCategoriaInput = {
   pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
 }
 
 export type ProcessoUncheckedUpdateManyWithoutServicoCategoriaInput = {
@@ -1263,6 +1402,7 @@ export type ProcessoCountOutputType = {
   movimentacoes: number
   pendencias: number
   versoesResposta: number
+  anexos: number
 }
 
 export type ProcessoCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1270,6 +1410,7 @@ export type ProcessoCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensio
   movimentacoes?: boolean | ProcessoCountOutputTypeCountMovimentacoesArgs
   pendencias?: boolean | ProcessoCountOutputTypeCountPendenciasArgs
   versoesResposta?: boolean | ProcessoCountOutputTypeCountVersoesRespostaArgs
+  anexos?: boolean | ProcessoCountOutputTypeCountAnexosArgs
 }
 
 /**
@@ -1310,6 +1451,13 @@ export type ProcessoCountOutputTypeCountVersoesRespostaArgs<ExtArgs extends runt
   where?: Prisma.VersaoRespostaProcessoWhereInput
 }
 
+/**
+ * ProcessoCountOutputType without action
+ */
+export type ProcessoCountOutputTypeCountAnexosArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AnexoWhereInput
+}
+
 
 export type ProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1329,6 +1477,7 @@ export type ProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   pendencias?: boolean | Prisma.Processo$pendenciasArgs<ExtArgs>
   versoesResposta?: boolean | Prisma.Processo$versoesRespostaArgs<ExtArgs>
   conteudo?: boolean | Prisma.Processo$conteudoArgs<ExtArgs>
+  anexos?: boolean | Prisma.Processo$anexosArgs<ExtArgs>
   _count?: boolean | Prisma.ProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["processo"]>
 
@@ -1384,6 +1533,7 @@ export type ProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArg
   pendencias?: boolean | Prisma.Processo$pendenciasArgs<ExtArgs>
   versoesResposta?: boolean | Prisma.Processo$versoesRespostaArgs<ExtArgs>
   conteudo?: boolean | Prisma.Processo$conteudoArgs<ExtArgs>
+  anexos?: boolean | Prisma.Processo$anexosArgs<ExtArgs>
   _count?: boolean | Prisma.ProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ProcessoIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1402,6 +1552,7 @@ export type $ProcessoPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     pendencias: Prisma.$PendenciaProcessoPayload<ExtArgs>[]
     versoesResposta: Prisma.$VersaoRespostaProcessoPayload<ExtArgs>[]
     conteudo: Prisma.$ConteudoProcessoPayload<ExtArgs> | null
+    anexos: Prisma.$AnexoPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1815,6 +1966,7 @@ export interface Prisma__ProcessoClient<T, Null = never, ExtArgs extends runtime
   pendencias<T extends Prisma.Processo$pendenciasArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$pendenciasArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PendenciaProcessoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   versoesResposta<T extends Prisma.Processo$versoesRespostaArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$versoesRespostaArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$VersaoRespostaProcessoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   conteudo<T extends Prisma.Processo$conteudoArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$conteudoArgs<ExtArgs>>): Prisma.Prisma__ConteudoProcessoClient<runtime.Types.Result.GetResult<Prisma.$ConteudoProcessoPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  anexos<T extends Prisma.Processo$anexosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$anexosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AnexoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2368,6 +2520,30 @@ export type Processo$conteudoArgs<ExtArgs extends runtime.Types.Extensions.Inter
    */
   include?: Prisma.ConteudoProcessoInclude<ExtArgs> | null
   where?: Prisma.ConteudoProcessoWhereInput
+}
+
+/**
+ * Processo.anexos
+ */
+export type Processo$anexosArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Anexo
+   */
+  select?: Prisma.AnexoSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Anexo
+   */
+  omit?: Prisma.AnexoOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AnexoInclude<ExtArgs> | null
+  where?: Prisma.AnexoWhereInput
+  orderBy?: Prisma.AnexoOrderByWithRelationInput | Prisma.AnexoOrderByWithRelationInput[]
+  cursor?: Prisma.AnexoWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AnexoScalarFieldEnum | Prisma.AnexoScalarFieldEnum[]
 }
 
 /**

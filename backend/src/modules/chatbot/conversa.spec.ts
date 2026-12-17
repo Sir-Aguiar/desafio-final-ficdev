@@ -60,14 +60,35 @@ describe('conversa do WhatsApp', () => {
     );
   });
 
-  it('interrompe em urgência e em denúncia', () => {
-    for (const passo of [
-      conversar(...ateRelato, 'Socorro, estou com falta de ar!'),
-      conversar('menu', '3', '1', 'Denúncia'),
-    ]) {
-      expect(passo.conversa).toMatchObject({ passo: 'livre' });
-      expect(passo.conversa.municipio).toBeUndefined();
-    }
+  it('interrompe em urgência', () => {
+    const passo = conversar(...ateRelato, 'Socorro, estou com falta de ar!');
+    expect(passo.conversa).toMatchObject({ passo: 'livre' });
+    expect(passo.conversa.municipio).toBeUndefined();
+  });
+
+  it('denúncia pede ciência própria, aceita 3.000 caracteres e não pede contato', () => {
+    const ciencia = conversar('menu', '3', '1', '5');
+    expect(ciencia.conversa).toMatchObject({
+      passo: 'ciencia',
+      tipo: 'Denúncia',
+    });
+    expect(ciencia.acao === 'responder' && ciencia.resposta).toContain(
+      'sigilo é parcial',
+    );
+    const relato = conversar(
+      'menu',
+      '3',
+      '1',
+      '5',
+      '1',
+      'Cuiabá',
+      'a'.repeat(3000),
+    );
+    expect(relato.conversa.passo).toBe('resumo');
+    expect(
+      conversar('menu', '3', '1', '5', '1', 'Cuiabá', 'a'.repeat(3001)).conversa
+        .passo,
+    ).toBe('texto');
   });
 
   it.each([
@@ -146,6 +167,6 @@ describe('urgência: variações de sintoma grave (M-12)', () => {
     'ele não respira pelo nariz',
     'exame para respirar melhor',
   ])('não trata "%s" como urgência', (frase) => {
-    expect(JSON.stringify(avancar(null, frase))).not.toContain('192');
+    expect(JSON.stringify(avancar(null, frase, 1))).not.toContain('192');
   });
 });

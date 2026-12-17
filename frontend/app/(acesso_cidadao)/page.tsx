@@ -4,6 +4,7 @@ import Link from "next/link";
 import { gruposDeServicos, passosDoAtendimento } from "./servicos";
 
 const ROTA_ATENDIMENTO = "/atendimento";
+const ROTA_CONVERSA = "/atendimento/conversa";
 const ROTA_ACOMPANHAMENTO = "/atendimento#acoes-atendimento";
 const PORTAL_SES = "https://www.saude.mt.gov.br/";
 
@@ -62,7 +63,7 @@ export default function PaginaInicial() {
               </p>
             </div>
             <div className="flex flex-col gap-4 sm:flex-row">
-              <Link href={ROTA_ATENDIMENTO} className={botaoContido}>
+              <Link href={ROTA_CONVERSA} className={botaoContido}>
                 Iniciar atendimento
               </Link>
               <Link href={ROTA_ACOMPANHAMENTO} className={botaoContorno}>
