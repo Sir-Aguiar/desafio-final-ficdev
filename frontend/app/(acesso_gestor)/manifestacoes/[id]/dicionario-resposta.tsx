@@ -40,6 +40,16 @@ export function DicionarioResposta({ dados }: { dados: Item["dicionario"] }) {
           ? rotulosDoVeredito[dados.resultado_proposto.triagem]
           : "Ainda não informado"}
       </p>
+      {dados.resultado_proposto && (
+        <p>Triagem de documentação, não é decisão oficial.</p>
+      )}
+      {dados.revisao && (
+        <p className="break-words">
+          {dados.revisao.decisao.replaceAll("_", " ")} em{" "}
+          {formatarDataHora(dados.revisao.data)} · Revisor{" "}
+          {dados.revisao.responsavel}
+        </p>
+      )}
       <details>
         <summary className="cursor-pointer">
           Dados extraídos, fontes e minuta salva

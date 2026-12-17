@@ -1,3 +1,6 @@
+import { atualizarPendencias } from '../../processo/pendencias.js';
+import { rotuloPublico, textoPublicavel } from '../publicacao.js';
+import { buscarFontes, validarFontes } from './fontes.js';
 import { ItemRepository } from './item.repository.js';
 import { lerDicionario, montarDicionario } from '../dicionario.js';
 import type { NovoItem, Decisao, ItemResumo } from '../item.types.js';
@@ -12,7 +15,6 @@ import {
   cenarioDoServico,
   cenarios,
   type Veredito,
-  montarMinuta,
   situacaoDoItem,
   situacoes,
   TIPO_DENUNCIA,
@@ -29,6 +31,11 @@ const incluir = {
     include: {
       servicoCategoria: { include: { servico: { select: { codigo: true } } } },
       versoesResposta: { orderBy: { numero: 'desc' } },
+      movimentacoes: {
+        orderBy: { revisao: 'desc' },
+        take: 1,
+        select: { registradaEm: true },
+      },
       pendencias: { orderBy: { id: 'asc' } },
     },
   },
@@ -116,6 +123,7 @@ function resumir(registro: Registro): ItemResumo {
     situacao = situacoes.AGUARDANDO;
   return {
     id: processoId,
+    estado: processo.situacao,
     protocolo: processo.protocolo,
     fluxo: (processo.servicoCategoria.categoriaCodigo === 'MANIFESTACOES'
       ? 'manifestacao'
@@ -176,7 +184,9 @@ export class PrismaItemRepository implements ItemRepository {
           WHERE table_schema = 'operacao' AND table_name = 'ConteudoProcesso'
             AND column_name = 'resultadoTriagem') AND EXISTS (
           SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
-            AND table_name = 'VersaoRespostaProcesso' AND column_name = 'dicionario') AS pronto`;
+            AND table_name = 'VersaoRespostaProcesso' AND column_name = 'dicionario') AND EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
+            AND table_name = 'PendenciaProcesso' AND column_name = 'complemento') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -221,16 +231,7 @@ export class PrismaItemRepository implements ItemRepository {
       medicamento: novo.medicamento,
       contatoNome: novo.contatoNome,
       contatoTelefone: novo.contatoTelefone,
-      textoResposta:
-        novo.fluxo === 'solicitacao'
-          ? montarMinuta({
-              cenario: novo.cenario,
-              tipo,
-              municipio,
-              medicamento: novo.medicamento,
-              descricao: relato,
-            })
-          : '',
+      textoResposta: '',
     };
     const { protocolo } = await this.processos.abrir(
       {
@@ -253,6 +254,7 @@ export class PrismaItemRepository implements ItemRepository {
           anterior &&
           Object.entries(conteudo).some(
             ([k, v]) =>
+              k !== 'textoResposta' &&
               (anterior[k as keyof typeof anterior] ?? null) !== (v ?? null),
           )
         )
@@ -294,27 +296,274 @@ export class PrismaItemRepository implements ItemRepository {
     return protocolo!;
   }
 
-  /** Retorna `null` tanto para protocolo inexistente quanto de outro número. */
-  async consultar(protocolo: string, sessaoRef?: string) {
+  async consultar(protocolo: string, sessaoRef: string, web = false) {
+    if (!sessaoRef || !protocolo) return null;
     const item = await persistir(() =>
+      this.prisma.$transaction(
+        (tx) =>
+          tx.conteudoProcesso.findFirst({
+            where: { ...(!web && { sessaoRef }), processo: { protocolo } },
+            include: incluirAtual,
+          }),
+        { isolationLevel: 'RepeatableRead' },
+      ),
+    );
+    if (!item || item.processo.modalidade === 'ANONIMA') return null;
+    const p = item.processo;
+    const publicada =
+      resumir(item).situacao === situacoes.APROVADO
+        ? p.versoesResposta[0]
+        : null;
+    const liberada =
+      publicada &&
+      textoPublicavel(item, publicada.conteudo, publicada.justificativa);
+    if (
+      web &&
+      item.tipo === TIPO_DENUNCIA &&
+      !liberada &&
+      (p.situacao !== 'AGUARDANDO_COMPLEMENTO' || item.sessaoRef !== sessaoRef)
+    )
+      return null;
+    const pendencias =
+      p.situacao === 'AGUARDANDO_COMPLEMENTO' && item.sessaoRef === sessaoRef
+        ? p.pendencias.flatMap((a) =>
+            !a.resolvidaEm && a.orientacao
+              ? [
+                  a.orientacao +
+                    '\nEnvie “complementar ' +
+                    protocolo +
+                    ' ' +
+                    a.revisaoAbertura +
+                    '” seguido da informação solicitada.',
+                ]
+              : [],
+          )
+        : [];
+    return {
+      protocolo,
+      situacao:
+        p.situacao === 'RESPONDIDO' && !liberada
+          ? 'Em análise'
+          : rotuloPublico[p.situacao],
+      atualizadoEm: p.movimentacoes[0]?.registradaEm ?? p.abertoEm,
+      pendencias,
+      minuta_resposta: liberada ? publicada.conteudo : null,
+    };
+  }
+
+  async fontes(id: string, busca: string) {
+    const item = await this.exigir(id);
+    return persistir(() =>
+      buscarFontes(
+        this.prisma,
+        item.processo.servicoCategoria.servicoId,
+        busca,
+      ),
+    );
+  }
+
+  async pedirComplemento(
+    id: string,
+    versao: number,
+    orientacao: string,
+    autor: string,
+  ) {
+    await this.mudarPendencia(id, {
+      autor,
+      versao,
+      orientacao: orientacao.trim(),
+    });
+    return this.detalhar(id);
+  }
+
+  async complementar(
+    protocolo: string,
+    sessao: string,
+    revisao: number,
+    resposta: string,
+  ) {
+    if (
+      !sessao ||
+      !resposta.trim() ||
+      resposta.length > 2000 ||
+      resposta.includes('\0')
+    )
+      return false;
+    const origem = await persistir(() =>
       this.prisma.conteudoProcesso.findFirst({
-        where: { ...(sessaoRef && { sessaoRef }), processo: { protocolo } },
-        include: incluirAtual,
+        where: { sessaoRef: sessao, processo: { protocolo } },
+        select: { processoId: true },
       }),
     );
-    if (!item) return null;
-    const { situacao } = resumir(item);
-    // Mesma leitura para o estado, a versão aprovada e o texto público.
-    const publicada =
-      situacao === situacoes.APROVADO ? item.processo.versoesResposta[0] : null;
-    return {
-      situacao,
-      resultadoTriagem: publicada
-        ? (item.resultadoTriagem as Veredito | null)
-        : null,
-      texto: publicada?.conteudo,
-      tipo: item.tipo,
-    };
+    if (!origem) return false;
+    return this.mudarPendencia(origem.processoId, {
+      sessao,
+      revisao,
+      resposta: resposta.trim(),
+    });
+  }
+
+  private async mudarPendencia(
+    id: string,
+    acao:
+      | { autor: string; versao: number; orientacao: string }
+      | { sessao: string; revisao: number; resposta: string },
+  ) {
+    const resultado = await persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUniqueOrThrow({
+          where: { processoId: id },
+          include: incluirAtual,
+        });
+        const processo = item.processo;
+        const ultima = processo.versoesResposta[0];
+        if (!processo.protocolo || processo.modalidade === 'ANONIMA')
+          throw new ApplicationError(422, 'Item sem protocolo.');
+        const salvo =
+          ultima?.dicionario != null ? lerDicionario(item, ultima) : null;
+        if (ultima?.dicionario != null && !salvo) {
+          await registrarErro(tx, item);
+          return null;
+        }
+        const agora = new Date();
+        const pedir = 'autor' in acao;
+        const responsavelRef = pedir ? acao.autor : undefined;
+        const origem = pedir ? 'SERVIDOR' : 'SISTEMA';
+        const motivo = pedir
+          ? 'COMPLEMENTO_SOLICITADO'
+          : 'COMPLEMENTO_RECEBIDO';
+        let atual = processo;
+        const mover = async (
+          situacaoNova: typeof processo.situacao,
+          resolver?: string,
+        ) => {
+          const dados = {
+            processoId: id,
+            revisaoEsperada: atual.revisao,
+            evento: 'MUDANCA_SITUACAO' as const,
+            situacaoNova,
+            origem,
+            responsavelRef,
+            motivo,
+            pendencias:
+              situacaoNova === 'AGUARDANDO_COMPLEMENTO'
+                ? [{ tipo: 'DADO_AUSENTE' as const, campo: 'complemento' }]
+                : [],
+            pendenciasResolvidasIds: resolver ? [resolver] : [],
+          } as const;
+          const mov = proximaMovimentacao(atual, dados, agora);
+          await atualizarPendencias(tx, atual, dados, agora);
+          const revisao = atual.revisao + 1;
+          await tx.movimentacaoProcesso.create({
+            data: {
+              processoId: id,
+              revisao,
+              evento: mov.evento,
+              situacaoAnterior: atual.situacao,
+              situacaoNova,
+              origem,
+              responsavelRef,
+              motivo,
+              registradaEm: agora,
+            },
+          });
+          atual = { ...atual, revisao, situacao: situacaoNova };
+        };
+        if (pedir) {
+          if (item.versao !== acao.versao)
+            throw new ApplicationError(409, 'Recarregue o item.');
+          if (
+            !acao.autor ||
+            acao.orientacao.length < 5 ||
+            !textoPublicavel(item, acao.orientacao)
+          )
+            throw new ApplicationError(
+              422,
+              'Informe uma orientação pública sem dados pessoais.',
+            );
+          if (
+            !['RECEBIDO', 'EM_TRIAGEM', 'EM_ANALISE', 'EM_CORRECAO'].includes(
+              atual.situacao,
+            )
+          )
+            throw new ApplicationError(
+              422,
+              'Não é possível solicitar complemento nesta situação.',
+            );
+          if (processo.situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
+          if (processo.situacao === 'EM_CORRECAO') await mover('EM_ANALISE');
+          await mover('AGUARDANDO_COMPLEMENTO');
+          await tx.pendenciaProcesso.updateMany({
+            where: {
+              processoId: id,
+              revisaoAbertura: atual.revisao,
+              campo: 'complemento',
+            },
+            data: { orientacao: acao.orientacao },
+          });
+        } else {
+          if (item.sessaoRef !== acao.sessao) return false;
+          const pendencia = processo.pendencias.find(
+            (p) => p.revisaoAbertura === acao.revisao && p.orientacao,
+          );
+          if (!pendencia) return false;
+          if (pendencia.resolvidaEm)
+            return pendencia.complemento === acao.resposta;
+          if (processo.situacao !== 'AGUARDANDO_COMPLEMENTO') return false;
+          await mover('EM_ANALISE', pendencia.id);
+          await tx.pendenciaProcesso.update({
+            where: { id: pendencia.id },
+            data: { complemento: acao.resposta },
+          });
+        }
+        await tx.processo.update({
+          where: { id },
+          data: { situacao: atual.situacao, revisao: atual.revisao },
+        });
+        const novo = await tx.conteudoProcesso.update({
+          where: { processoId: id },
+          data: {
+            versao: { increment: 1 },
+            textoResposta: ultima?.decisao ? '' : item.textoResposta,
+          },
+          include: incluirAtual,
+        });
+        const r = rascunho((ultima?.numero ?? 0) + 1, novo.textoResposta);
+        const d = montarDicionario(
+          novo,
+          r,
+          agora,
+          ultima?.decisao ? [] : salvo?.fontes,
+        );
+        if (!d.success) {
+          await registrarErro(tx, novo);
+          return null;
+        }
+        await tx.versaoRespostaProcesso.create({
+          data: { processoId: id, ...r, dicionario: d.data },
+        });
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: 'complemento:' + id + ':' + atual.revisao,
+            referenciaId: id,
+            referenciaTipo:
+              processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES'
+                ? 'SOLICITACAO'
+                : 'MANIFESTACAO',
+            etapa: pedir ? 'REVISAO_HUMANA' : 'RECEPCAO',
+            executorTipo: origem,
+            executorRef: responsavelRef,
+            resultado: 'CONCLUIDA',
+            decisao: motivo,
+          },
+        });
+        return true;
+      }),
+    );
+    if (resultado === null)
+      throw new ApplicationError(422, 'DICIONARIO_INVALIDO');
+    return resultado;
   }
 
   async listar() {
@@ -350,6 +599,7 @@ export class PrismaItemRepository implements ItemRepository {
           item,
           resposta,
           ultima?.criadaEm ?? item.processo.abertoEm,
+          salvo?.fontes,
         ).data ?? null;
     }
     const revisores = await persistir(() =>
@@ -366,6 +616,21 @@ export class PrismaItemRepository implements ItemRepository {
     return {
       ...resumir(item),
       dicionario,
+      versoes: versoes.map((v) => ({
+        numero: v.numero,
+        dicionario: lerDicionario(item, v),
+      })),
+      complementos: item.processo.pendencias.flatMap((p) =>
+        p.orientacao
+          ? [
+              {
+                orientacao: p.orientacao,
+                resposta: p.complemento,
+                data: p.resolvidaEm,
+              },
+            ]
+          : [],
+      ),
       relato: item.relato,
       historico: (await this.processos.buscar(id))?.movimentacoes ?? [],
       rotulos: { detalhe, indicacao },
@@ -396,8 +661,14 @@ export class PrismaItemRepository implements ItemRepository {
     };
   }
 
-  async salvarTexto(id: string, versao: number, texto: string, autor: string) {
-    await this.gravar(id, versao, texto, autor);
+  async salvarTexto(
+    id: string,
+    versao: number,
+    texto: string,
+    autor: string,
+    trechos?: string[],
+  ) {
+    await this.gravar(id, versao, texto, autor, undefined, trechos);
     return this.detalhar(id);
   }
   async decidir(id: string, dados: Decisao, autor: string) {
@@ -410,6 +681,7 @@ export class PrismaItemRepository implements ItemRepository {
     texto: string,
     autor: string,
     dados?: Decisao,
+    trechos = dados?.trechos,
   ) {
     const valido = await persistir(() =>
       this.prisma.$transaction(async (tx) => {
@@ -421,7 +693,7 @@ export class PrismaItemRepository implements ItemRepository {
         if (!item) throw new ApplicationError(404, 'Item ausente.');
         if (item.versao !== versao)
           throw new ApplicationError(409, 'Recarregue o item.');
-        if (!autor.trim())
+        if (!autor?.trim())
           throw new ApplicationError(422, 'Informe o responsável.');
         if (item.processo.situacao === 'ERRO_PROCESSAMENTO')
           throw new ApplicationError(
@@ -429,9 +701,27 @@ export class PrismaItemRepository implements ItemRepository {
             'Resolva o erro de processamento antes da revisão.',
           );
         const ultima = item.processo.versoesResposta[0];
-        const alterou = texto.trim() !== item.textoResposta.trim();
+        if (
+          !item.processo.protocolo ||
+          item.processo.modalidade === 'ANONIMA' ||
+          item.processo.situacao === 'AGUARDANDO_COMPLEMENTO'
+        )
+          throw new ApplicationError(
+            422,
+            'Revisão indisponível para este item.',
+          );
+        const anteriores = ultima?.dicionario
+          ? (lerDicionario(item, ultima)?.fontes.map((f) => f.trecho_ref) ?? [])
+          : [];
+        const refs = trechos ?? anteriores;
+        const mudouFontes = JSON.stringify(anteriores) !== JSON.stringify(refs);
+        const alterou =
+          mudouFontes || texto.trim() !== item.textoResposta.trim();
         if (!dados && !alterou) return true;
-        if (dados && item.processo.situacao === 'RESPONDIDO')
+        if (
+          dados &&
+          ['APROVADO', 'RESPONDIDO'].includes(item.processo.situacao)
+        )
           throw new ApplicationError(
             422,
             'Salve uma nova minuta antes de revisar novamente.',
@@ -464,8 +754,21 @@ export class PrismaItemRepository implements ItemRepository {
           throw new ApplicationError(422, 'Informe a resposta.');
         const agora = new Date();
         const aprovar = dados?.decisao === 'APROVADA';
+        if (aprovar && !textoPublicavel(item, texto, dados?.justificativa))
+          throw new ApplicationError(
+            422,
+            'Revise a resposta pública. Remova dados pessoais, relato, justificativa, veredito oficial ou promessa de atendimento.',
+          );
+        const fontes = await validarFontes(
+          tx,
+          item.processo.servicoCategoria.servicoId,
+          refs,
+        );
         const mesmaMinuta =
-          ultima && !ultima.decisao && ultima.conteudo === texto.trim();
+          ultima &&
+          !ultima.decisao &&
+          !mudouFontes &&
+          ultima.conteudo === texto.trim();
         const numero = mesmaMinuta ? ultima.numero : (ultima?.numero ?? 0) + 1;
         const resposta = {
           numero,
@@ -480,9 +783,13 @@ export class PrismaItemRepository implements ItemRepository {
           ? aprovar
             ? 'RESPONDIDO'
             : 'EM_CORRECAO'
-          : ['RESPONDIDO', 'APROVADO', 'EM_CORRECAO'].includes(
-                item.processo.situacao,
-              )
+          : [
+                'RECEBIDO',
+                'EM_TRIAGEM',
+                'RESPONDIDO',
+                'APROVADO',
+                'EM_CORRECAO',
+              ].includes(item.processo.situacao)
             ? 'EM_ANALISE'
             : item.processo.situacao;
         const d = montarDicionario(
@@ -493,6 +800,7 @@ export class PrismaItemRepository implements ItemRepository {
           },
           resposta,
           agora,
+          fontes,
         );
         if (
           !d.success ||
@@ -530,9 +838,9 @@ export class PrismaItemRepository implements ItemRepository {
           });
           situacao = nova;
         };
+        if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
         if (dados) {
           if (situacao !== 'EM_REVISAO') {
-            if (situacao === 'RECEBIDO') await mover('EM_TRIAGEM');
             if (situacao !== 'EM_ANALISE') await mover('EM_ANALISE');
             await mover('EM_REVISAO');
           }
@@ -581,6 +889,10 @@ export class PrismaItemRepository implements ItemRepository {
             executorTipo: 'SERVIDOR',
             executorRef: autor,
             resultado: 'CONCLUIDA',
+            fontes: fontes.map((f) => ({
+              documentoId: f.documento_id,
+              versao: f.versao,
+            })),
             decisao: dados?.resultadoTriagem ?? dados?.decisao,
           },
         });

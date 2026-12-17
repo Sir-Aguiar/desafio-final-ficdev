@@ -365,6 +365,8 @@ export function montarProcesso(
     if (!('situacao' in etapa)) continue;
     if (etapa.pendencia === 'ABRIR') {
       pendencias.push({
+        orientacao: null,
+        complemento: null,
         id: idDemo(`${chave}:pendencia:${novaRevisao}`),
         processoId,
         tipo: 'DADO_AUSENTE',

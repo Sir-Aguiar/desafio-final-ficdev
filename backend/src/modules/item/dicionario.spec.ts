@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { dicionarioSchema, dicionarioV1 } from './dto/dicionario.js';
 
 const inicial = {
@@ -21,6 +22,21 @@ const inicial = {
 };
 
 describe('Dicionário de resposta RF10', () => {
+  it('continua lendo v1 ao registrar um formato v2 incompatível', () => {
+    const futuro = z.discriminatedUnion('versao_esquema', [
+      dicionarioV1,
+      z.strictObject({ versao_esquema: z.literal(2), novo: z.boolean() }),
+    ]);
+    expect(futuro.parse(inicial)).toEqual(inicial);
+    expect(futuro.parse({ versao_esquema: 2, novo: true })).toEqual({
+      versao_esquema: 2,
+      novo: true,
+    });
+    expect(futuro.safeParse({ ...inicial, versao_esquema: 2 }).success).toBe(
+      false,
+    );
+  });
+
   it('lê a versão 1 após serialização JSON', () => {
     const json = JSON.stringify(dicionarioV1.parse(inicial));
     expect(dicionarioSchema.parse(JSON.parse(json))).toEqual(inicial);

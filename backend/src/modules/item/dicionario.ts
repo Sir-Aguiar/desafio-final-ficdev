@@ -26,7 +26,12 @@ function dado(valor: string | null, coluna: string) {
   return valor?.trim() ? { valor, origem: 'ConteudoProcesso.' + coluna } : null;
 }
 
-export function montarDicionario(item: Item, resposta: Resposta, agora: Date) {
+export function montarDicionario(
+  item: Item,
+  resposta: Resposta,
+  agora: Date,
+  fontes: Dicionario['fontes'] = [],
+) {
   const { processo, resultadoTriagem } = item;
   const pendencias = processo.pendencias.map((p) => ({
     tipo: p.tipo,
@@ -42,6 +47,14 @@ export function montarDicionario(item: Item, resposta: Resposta, agora: Date) {
     categoria: processo.servicoCategoria.categoriaCodigo.toLowerCase(),
     servico_codigo: processo.servicoCategoria.servico.codigo,
     dados_extraidos: {
+      ...Object.fromEntries(
+        processo.pendencias
+          .filter((p) => p.complemento)
+          .map((p) => [
+            'complemento_' + p.revisaoAbertura,
+            { valor: p.complemento, origem: 'PendenciaProcesso.' + p.id },
+          ]),
+      ),
       tipo: dado(item.tipo, 'tipo'),
       municipio: dado(item.municipio, 'municipio'),
       relato: dado(item.relato, 'relato'),
@@ -56,8 +69,7 @@ export function montarDicionario(item: Item, resposta: Resposta, agora: Date) {
           : 'Sem pendências abertas no processo.',
       },
     ],
-    // A busca de orientação não comprova uso da fonte nesta solicitação.
-    fontes: [],
+    fontes,
     pendencias,
     resultado_proposto: resultadoTriagem
       ? { triagem: resultadoTriagem, motivo }

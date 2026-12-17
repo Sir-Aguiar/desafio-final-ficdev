@@ -58,7 +58,12 @@ function montar(
   const itens = {
     disponivel: vi.fn(async () => true),
     registrar: vi.fn(async () => 'MT-ABC'),
-    consultar: vi.fn(async () => ({ situacao: 'Aguardando análise' })),
+    consultar: vi.fn(async () => ({
+      situacao: 'Em análise',
+      atualizadoEm: new Date(),
+      pendencias: [],
+      minuta_resposta: null,
+    })),
   };
   const servico = new ConversaService(
     redis as unknown as RedisService,
@@ -295,9 +300,9 @@ describe('conversa sem menu (WF-06)', () => {
   it('consulta por protocolo só do próprio número', async () => {
     const { conversar, itens } = montar();
     await expect(conversar('quero consultar', 'mt-xyz')).resolves.toContain(
-      'Aguardando análise',
+      'Em análise',
     );
-    expect(itens.consultar).toHaveBeenCalledWith('MT-XYZ', 'a');
+    expect(itens.consultar).toHaveBeenCalledWith('MT-XYZ', 'a', false);
   });
 
   it('encaminha a dúvida, mas nunca o texto de uma coleta', async () => {
@@ -642,14 +647,17 @@ describe('cenários da Parte 3', () => {
   it('mostra o veredito liberado sem a justificativa', async () => {
     const { servico, itens } = montar();
     itens.consultar.mockResolvedValue({
-      situacao: 'Aprovado',
-      resultadoTriagem: 'VIAVEL',
-      texto: 'texto aprovado',
+      situacao: 'Respondida',
+      atualizadoEm: new Date(),
+      pendencias: [],
+      minuta_resposta: 'Triagem de documentação: Viável. texto aprovado',
+      justificativa: 'interna',
     } as never);
     const resposta = await servico.consultar('a', 'MT-ABC');
     expect(resposta).toContain('Viável');
     expect(resposta).toContain('texto aprovado');
-    expect(resposta).toContain('Não é agendamento');
+    expect(resposta).not.toContain('interna');
+    expect(resposta).toContain('não garante atendimento');
   });
 });
 

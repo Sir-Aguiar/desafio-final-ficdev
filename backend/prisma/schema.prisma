@@ -285,6 +285,8 @@ model RequisitoDocumental {
 }
 
 model PendenciaProcesso {
+  orientacao       String?
+  complemento      String?
   id               String               @id @default(uuid()) @db.Uuid
   processoId       String               @db.Uuid
   tipo             TipoPendencia

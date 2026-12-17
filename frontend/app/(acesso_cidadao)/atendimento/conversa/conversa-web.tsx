@@ -16,7 +16,7 @@ import {
 type Pendente = { id: string; texto: string };
 
 const AVISO_INICIAL =
-  "Converse com suas palavras, como no WhatsApp. Sou um assistente virtual em protótipo: use somente dados fictícios. Para entender mensagens curtas que não reconheço, uso um serviço externo de IA (OpenAI): ele recebe só esse texto, sem e-mails nem números longos. Perguntas sobre serviços também vão a ele, com trechos de documentos públicos. Para fazer uma denúncia, diga \"denúncia\": aí o relato não vai à IA. Em emergência, ligue 192 (saúde) ou 190 (polícia). Envie \"menu\" para ver as opções.";
+  'Converse com suas palavras, como no WhatsApp. Sou um assistente virtual em protótipo: use somente dados fictícios. Para entender mensagens curtas que não reconheço, uso um serviço externo de IA (OpenAI): ele recebe só esse texto, sem e-mails nem números longos. Perguntas sobre serviços também vão a ele, com trechos de documentos públicos. Para fazer uma denúncia, diga "denúncia": aí o relato não vai à IA. Em emergência, ligue 192 (saúde) ou 190 (polícia). Envie "menu" para ver as opções.';
 
 export default function ConversaWeb() {
   const [sessao, setSessao] = useState("");
@@ -43,7 +43,9 @@ export default function ConversaWeb() {
       let vale = !vencida;
       if (vale) {
         try {
-          const resposta = await fetch(`/api/conversa/estado?sessao=${guardado.sessao}`);
+          const resposta = await fetch(
+            `/api/conversa/estado?sessao=${guardado.sessao}`,
+          );
           if (resposta.ok) {
             const { ativa } = (await resposta.json()) as { ativa: boolean };
             // Sem coleta aberta, o histórico só mostra o que já foi dito.
@@ -60,8 +62,10 @@ export default function ConversaWeb() {
         ultimaEm.current = guardado.ultimaEm;
         setPronto(true);
       } else {
-        descartar(guardado.sessao);
-        iniciar([{ id: crypto.randomUUID(), autor: "robo", texto: ENCERRADO }]);
+        iniciar(
+          [{ id: crypto.randomUUID(), autor: "robo", texto: ENCERRADO }],
+          guardado.sessao,
+        );
       }
     }
     void abrir();
@@ -74,13 +78,20 @@ export default function ConversaWeb() {
     if (lista.current) lista.current.scrollTop = lista.current.scrollHeight;
   }, [mensagens.length, ocupado]);
 
-  function iniciar(inicial: Mensagem[] = []) {
-    const nova = crypto.randomUUID();
+  // A coleta expira, mas o mesmo protocolo pode receber complemento nesta aba.
+  function iniciar(inicial: Mensagem[] = [], origem?: string) {
+    const nova = origem ?? crypto.randomUUID();
     setSessao(nova);
     setMensagens(inicial);
     setPendente(undefined);
     ultimaEm.current = Date.now();
-    limpar(sessionStorage);
+    if (origem)
+      gravar(sessionStorage, {
+        sessao: nova,
+        mensagens: inicial,
+        ultimaEm: ultimaEm.current,
+      });
+    else limpar(sessionStorage);
     setPronto(true);
     return nova;
   }
@@ -96,7 +107,11 @@ export default function ConversaWeb() {
 
   function guardar(id: string, itens: Mensagem[]) {
     ultimaEm.current = Date.now();
-    gravar(sessionStorage, { sessao: id, mensagens: itens, ultimaEm: ultimaEm.current });
+    gravar(sessionStorage, {
+      sessao: id,
+      mensagens: itens,
+      ultimaEm: ultimaEm.current,
+    });
   }
 
   async function transmitir(turno: Pendente, id: string, atuais: Mensagem[]) {
@@ -108,7 +123,11 @@ export default function ConversaWeb() {
       const retorno = await fetch("/api/conversa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessao: id, mensagem: turno.id, texto: turno.texto }),
+        body: JSON.stringify({
+          sessao: id,
+          mensagem: turno.id,
+          texto: turno.texto,
+        }),
       });
       const corpo = (await retorno.json()) as {
         resposta?: string;
@@ -116,7 +135,9 @@ export default function ConversaWeb() {
         mensagem?: string;
       };
       if (!retorno.ok || !corpo.resposta) {
-        setErro(corpo.mensagem || "Sua mensagem continua aqui. Tente enviar de novo.");
+        setErro(
+          corpo.mensagem || "Sua mensagem continua aqui. Tente enviar de novo.",
+        );
         // Entrada recusada não adianta reenviar igual.
         if (retorno.status === 400) setPendente(undefined);
         return;
@@ -156,9 +177,8 @@ export default function ConversaWeb() {
     let atuais = mensagens;
     // Mais de 10 minutos parado: a coleta foi descartada; recomeça com o aviso.
     if (mensagens.length && Date.now() - ultimaEm.current > 10 * 60 * 1000) {
-      descartar(sessao);
       atuais = [{ id: crypto.randomUUID(), autor: "robo", texto: ENCERRADO }];
-      id = iniciar(atuais);
+      id = iniciar(atuais, sessao);
     }
     const turno = { id: crypto.randomUUID(), texto: mensagem };
     setPendente(turno);
@@ -183,7 +203,9 @@ export default function ConversaWeb() {
       ancora.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch {
-      setErro("A minuta não está mais disponível. Guarde o protocolo informado.");
+      setErro(
+        "A minuta não está mais disponível. Guarde o protocolo informado.",
+      );
     }
   }
 
@@ -199,8 +221,14 @@ export default function ConversaWeb() {
             className="h-10 w-auto"
           />
         </Link>
-        <nav aria-label="Portal" className="flex flex-wrap items-center gap-2 text-sm">
-          <Link href="/" className="rounded-control px-2 py-2 hover:bg-white/15">
+        <nav
+          aria-label="Portal"
+          className="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <Link
+            href="/"
+            className="rounded-control px-2 py-2 hover:bg-white/15"
+          >
             Início
           </Link>
           <Link
@@ -210,11 +238,17 @@ export default function ConversaWeb() {
           >
             Conversa
           </Link>
-          <Link href="/atendimento" className="rounded-control px-2 py-2 hover:bg-white/15">
+          <Link
+            href="/atendimento"
+            className="rounded-control px-2 py-2 hover:bg-white/15"
+          >
             Atendimento guiado
           </Link>
         </nav>
-        <Link href="/login" className="ml-auto rounded-control px-2 py-2 text-sm hover:bg-white/15">
+        <Link
+          href="/login"
+          className="ml-auto rounded-control px-2 py-2 text-sm hover:bg-white/15"
+        >
           Entrar
         </Link>
       </header>
@@ -223,6 +257,11 @@ export default function ConversaWeb() {
         <header className="space-y-2">
           <h1 className="text-2xl">Conversa</h1>
           <p className="text-sm text-muted">{AVISO_INICIAL}</p>
+          <p className="text-sm">
+            Para acompanhar, envie “consultar” e o protocolo. Mantenha esta aba
+            aberta para responder a pedidos de complemento. Apagar a conversa
+            encerra esse acesso.
+          </p>
         </header>
 
         <div
@@ -243,7 +282,11 @@ export default function ConversaWeb() {
                 {m.texto}
               </p>
               {m.minuta && (
-                <button type="button" className={`${acao} self-start`} onClick={() => void baixarMinuta()}>
+                <button
+                  type="button"
+                  className={`${acao} self-start`}
+                  onClick={() => void baixarMinuta()}
+                >
                   Baixar minuta
                 </button>
               )}
@@ -257,8 +300,13 @@ export default function ConversaWeb() {
         </div>
 
         {erro && (
-          <div role="alert" className="rounded-control border border-error bg-error/5 p-4">
-            <p className="font-medium text-error">Não foi possível concluir o envio</p>
+          <div
+            role="alert"
+            className="rounded-control border border-error bg-error/5 p-4"
+          >
+            <p className="font-medium text-error">
+              Não foi possível concluir o envio
+            </p>
             <p>{erro}</p>
           </div>
         )}
@@ -277,13 +325,22 @@ export default function ConversaWeb() {
               className="border-b border-black/35 px-0 text-base focus:border-primary focus:outline-none aria-invalid:border-error"
             />
           </label>
-          <button type="submit" className={principal} disabled={ocupado || !pronto || !texto.trim()}>
+          <button
+            type="submit"
+            className={principal}
+            disabled={ocupado || !pronto || !texto.trim()}
+          >
             {ocupado ? "Enviando…" : "Enviar"}
           </button>
         </form>
 
         <div className="flex flex-wrap gap-2 border-t border-black/10 pt-2">
-          <button type="button" className={acao} disabled={ocupado || !pronto} onClick={apagar}>
+          <button
+            type="button"
+            className={acao}
+            disabled={ocupado || !pronto}
+            onClick={apagar}
+          >
             Apagar esta conversa
           </button>
         </div>

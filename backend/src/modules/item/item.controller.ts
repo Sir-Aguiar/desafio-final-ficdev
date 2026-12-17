@@ -21,7 +21,12 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { TextoDto, DecisaoDto } from './dto/revisao.dto.js';
+import {
+  TextoDto,
+  DecisaoDto,
+  PedirComplementoDto,
+  BuscarFontesDto,
+} from './dto/revisao.dto.js';
 import { ItemService } from './item.service.js';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 
@@ -64,6 +69,32 @@ export class ItemController {
     return this.itens.detalhar(id);
   }
 
+  @ApiOperation({ summary: 'Busca trechos vigentes para a revisão' })
+  @Get(':id/fontes')
+  @Header('Cache-Control', 'no-store')
+  fontes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() dados: BuscarFontesDto,
+  ) {
+    return this.itens.fontes(id, dados.busca);
+  }
+
+  @ApiOperation({ summary: 'Solicita complemento no mesmo protocolo' })
+  @Post(':id/complemento')
+  @HttpCode(200)
+  pedir(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dados: PedirComplementoDto,
+    @CurrentUser() gestor: AuthUser,
+  ) {
+    return this.itens.pedirComplemento(
+      id,
+      dados.versao,
+      dados.orientacao,
+      gestor.id,
+    );
+  }
+
   @ApiOperation({ summary: 'Edita texto' })
   @Put(':id/texto')
   salvar(
@@ -71,7 +102,13 @@ export class ItemController {
     @Body() dados: TextoDto,
     @CurrentUser() gestor: AuthUser,
   ) {
-    return this.itens.salvarTexto(id, dados.versao, dados.texto, gestor.id);
+    return this.itens.salvarTexto(
+      id,
+      dados.versao,
+      dados.texto,
+      gestor.id,
+      dados.trechos,
+    );
   }
 
   @ApiOperation({ summary: 'Registra decisao humana' })

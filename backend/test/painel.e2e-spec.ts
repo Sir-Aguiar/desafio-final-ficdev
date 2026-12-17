@@ -44,6 +44,8 @@ describe('Painel sem sessão (e2e)', () => {
     ['post', '/gestor/whatsapp/cadastro-meta'],
     ['get', '/painel/itens'],
     ['get', `/painel/itens/${id}`],
+    ['get', `/painel/itens/${id}/fontes`],
+    ['post', `/painel/itens/${id}/complemento`],
     ['put', `/painel/itens/${id}/texto`],
     ['post', `/painel/itens/${id}/decisao`],
   ] as const)('%s %s responde 401', async (metodo, rota) => {

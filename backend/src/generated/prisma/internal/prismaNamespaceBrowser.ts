@@ -256,6 +256,8 @@ export type RequisitoDocumentalScalarFieldEnum = (typeof RequisitoDocumentalScal
 
 
 export const PendenciaProcessoScalarFieldEnum = {
+  orientacao: 'orientacao',
+  complemento: 'complemento',
   id: 'id',
   processoId: 'processoId',
   tipo: 'tipo',

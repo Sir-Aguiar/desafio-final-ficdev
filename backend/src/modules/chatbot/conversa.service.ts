@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
-import { cenarios, situacoes, TIPO_DENUNCIA, vereditos } from '../item/item.js';
+import { cenarios, TIPO_DENUNCIA } from '../item/item.js';
 import { AnexoService } from '../anexo/anexo.service.js';
 import type { Minuta } from './minuta.js';
 import {
@@ -331,45 +331,32 @@ export class ConversaService {
     return novo ? this.registrarComLimite(novo) : undefined;
   }
 
-  /** Ferramenta do n8n e contingência: situação de um item do próprio número. */
+  /** O repositório projeta somente campos autorizados para este canal. */
   async consultar(sessaoRef: string, protocolo: string, web = false) {
-    if (web) return this.consultarNoWeb(sessaoRef, protocolo);
-    const item = await this.itens.consultar(protocolo, sessaoRef);
-    if (!item)
-      return 'Não encontrei um registro com esse protocolo para este número.';
-    if (item.resultadoTriagem && item.texto) {
-      const alcance =
-        item.resultadoTriagem === 'VIAVEL'
-          ? 'É uma triagem: o caso segue para outra área da secretaria. Não é agendamento, vaga, inscrição em lista nem concessão.'
-          : 'É uma triagem de viabilidade, não o pedido formal.';
-      return `Situação: ${vereditos[item.resultadoTriagem]}.\n\n${item.texto}\n\n${alcance}\n${AVISO_PROTOTIPO}`;
-    }
-    const base = `Situação: ${item.situacao}.`;
-    if (item.texto) return `${base}\n\n${item.texto}\n\n${AVISO_PROTOTIPO}`;
-    if (
-      item.situacao === situacoes.CORRECAO ||
-      item.situacao === situacoes.REPROVADO
-    )
-      return `${base}\nPara continuar, abra um novo registro.`;
-    return base;
-  }
-
-  /**
-   * F-24: só pelo protocolo, e só a situação (sem texto da resposta nem dados
-   * pessoais). Inexistente, malformado ou de denúncia sem resposta: a mesma frase.
-   * Sem limite de consultas (decisão do usuário); o protocolo é imprevisível.
-   */
-  private async consultarNoWeb(sessaoRef: string, protocolo: string) {
     const item = /^MT-[0-9A-Z]{1,40}$/.test(protocolo)
-      ? await this.itens.consultar(protocolo)
+      ? await this.itens.consultar(protocolo, sessaoRef, web)
       : null;
-    // Denúncia sem resposta publicada é tratada como inexistente.
-    if (!item || (item.tipo === TIPO_DENUNCIA && !item.texto))
-      return CONSULTA_NAO_ENCONTRADA;
-    const situacao = `Situação: ${item.situacao}.`;
-    if (item.resultadoTriagem)
-      return `${situacao}\nTriagem de viabilidade: ${vereditos[item.resultadoTriagem]}.\n${AVISO_PROTOTIPO}`;
-    return `${situacao}\n${AVISO_PROTOTIPO}`;
+    if (!item)
+      return web
+        ? CONSULTA_NAO_ENCONTRADA
+        : 'Não encontrei um registro com esse protocolo para este número.';
+    const data = item.atualizadoEm.toLocaleString('pt-BR', {
+      timeZone: 'America/Cuiaba',
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    return [
+      'Situação: ' + item.situacao + '.',
+      'Último andamento em ' + data + '.',
+      ...item.pendencias,
+      ...(item.minuta_resposta
+        ? [
+            item.minuta_resposta,
+            'Esta resposta administrativa não garante atendimento nem substitui decisão oficial.',
+          ]
+        : []),
+      AVISO_PROTOTIPO,
+    ].join('\n');
   }
 
   private async conduzir(
@@ -381,6 +368,49 @@ export class ConversaService {
     destino?: string,
     web = false,
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    const consulta = /^consultar\s+(MT-\S*)$/i.exec(texto?.trim() ?? '');
+    if (consulta) {
+      const resposta = await this.consultar(
+        sessaoRef,
+        consulta[1].toUpperCase(),
+        web,
+      ).catch(() => 'Não consegui consultar agora. Tente novamente.');
+      return { conversa: atual, resposta };
+    }
+    // Complementos nunca seguem ao modelo ou a um fluxo de classificação.
+    if (texto && /^complementar\b/i.test(texto.trim())) {
+      const partes =
+        /^complementar\s+(MT-[A-Z0-9]{1,40})\s+(\d{1,9})\s+([\s\S]{1,2000})$/i.exec(
+          texto.trim(),
+        );
+      if (!partes)
+        return {
+          conversa: atual,
+          resposta:
+            'Consulte o protocolo e envie o comando indicado com a informação solicitada (até 2.000 caracteres).',
+        };
+      try {
+        const protocolo = partes[1].toUpperCase();
+        const ok = await this.itens.complementar(
+          protocolo,
+          sessaoRef,
+          Number(partes[2]),
+          partes[3],
+        );
+        return {
+          conversa: atual,
+          resposta: ok
+            ? 'Complemento recebido no protocolo ' + protocolo + '.'
+            : 'Não encontrei essa pendência nesta conversa. Consulte o protocolo na conversa de origem.',
+        };
+      } catch {
+        return {
+          conversa: atual,
+          resposta:
+            'Não consegui confirmar o complemento. Reenvie o mesmo comando.',
+        };
+      }
+    }
     let decisao: Decisao;
     try {
       decisao = await orquestrar({

@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import {
+  estados,
   formatarDataHora,
   listarItens,
   resumoDeAnexos,
@@ -172,7 +173,7 @@ export function ListaDeItens() {
                 .toLocaleLowerCase("pt-BR")
                 .includes(busca.toLocaleLowerCase("pt-BR"))) &&
             (!situacao ||
-              item.situacao
+              `${estados[item.estado]} ${item.situacao}`
                 .toLocaleLowerCase("pt-BR")
                 .includes(situacao.toLocaleLowerCase("pt-BR"))) &&
             (!municipio ||
@@ -213,14 +214,19 @@ export function ListaDeItens() {
                       <TableRow key={item.id} hover>
                         <TableCell>{item.protocolo}</TableCell>
                         <TableCell>
-                          {item.fluxo === "solicitacao" ? item.cenario : item.tipo}
+                          {item.fluxo === "solicitacao"
+                            ? item.cenario
+                            : item.tipo}
                         </TableCell>
                         <TableCell>{item.municipio}</TableCell>
                         <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
                         <TableCell>
-                          {item.resultadoTriagem
-                            ? rotulosDoVeredito[item.resultadoTriagem]
-                            : item.situacao}
+                          {estados[item.estado] ?? item.situacao}
+                          {item.resultadoTriagem && (
+                            <div>
+                              {rotulosDoVeredito[item.resultadoTriagem]}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell align="right">
                           <Button
