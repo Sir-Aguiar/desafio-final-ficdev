@@ -26,6 +26,12 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --quiet
           bash -n docker/deploy-vps.sh
           bash -n n8n/entrypoint.sh
+          while IFS= read -r migracao; do
+            if [[ ! -f "backend/prisma/migrations/$migracao/migration.sql" ]]; then
+              echo "::error::Migration referenciada no deploy não encontrada: $migracao"
+              exit 1
+            fi
+          done < <(sed -nE 's/^[[:space:]]*(aplicar_migracao|rodar_migracao) ([0-9]{14}_[a-z0-9_]+).*/\2/p' docker/deploy-vps.sh)
 
       - name: Testar o NestJS
         run: |

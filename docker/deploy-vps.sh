@@ -117,18 +117,22 @@ rodar_migracao() {
     return 1
   fi
 }
-# Sem histórico do Prisma na VPS: cada migration é reconhecida pelo objeto que cria.
+# Sem histórico do Prisma na VPS: cada migration é reconhecida pela tabela ou coluna que cria.
 falta() {
-  local objeto=$1 existe
-  if ! existe=$(psql_app -Atc "SELECT to_regclass('$objeto') IS NOT NULL" </dev/null); then
+  local objeto=$1 coluna=${2:-} existe consulta
+  consulta="SELECT to_regclass('$objeto') IS NOT NULL"
+  if [[ -n "$coluna" ]]; then
+    consulta="SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('$objeto') AND attname = '$coluna' AND attnum > 0 AND NOT attisdropped)"
+  fi
+  if ! existe=$(psql_app -Atc "$consulta" </dev/null); then
     echo "Não foi possível consultar $objeto no banco." >&2
     exit 1
   fi
   [[ "$existe" == f ]]
 }
 aplicar_migracao() {
-  local nome=$1 objeto=$2
-  if falta "$objeto"; then
+  local nome=$1 objeto=$2 coluna=${3:-}
+  if falta "$objeto" "$coluna"; then
     rodar_migracao "$nome"
     echo "Migration $nome aplicada."
   fi
@@ -157,7 +161,10 @@ rodar_migracao 20261218000000_contrato_triagem
 aplicar_migracao 20261219000000_anexos_midia 'operacao."Anexo"'
 # Registro de uso da OpenAI (sem conteúdo): tabela nova; idempotente.
 aplicar_migracao 20261220000000_uso_openai 'operacao."UsoOpenAi"'
-aplicar_migracao 20261221000000_job_ingestao 'operacao."JobIngestao"'
+# Os ALTER TABLE de cada migration são atômicos; a coluna indica se já foi aplicada.
+aplicar_migracao 20261221000000_dicionario_resposta 'operacao."VersaoRespostaProcesso"' dicionario
+aplicar_migracao 20261222000000_complemento_rf10 'operacao."PendenciaProcesso"' complemento
+aplicar_migracao 20261223000000_job_ingestao 'operacao."JobIngestao"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then
