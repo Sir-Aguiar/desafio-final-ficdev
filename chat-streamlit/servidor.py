@@ -21,5 +21,5 @@ def _com_frame_ancestors(self: tornado.web.RequestHandler) -> None:
 tornado.web.RequestHandler.set_default_headers = _com_frame_ancestors
 
 if __name__ == "__main__":
-    sys.argv = ["streamlit", "run", "app.py"]
+    sys.argv = ["streamlit", "run", "app.py", *sys.argv[1:]]
     cli.main()

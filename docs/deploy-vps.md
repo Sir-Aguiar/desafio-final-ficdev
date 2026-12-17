@@ -192,3 +192,42 @@ O Superset consome cerca de 1 GB de memória a mais. Confira a folga da VPS ante
 | "Sessão inválida. Entre de novo." | A sessão do gestor expirou. Entre de novo no sistema. |
 
 Para criar gráficos novos, use a fonte e os datasets descritos no [guia do KEV-12](superset-kev-12.md) e exporte os painéis para `docker/superset/paineis/`, conforme o README.
+
+## Chat web em Streamlit (`/chat/`)
+
+O chat de `/atendimento/conversa` é um serviço Streamlit (`chat-streamlit` no `compose.yaml`, imagem própria, limite de 400 MB e 0,5 CPU). O Next.js repassa `/chat/` (inclusive o websocket `/chat/_stcore/stream`) a ele pela rede interna, então **não é preciso uma regra nova de rota no proxy HTTPS da VPS**, que continua apontando o host inteiro para o frontend (porta 3000). O proxy precisa, porém, de três coisas no host do portal:
+
+1. **Websocket.** Repassar `Upgrade` e `Connection` e não cortar conexão ociosa antes de 10 minutos. Exemplo para nginx:
+
+   ```nginx
+   map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+   server {
+       # ...certificado e server_name do portal...
+       location / {
+           proxy_pass http://127.0.0.1:3000;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection $connection_upgrade;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $remote_addr;
+           proxy_set_header X-Forwarded-Proto $scheme;
+           proxy_read_timeout 900s;
+           proxy_send_timeout 900s;
+           client_max_body_size 55m;
+       }
+   }
+   ```
+
+   Em Caddy, `reverse_proxy 127.0.0.1:3000` já repassa websocket; falta só `header_up X-Real-IP {remote_host}` e o limite de corpo (`request_body { max_size 55MB }`).
+2. **IP real.** `X-Real-IP` com o IP da conexão, **sobrescrevendo** o que o cliente mandar (o exemplo acima faz isso). Sem ele, o backend vê o IP do contêiner e o limite por IP vale para todos juntos.
+3. **Upload de anexo.** O teto do chat é 50 MB: `client_max_body_size` (nginx) ou equivalente precisa deixar passar pelo menos 55 MB.
+
+O proxy não deve acrescentar `X-Frame-Options: DENY` nem `Content-Security-Policy` próprios às rotas `/chat/` (o Streamlit já envia `frame-ancestors 'self'`).
+
+Variáveis novas no `.env`: nenhuma obrigatória. O serviço usa `CHATBOT_API_TOKEN`, que já existe. `CHAT_PORT` (padrão 8501) publica o Streamlit só em `127.0.0.1`, para abrir direto por túnel SSH em `http://localhost:8501/chat/`.
+
+Se o Streamlit estiver parado, `/atendimento/conversa` mostra um aviso e o restante do portal segue normal. Se estourar a memória, só ele reinicia.
+
+Cookie do Streamlit no navegador: apenas `_streamlit_xsrf` (`Path=/`, `SameSite=Lax`, primeiro contexto, sem rastreador). O histórico fica no `localStorage` (`atendimento:conversa`).

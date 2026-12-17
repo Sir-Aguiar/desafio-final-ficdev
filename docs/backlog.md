@@ -1201,3 +1201,218 @@ Vale a Definição de Pronto geral (código revisado, testes passando, critério
 ## Aviso ao dev-senior
 
 Parte 6 pronta para anexar a `docs/backlog.md`. Ordem: F-28, F-29, F-30, F-31, F-32, F-33 (MVP), depois F-34, F-35, F-36 e o restante. Uma só migration para aptidão e tempo de resposta. Dúvida de escopo: pergunte ao product-owner.
+# Parte 7: chat web em Streamlit e chat mais inteligente (17/12/2026)
+
+Continua `docs/backlog.md` (Partes 1 a 6). Base: Parte 7 de `docs/requisitos.md` (IDs `*-ST-`). Histórias novas: F-43 a F-52. Nada das partes anteriores é apagado. Este texto está em arquivo separado porque a ferramenta do PO só sobrescreve arquivos inteiros. Para anexar sem risco: `cat docs/backlog-parte7.md >> docs/backlog.md && rm docs/backlog-parte7.md`.
+
+## Decisões finais do usuário (17/12/2026)
+
+- D-ST-1: a inferência de serviço vale para WhatsApp e web. A ÚNICA diferença entre os dois chats é o meio de contato (mesmo fluxo, mesmas regras, mesmos textos). Resolve a pergunta 1. Consequência: a inferência fica no backend e no n8n, e o Streamlit só exibe.
+- D-ST-2: texto acima de 120 caracteres não entendido: pedir resumo curto em uma frase; se não bastar, mostrar o menu. A OpenAI continua com teto de 120. Resolve a 2.
+- D-ST-3: histórico ao recarregar fica no `localStorage` do navegador, parcial, com limpeza 15 minutos depois de a aba ser fechada. Resolve a 3. Ver F-45 e a nota sobre 10 min x 15 min.
+- D-ST-4: podem ser removidos `/api/conversa*`, `conversa-web.tsx` e `guardado.ts` que ficarem sem uso. Resolve a 4.
+- D-ST-5: Streamlit como iframe no front, no mesmo host e caminho. O dev escolhe a opção mais viável (proxy, `frame-ancestors`, `frame-src`). Resolve a 5.
+- D-ST-6: o chat web TEM anexos, no MESMO fluxo do WhatsApp: imagem, áudio e vídeo, mesmos limites (3 min de processamento para imagem, 15 min para áudio e vídeo), teto web de 50 MB ou 5 min. Denúncia sem mídia. Resolve a 6.
+- D-ST-7: cookies próprios do Streamlit (XSRF) são aceitos no iframe. Resolve a 7.
+- D-ST-8: o Streamlit repassa o IP real do cidadão por cabeçalho que o backend só aceita da rede interna. Resolve a 8.
+- D-ST-9: minimizar complexidade e RAM (cerca de 1,4 GB livres na VPS).
+
+### Correção de documento (Parte 7 de `docs/requisitos.md`)
+
+Os itens abaixo ficam superados por D-ST-6. O analista deve ajustar `docs/requisitos.md` (o PO só pode registrar aqui):
+
+- Seção 78, linha "Anexos": não vale mais "continuam fora do chat web". Vale F-49.
+- Seção 87, "Fora de escopo": remover "Anexos no chat web".
+- Pergunta 6 e S-ST-01: respondidas por D-ST-6. O contrato `/chatbot/web/*` ganha o envio de anexo da F-27 (Parte 5), se ainda não existir.
+- RN-ST-01 continua: o Streamlit só repassa o arquivo; não faz OCR, transcrição nem validação de conteúdo.
+
+### Nota técnica de decisão (para o dev-senior decidir pelo menor custo)
+
+- Se o Streamlit rodar no mesmo host e sob caminho do portal (ex.: `/chat/`), o iframe tem a MESMA origem do Next. Então o `localStorage` é compartilhado e a página Next pode ler e gravar o histórico e passar o UUID ao iframe. Neste caso, a recomendação do PO é: Next é o dono do armazenamento (UUID, histórico, hora de saída) e conversa com o iframe por `postMessage` ou por parâmetro de URL. Sem biblioteca extra no Streamlit.
+- Alternativa: um pequeno componente JS dentro do iframe (`st.components.v1.html`) lendo e gravando o `localStorage` da própria origem, e devolvendo o conteúdo ao Python. Funciona em mesma origem; custo é um componente próprio.
+- Fora de mesma origem (porta ou domínio diferente), o `localStorage` não é compartilhado: só vale a opção do componente dentro do iframe, e sob risco no Safari. Isso reforça o caminho no mesmo host (D-ST-5).
+- Não pedir endpoint novo de histórico ao backend (decisão do usuário: guardar no navegador).
+
+## Decisões de produto deste backlog
+
+- P-ST-1: 10 min x 15 min. A coleta do servidor expira em 10 min de inatividade (RF-ST-12, regra mantida). A limpeza do armazenamento é 15 min depois de a aba ser fechada (D-ST-3). Dentro dessa janela, ao reabrir, o histórico reaparece. Se a coleta já expirou no servidor, mostra o histórico e a mensagem de encerramento, e recomeça. Ambas as regras valem; não são conflito.
+- P-ST-2: "persistir parcialmente" = só texto das últimas 30 mensagens exibidas, UUID da sessão e hora de saída. Nunca anexos, nunca token. O dev pode reduzir, não ampliar.
+- P-ST-3: o histórico guardado pode conter telefone digitado. Aceito (protótipo, dados fictícios), mas "Apagar esta conversa" zera tudo e o aviso inicial diz que a conversa fica guardada neste navegador por até 15 min depois de fechar a aba.
+- P-ST-4: a ordem põe o que mais reduz risco primeiro: serviço no ar e em iframe pelo proxy real, antes de qualquer inteligência nova.
+- P-ST-5: a inteligência (F-47, F-48) é independente da tela e pode andar em paralelo, pois fica no backend e no n8n.
+- P-ST-6: F-49 depende do endpoint de anexo web da F-27 (Parte 5). Se F-27 já existir no backend, o Streamlit só o chama.
+
+## Ordem de implementação
+
+1. F-43 Serviço Streamlit, iframe e proxy (MVP: "oi" responde pelo proxy real). Risco R-ST-02 primeiro.
+2. F-44 Conversa em texto no Streamlit (envio, espera, reenvio, apagar, minuta, protocolo).
+3. F-46 IP real do cidadão ao backend (antes de aceitar uso aberto; sem isso o limite por IP bloqueia todos).
+4. F-45 Sessão e histórico no `localStorage`.
+5. F-47 Inferência de serviço (backend e n8n, dois canais). Pode começar já em paralelo ao passo 1.
+6. F-48 Texto longo: resumo curto, depois menu.
+7. F-49 Anexos no chat web.
+8. F-50 Remover código órfão do React.
+9. F-51 Limites de memória e teste de carga leve.
+10. F-52 Homologação com navegador real (QA), segurança do iframe e acessibilidade.
+
+MVP entregável: passos 1 a 3 (chat Streamlit funcionando em iframe, texto, protocolo, minuta, IP correto), sem histórico persistente, sem inferência nova e sem anexos.
+
+## Histórias
+
+### F-43 Serviço Streamlit em iframe, mesmo host (Must)
+Dependências: nenhuma. Cobre RF-ST-01 a 05, RNF-ST-02, 07, 08, 10 a 13, 15, RF-ST-24.
+Como cidadão, quero abrir o chat em `/atendimento/conversa` e conversar, para atender-me sem celular, com a tecnologia exigida pelo edital.
+- Dado `compose.yaml`, quando validado, então tem o serviço Streamlit com versão exata, healthcheck em `/_stcore/health`, `depends_on` do backend saudável, reinício automático e limites de memória e CPU (CA-ST-23).
+- Dada a página `/atendimento/conversa`, quando aberta, então mostra o cabeçalho do portal, o título e o chat em iframe no mesmo domínio e HTTPS; nenhuma outra tela usa Streamlit (CA-ST-01).
+- Dado o proxy real, quando o cidadão envia "oi", então chega o aviso inicial e uma resposta, e o websocket fica aberto 10 minutos parado (CA-ST-02).
+- Dada uma página de outro domínio, quando tentar embutir o chat, então o navegador recusa (`frame-ancestors`) (CA-ST-18). O Next só embute o endereço do chat (`frame-src`).
+- Dados os cookies, quando o chat abre no iframe, então só aparecem os necessários do Streamlit (XSRF), listados no relatório técnico, sem rastreador (D-ST-7, RN-ST-16).
+- Dado o Streamlit parado, quando a página abre, então mostra aviso simples e o portal segue funcionando (CA-ST-19).
+- Dado o aviso inicial, quando exibido, então o texto atual existe em um só lugar (RF-ST-05).
+- Dado o código do Streamlit, quando auditado, então só chama HTTP em `/chatbot/web/*` e nenhum segredo vai ao navegador (CA-ST-03, CA-ST-04).
+- Dado qualquer log do Streamlit, quando lido, então não traz texto de conversa e o modo de erro detalhado está desligado (RN-ST-05).
+- O dev decide entre caminho no mesmo host ou outra porta e registra a decisão em `docs/decisoes.md`. Preferência do PO: caminho no mesmo host, pela mesma origem (cookies, `localStorage`, CSP simples).
+
+### F-44 Conversa em texto no Streamlit (Must)
+Dependências: F-43. Cobre RF-ST-06 a 13, RN-ST-01, 03, 06, 08.
+Como cidadão, quero o mesmo atendimento de texto do WhatsApp na tela, para pedir serviço, consultar protocolo e baixar minuta.
+- Dado um texto de 1 a 4000 caracteres, quando enviado, então vai a `POST /chatbot/web/mensagem` com `sessao` e `mensagem` UUID v4 novo e a resposta aparece como texto, sem HTML (RF-ST-06, CA-ST-16).
+- Dada a espera, quando a resposta não chegou, então mostra "Digitando..." e bloqueia novo envio; clique duplo gera um só envio (CB-ST-04, CB-ST-05).
+- Dada falha de envio, quando o cidadão reenviar, então usa o mesmo `mensagem` e o servidor não duplica (CA-ST-12).
+- Dado texto vazio, quando enviado, então não envia; acima de 4000, avisa sem cortar (RF-ST-09).
+- Dado "Apagar esta conversa", quando clicado, então limpa a tela, gera nova sessão e `GET estado` do UUID antigo retorna `ativa: false` (CA-ST-13).
+- Dada uma solicitação registrada com protocolo `MT-...`, quando exibida, então aparece "Baixar minuta" que entrega `minuta.pdf`; minuta expirada mostra "A minuta não está mais disponível. Guarde o protocolo informado." (CA-ST-14).
+- Dado um número de protocolo, quando consultado, então mostra só a situação; inexistente tem resposta genérica (CA-ST-15).
+- Dado "estou com falta de ar", quando enviado, então responde só 192, 190 e 188, sem OpenAI, também com n8n e OpenAI fora do ar (CA-ST-09). Denúncia não vai à OpenAI (CA-ST-10).
+- Dado o 31º envio em 10 minutos na mesma sessão, quando ocorrer, então recebe o aviso de limite (CA-ST-17, primeira parte).
+- Dado backend fora do ar, quando o envio falha, então mostra "Sua mensagem continua aqui. Tente enviar de novo." (CB-ST-07).
+
+### F-46 IP real do cidadão ao backend (Must)
+Dependências: F-43, proxy. Cobre RN-ST-09, CB-ST-09, R-ST-03, D-ST-8.
+Como responsável, quero que o limite por IP use o IP verdadeiro, para que um cidadão não bloqueie todos.
+- Dado o proxy, quando repassa o IP do cidadão, então o faz por cabeçalho confiável ao Streamlit, e o Streamlit o encaminha ao backend em cabeçalho próprio.
+- Dado o backend, quando recebe esse cabeçalho, então só o aceita se a chamada vier da rede interna do Compose (do Streamlit); de qualquer outra origem, o cabeçalho é ignorado e vale o IP da conexão.
+- Dadas duas pessoas em IPs diferentes, quando uma esgota o limite, então a outra continua atendida (CA-ST-17, segunda parte).
+- Dado o log, quando lido, então não traz o protocolo junto do IP (regra da Parte 5).
+- Dado um cabeçalho forjado vindo da internet, quando enviado, então não muda o IP considerado (teste obrigatório).
+
+### F-45 Sessão e histórico no localStorage (Should)
+Dependências: F-44. Cobre RF-ST-20 a 23, RN-ST-15, 17, CB-ST-01 a 03, 14, D-ST-3.
+Como cidadão, quero que a conversa volte se eu recarregar ou fechar a aba sem querer, para não recomeçar.
+- Dado o UUID da sessão, quando gerado, então fica guardado no navegador (não só em `st.session_state`) e o histórico exibido guarda só texto, no máximo as últimas 30 mensagens (P-ST-2).
+- Dada a página recarregada antes de 10 min de inatividade, quando reaberta, então reaparecem as mensagens e a pergunta pendente (CA-ST-11).
+- Dada a página reaberta depois de 10 min e antes de 15 min com a aba fechada, quando abrir, então mostra o histórico, o texto de encerramento e recomeça sem a coleta não confirmada (P-ST-1).
+- Dada a aba fechada por mais de 15 minutos, quando reaberta, então não há histórico nem UUID guardado e começa do aviso inicial.
+- Dado "Apagar esta conversa", quando clicado, então zera o histórico e o UUID guardados e nada do texto fica no navegador (RN-ST-17).
+- Dado navegador que bloqueia armazenamento (Safari, modo privado), quando abrir, então o chat funciona sem recuperar histórico e avisa que a conversa não sobrevive ao recarregar (CB-ST-14).
+- Dada queda e volta do websocket, quando ocorrer, então não duplica mensagem nem perde a digitada (CB-ST-03).
+- Dado o armazenamento, quando inspecionado, então não contém token, chave nem anexo.
+- Decisão técnica (Next dono do armazenamento ou componente no iframe) é do dev, pelo menor custo; registrar em `docs/decisoes.md`.
+
+### F-47 Inferência de serviço, WhatsApp e web (Must)
+Dependências: nenhuma de tela; começa em paralelo a F-43. Cobre RF-ST-14 a 19, RN-ST-10 a 14, D-ST-1. Muda `conversa.ts` e WF-06; regressão no WhatsApp obrigatória (CA-ST-22).
+Como cidadão, quero escrever o que preciso com minhas palavras e ser entendido, para não ter de escolher em listas.
+- Dado "preciso de um ortopedista", quando enviado, então o chat diz "Entendi que você quer [serviço]. É isso?" sem mostrar a lista completa; "sim" segue a coleta, "não" faz a pergunta de desempate (CA-ST-06, CB-ST-20).
+- Dada frase ambígua entre dois ou três serviços, quando enviada, então o chat faz UMA pergunta curta com no máximo três opções (CA-ST-07, RF-ST-15).
+- Dada uma frase com município, paciente ou tipo, quando enviada, então esses dados não são perguntados de novo (CA-ST-08).
+- Dado "menu" ou três tentativas sem entender, quando ocorrer, então mostra a lista numerada completa (RF-ST-17).
+- Dada a pergunta "Como funciona o encaminhamento para consulta especializada?", quando enviada, então responde pelo RAG unificado com a fonte, ou orienta o canal oficial se não houver base (CA-ST-05).
+- Dada frase ambígua entre dúvida e pedido ("quero saber se consigo consulta"), quando enviada, então responde como dúvida e oferece abrir o pedido (RF-ST-19).
+- Dada inferência não confirmada, quando o cidadão não responde "sim", então nada é registrado (RN-ST-12).
+- Dada frase de urgência, quando casar, então a urgência vence qualquer inferência (RN-ST-13).
+- Dado relato de denúncia, quando enviado, então não vai à OpenAI; para inferência, valem o teto de 120 caracteres e o mascaramento do WF-01 (RN-ST-11).
+- Dada a resposta, quando exibida, então nunca diz "apto" ou "inapto", nem prazo (RN-ST-14, RN-ST-06).
+- Dado o mesmo texto enviado pelo WhatsApp e pelo web, quando comparado, então a resposta é a mesma, exceto elementos próprios do meio (D-ST-1). Teste de paridade obrigatório.
+- Dados os testes automáticos, quando rodarem, então não chamam a OpenAI real.
+
+### F-48 Texto longo não entendido (Must)
+Dependências: F-47. Cobre RN-ST-04, RN-ST-11, D-ST-2, R-ST-08.
+Como cidadão, quero ser orientado quando escrevo um texto longo que o robô não entendeu, para conseguir seguir.
+- Dado texto acima de 120 caracteres que nenhuma regra entende e que não é denúncia, quando enviado, então o chat pede um resumo curto em uma frase e não chama a OpenAI.
+- Dado que o resumo curto também não é entendido, quando enviado, então mostra o menu numerado.
+- Dado texto longo que a regra entende (urgência, protocolo, menu), quando enviado, então segue o fluxo normal sem pedir resumo.
+- Dado o mesmo cenário no WhatsApp e no web, quando comparado, então o comportamento é idêntico.
+
+### F-49 Anexos no chat web (Must pela decisão do usuário; Should na ordem)
+Dependências: F-44; endpoint de anexo web da F-27 (Parte 5) e Parte 4 (F-09 a F-13, F-16, F-17, F-18). Cobre D-ST-6.
+Como cidadão, quero anexar imagem, áudio ou vídeo no chat web, como no WhatsApp, para apoiar meu pedido.
+- Dado o chat, quando houver coleta ativa com ciência, então o campo de anexo aceita imagem, áudio e vídeo, e o arquivo segue o mesmo fluxo do WhatsApp: tipo real, nome gerado, gravação na VPS, fila para o Python e "Recebi seu arquivo" em até 8 s.
+- Dado arquivo acima de 50 MB ou 5 minutos (o primeiro limite atingido), quando enviado, então é recusado com o motivo, e o tamanho é checado antes de ler o arquivo inteiro (também no limite de upload do Streamlit).
+- Dados os tempos de processamento, quando o arquivo for lido, então valem 3 min para imagem e 15 min para áudio e vídeo (como na Parte 4).
+- Dada denúncia, quando o cidadão tentar anexar, então a mídia é recusada e a denúncia segue só por texto (F-17).
+- Dado envio fora de coleta, quando ocorrer, então é recusado como no WhatsApp.
+- Dado o arquivo recebido, quando o gestor abrir o painel, então vê e baixa o original com auditoria (F-10).
+- Dada a inatividade de 10 min ou "Apagar esta conversa", quando ocorrer, então os anexos não confirmados são descartados.
+- Dada a pasta de anexos, quando usada, então as travas de disco de 80% e 90% valem também para o web (F-16).
+- Dado o histórico guardado no navegador, quando inspecionado, então não guarda o arquivo, só a frase "Anexo enviado".
+- Dado o Streamlit, quando recebe o arquivo, então apenas o repassa ao backend: sem OCR, sem transcrição, sem gravar em disco do contêiner, sem log do nome ou conteúdo. Nota de RAM: o arquivo passa pela memória do Streamlit; por isso o teto de 50 MB e a verificação de F-51 são obrigatórios.
+- Risco: sem limite por IP no upload (decisão 5 da Parte 5), só a trava de disco protege; F-46 melhora a situação onde o limite por IP for aplicado.
+
+### F-50 Remover código órfão do React (Could)
+Dependências: F-44, F-45, F-49 aprovadas pelo QA. Cobre D-ST-4, R-ST-09.
+Como equipe, quero uma só máquina de conversa no front, para não manter dois chats.
+- Dado o código, quando verificado, então não restam `/api/conversa*`, `conversa-web.tsx` nem `guardado.ts` sem uso; o que ainda for usado fica, com nota.
+- Dado o front, quando compilado, então tipos, lint e testes passam e a página `/atendimento/conversa` continua funcionando.
+- Dado o repositório, quando buscado "sessionStorage" do chat antigo, então não há leitura que deixe dado de conversa órfão.
+
+### F-51 Memória e capacidade (Must)
+Dependências: F-43. Cobre RNF-ST-04, R-ST-06, CB-ST-18, D-ST-9.
+Como responsável, quero que o Streamlit caiba na VPS, para não derrubar o resto da stack.
+- Dado o contêiner Streamlit, quando em uso, então tem limite de memória fixo e a meta de homologação é no máximo cerca de 300 MB com 10 conversas simultâneas (valor de partida; o dev ajusta com medição e avisa o PO).
+- Dada a imagem, quando construída, então usa só as dependências necessárias (Streamlit e cliente HTTP), sem pacotes de dados ou gráficos e sem serviço extra.
+- Dado o limite estourado, quando o contêiner for reiniciado, então só o Streamlit cai; o backend e o resto continuam (CB-ST-18).
+- Dada a medição, quando entregue, então registra a memória em repouso, com 10 sessões e com um upload de 50 MB, em `docs/implementacao.md`.
+- Dado o desligamento de recursos que o Streamlit traz e a gente não usa (coleta de estatísticas, observador de arquivos, mensagem de erro detalhada), quando a imagem sobe, então estão desativados.
+
+### F-52 Homologação em navegador real (Must)
+Dependências: F-43 a F-49. Cobre RNF-ST-01, 05, 06, 09, CB-ST-12, 13, CA-ST-20, CA-ST-21, CA-ST-22.
+Como responsável, quero validar o chat pelo proxy e navegador reais, para não descobrir falhas no iframe só na entrega.
+- Dado o proxy real e navegador real (desktop e celular 375 px), quando o QA rodar CA-ST-01 a CA-ST-23, então todos passam; `AppTest` sozinho não basta.
+- Dado o celular, quando o teclado abrir, então a entrada fica visível e a lista rola sem rolagem dupla.
+- Dado o leitor de tela, quando houver resposta nova, então o foco volta à entrada; o que o Streamlit não permitir corrigir fica registrado como limitação (R-ST-05).
+- Dados os logs do Streamlit, do proxy e do backend, quando lidos, então não contêm texto de conversa nem telefone (CA-ST-21).
+- Dados os testes automáticos, quando rodarem, então não chamam a OpenAI real; a conferência com OpenAI real é manual e fictícia, pelo ambiente de homologação.
+- Dado o WhatsApp, quando as suítes atuais rodarem, então passam (CA-ST-22).
+
+## Prioridades (MoSCoW)
+
+- Must: F-43 (sem ele nada existe), F-44 (núcleo), F-46 (sem IP real o limite quebra), F-47 e F-48 (pedido principal do usuário), F-49 (decisão do usuário), F-51 (VPS justa), F-52 (iframe e proxy são o maior risco).
+- Should: F-45 (decisão do usuário, mas o chat funciona sem ele; sem histórico recarregar recomeça).
+- Could: F-50 (limpeza; deixar por último evita quebrar o chat antigo antes de o novo estar aprovado).
+- Won't (agora): ver abaixo.
+
+## Definição de Pronto desta parte
+
+Vale a Definição de Pronto geral (código revisado, testes passando, critérios de aceite validados, sem erro de tipo ou lint), mais: Streamlit só em `/atendimento/conversa`; nenhum segredo no navegador; nenhum log com conversa, telefone ou protocolo junto de IP; testes automáticos sem OpenAI real; Streamlit com versão fixa e limite de memória; teste obrigatório pelo proxy real em navegador real; paridade WhatsApp x web comprovada para a inferência.
+
+## Fora de escopo agora
+
+- Trocar qualquer outra tela do front por Streamlit.
+- Duplicar regras, classificação, OpenAI ou n8n dentro do Streamlit.
+- Resposta em streaming palavra a palavra e voz ao vivo.
+- Login do cidadão e várias conversas paralelas.
+- Endpoint de histórico no backend (o histórico fica no navegador, D-ST-3).
+- Aumentar o teto de 120 caracteres para inferência (D-ST-2).
+- Tema visual completo do Streamlit.
+- Anexos em denúncia (mantido).
+- Mudar o WhatsApp além do que a inferência (F-47, F-48) traz pelo fluxo comum.
+
+## Riscos
+
+- R-ST-02 (alto): proxy fora do repositório pode não repassar websocket. Mitigação: F-43 é o primeiro passo e já testa pelo proxy real.
+- R-ST-03 (alto): IP real. Mitigação: F-46 com teste de cabeçalho forjado.
+- R-ST-01 (alto): reduzido pelo mesmo host e `localStorage` (F-45). Se o ambiente exigir outra porta ou domínio, o histórico depende do componente no iframe e pode falhar no Safari.
+- R-ST-04 (médio): F-47 e F-48 alteram o WhatsApp. Mitigação: teste de paridade e suítes atuais como regressão.
+- R-ST-06 (médio): memória. Upload de 50 MB passa pela RAM do Streamlit (F-49). Mitigação: F-51, teto de upload e limite do contêiner; pior caso é cair só o Streamlit.
+- R-ST-08 (médio): relatos longos ficam sem IA. Mitigação: pedido de resumo e menu.
+- Novo R-ST-11 (médio): histórico com telefone no navegador compartilhado. Mitigação: só texto, 30 mensagens, 15 min, "Apagar" e aviso.
+- Novo R-ST-12 (médio): F-49 depende da F-27 e da Parte 4 estarem prontas no backend. Se não estiverem, F-49 cresce muito. O dev confirma o estado e avisa o PO antes de começar.
+- R-ST-05, R-ST-07, R-ST-09, R-ST-10: como na seção 86.
+
+## Pendências para o usuário
+
+Nenhuma bloqueante. Assumido, mudável: prazo de 15 min só para o histórico; 30 mensagens guardadas; meta de 300 MB para 10 conversas (F-51). Preciso saber, quando houver, quem controla o proxy da VPS e se há domínio ou só IP (F-43, F-45).
+
+## Aviso ao dev-senior
+
+Ordem: F-43, F-44, F-46, F-45, F-47, F-48, F-49, F-50, F-51 (medir junto de cada passo), F-52. F-47 pode começar já, em paralelo. Registre em `docs/decisoes.md` a escolha de caminho x porta e a solução do `localStorage`. Dúvida de escopo: pergunte ao PO.

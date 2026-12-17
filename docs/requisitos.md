@@ -1543,3 +1543,213 @@ Observações de sequência:
 13. **Quem aprova a minuta gerencial?** Padrão sugerido: qualquer operador autenticado, como no relatório atual, com registro do nome.
 14. **Documentos do acervo no formato do PDF (seção 6 do desafio).** Os 12 campos (identificador, título, órgão, tipo, formato, URL, data de publicação, data de acesso, versão, vigência, serviços relacionados, finalidade) estão todos no cadastro de documento? Padrão sugerido: conferir o cadastro e acrescentar só os que faltarem (URL e data de acesso são os mais prováveis).
 15. **Quais exemplos entram nos entregáveis?** Padrão sugerido: um dashboard (captura), uma minuta gerencial aprovada, uma resposta individual aprovada e uma auditoria completa, todos gerados com a massa fictícia do KEV-02.
+# Parte 7: chat web em Streamlit e chat mais inteligente (17/12/2026)
+
+Este texto continua `docs/requisitos.md` (Partes 1 a 6) e usa seções a partir de 77. Os IDs levam o sufixo `ST` (RF-ST-01, RNF-ST-01, RN-ST-01, CB-ST-01, CA-ST-01) para não colidir com a numeração anterior. Não substitui nenhuma parte anterior, só altera o que a seção 78 lista.
+
+Base: branch `feat/unifica-rag` (commit `98f5f16`), com RAG unificado e RF10. Levantamento feito em `frontend/app/(acesso_cidadao)/atendimento/conversa/{conversa-web.tsx,guardado.ts}`, `frontend/app/api/conversa/*`, `backend/src/modules/chatbot/web.controller.ts`, `compose.yaml`, `docs/plano-unificacao-rag.md` e Partes 5 e 6.
+
+## 77. Decisões do usuário e motivo
+
+- Motivo: o edital do curso exige Streamlit. A exigência vale **somente para o chat**. O resto do front continua Next.js.
+- D-1: Streamlit é um serviço novo no Docker Compose (Python). A página Next.js `/atendimento/conversa` o embute por iframe. Mesmo proxy e mesmo HTTPS.
+- D-2: Streamlit é só tela. Ele chama o backend NestJS (`/chatbot/web/*`). O fluxo é o mesmo do WhatsApp: n8n, regras fixas, OpenAI só quando as regras não entendem e o texto tem até 120 caracteres, RAG unificado com fonte. Denúncia nunca vai à OpenAI. A lógica não é duplicada.
+- D-3: o chat deve **inferir o serviço ou a intenção do texto livre**, em vez de só listar serviços. Comportamento parecido com o do WhatsApp.
+- D-4: ficam como estão: consulta de protocolo só por número e só a situação, dados fictícios, aviso de protótipo e de OpenAI, apagar conversa, teto de 50 MB e 5 minutos, sessão e token do chat web atual, complemento de pedido.
+
+## 78. Situação atual (verificada no código) e o que muda
+
+| Item | Hoje | Depois |
+|---|---|---|
+| Tela do chat | `conversa-web.tsx` (React): lista de mensagens, `textarea`, "Apagar esta conversa", botão "Baixar minuta", aviso inicial. | Streamlit (`st.chat_message`, `st.chat_input`). A página Next fica com cabeçalho do portal, título e o iframe. |
+| Caminho da mensagem | Navegador chama `/api/conversa*` (rotas do Next). O servidor do Next chama `NODE_API_URL/chatbot/web/*` com `CHATBOT_API_TOKEN`. | Streamlit (servidor Python) chama `/chatbot/web/*` com o mesmo token. O navegador nunca vê o token. As rotas `/api/conversa*` perdem o uso (decisão de manter ou remover: pergunta 4). |
+| Backend | `web.controller.ts`: `POST mensagem`, `GET estado`, `POST apagar`, `GET minuta`. Valida `sessao` e `mensagem` como UUID v4 e texto de 1 a 4000 caracteres. Usa `ConversaService.responder` com `{ web: true }`. | **Sem mudança de contrato** nas quatro rotas. Mudanças de inferência ficam no backend e no n8n (seção 82), não no Streamlit. |
+| Sessão | UUID no navegador, em `sessionStorage` (`atendimento:conversa`), por aba. Histórico de exibição também fica ali. Reabre se houve menos de 10 min e `GET estado` confirma. | Ver seção 83. O Streamlit perde `session_state` ao recarregar a página. É o principal risco técnico. |
+| Anexos | O chat web atual **não tem** campo de arquivo (só texto e minuta). | Nada a migrar. "Anexos como hoje" significa: continuam fora do chat web. Se a Parte 4 pedir anexo no web depois, vira outra entrega (pergunta 6). |
+| Inteligência | O fluxo é de regras (WF-06, `conversa.ts`). Quando o texto não encaixa, o robô pergunta com lista numerada (`Qual é o pedido?` com os cenários, `Qual é o tipo ...?`). OpenAI só entra nas condições da D-2. | Ver seção 82. |
+| Proxy e HTTPS | Fora do repositório: o proxy da VPS publica o frontend na 443 e o Superset na 8443 (`docs/deploy-vps.md`). O Next não define CSP nem `X-Frame-Options`. | O proxy precisa publicar o Streamlit. Ver seção 84. |
+
+## 79. Requisitos funcionais
+
+**Serviço e tela**
+
+- RF-ST-01: o chat web do cidadão em `/atendimento/conversa` é exibido por uma aplicação Streamlit. Nenhuma outra tela do front muda de tecnologia.
+- RF-ST-02: a tela usa o padrão `st.chat_message` (mensagens do cidadão e do robô) e `st.chat_input` (entrada). Não há requisito visual adicional do edital.
+- RF-ST-03: o Streamlit é um serviço do `compose.yaml`, com imagem própria (Python), healthcheck e reinício automático, na mesma rede do backend.
+- RF-ST-04: a página Next.js mantém o cabeçalho do portal e o título, e mostra o chat em um iframe da mesma origem pública (mesmo domínio e HTTPS).
+- RF-ST-05: o aviso inicial atual (protótipo, dados fictícios, OpenAI, denúncia sem IA, 192 e 190, "menu") aparece antes da primeira mensagem, com o mesmo texto de hoje. O texto fica em um só lugar (Next **ou** Streamlit, nunca nos dois).
+
+**Conversa**
+
+- RF-ST-06: cada mensagem enviada vai a `POST /chatbot/web/mensagem` com `sessao` (UUID v4), `mensagem` (UUID v4 novo por turno) e `texto` (1 a 4000 caracteres). A resposta é exibida como texto simples, sem HTML.
+- RF-ST-07: enquanto espera a resposta, o chat mostra indicador de espera ("Digitando...") e bloqueia novo envio.
+- RF-ST-08: se o envio falhar (502, tempo esgotado), a mensagem continua visível e o reenvio usa o **mesmo** `mensagem`, para o servidor não duplicar (como hoje).
+- RF-ST-09: texto vazio ou só espaços não é enviado. Acima de 4000 caracteres, o chat avisa e não corta em silêncio.
+- RF-ST-10: "Apagar esta conversa" chama `POST /chatbot/web/apagar`, limpa a tela, gera nova sessão e volta ao aviso inicial.
+- RF-ST-11: depois de uma solicitação registrada com minuta (`minuta: true` e protocolo `MT-...` na resposta), o chat oferece "Baixar minuta", que usa `GET /chatbot/web/minuta`. Arquivo `minuta.pdf`. Se o backend responder 404 ou 502, mostra "A minuta não está mais disponível. Guarde o protocolo informado."
+- RF-ST-12: depois de 10 minutos sem mensagem, a próxima mensagem mostra o texto de encerramento atual e recomeça sem a coleta não confirmada. O protocolo já registrado continua aceitando complemento de pedido nesta aba (regra de hoje).
+- RF-ST-13: a consulta de protocolo continua por número, mostrando só a situação. Nenhum dado pessoal, nenhum texto de resposta aprovada.
+
+## 80. Regras de negócio
+
+- RN-ST-01: o Streamlit **não decide nada** de negócio. Não classifica, não aplica urgência, não monta mensagem de fluxo, não chama OpenAI nem n8n. Só envia o texto e exibe a resposta. Qualquer regra nova entra no backend ou no n8n, para valer também no WhatsApp.
+- RN-ST-02: a urgência por frases fixas (192, 190, 188) continua rodando antes de qualquer modelo, no backend. Com Streamlit ou n8n e OpenAI fora do ar, a orientação de urgência continua.
+- RN-ST-03: relato de denúncia nunca vai à OpenAI (plano de unificação, regra 1). O Streamlit não grava nem registra o texto do relato.
+- RN-ST-04: a OpenAI só é chamada quando as regras não entendem e o texto tem até 120 caracteres, ou na geração do RAG com trechos. A inferência da seção 82 respeita esse mesmo teto e a mesma exceção da denúncia.
+- RN-ST-05: nada de conteúdo de conversa, telefone ou protocolo vai a log do Streamlit, do proxy ou a métricas. Isso inclui os logs padrão do Streamlit e o modo de erro detalhado (`client.showErrorDetails`).
+- RN-ST-06: a resposta nunca diz "apto" ou "inapto", não promete atendimento nem prazo, não diagnostica (regra de hoje, vale na saída da geração).
+- RN-ST-07: o token do chatbot e a chave do n8n existem só no ambiente do serviço Streamlit e do backend. Nunca em página, cookie, URL ou componente que vá ao navegador.
+- RN-ST-08: todo conteúdo vindo do servidor é exibido como texto. Não usar `unsafe_allow_html` com texto do cidadão ou do backend.
+- RN-ST-09: o limite por sessão (30 mensagens em 10 minutos, 3 registros por dia) e o limite por IP continuam no backend. Ver CB-ST-09 sobre qual IP o backend enxerga.
+
+## 81. Requisitos não funcionais
+
+- RNF-ST-01 (compatibilidade): o chat funciona em navegador atual de desktop e celular, dentro do iframe, com HTTPS.
+- RNF-ST-02 (segurança): a página Next e o Streamlit só se incorporam entre si. O Streamlit aceita ser exibido em iframe somente pela origem pública do portal (`frame-ancestors`), e o Next só embute o endereço do chat (`frame-src`). Nenhum terceiro pode embutir o chat.
+- RNF-ST-03 (desempenho): resposta exibida em até o tempo atual do backend (teto de 30 s, como em `chamarBackend`). A tela abre em até 5 s em rede comum.
+- RNF-ST-04 (capacidade): a VPS tem cerca de 3,9 GB e a stack já usa cerca de 2,5 GB (comentário em `compose.yaml`). O serviço Streamlit recebe limite de memória e CPU próprio e comprovado em teste com poucas conversas simultâneas (meta de homologação: 10).
+- RNF-ST-05 (acessibilidade): campo com rótulo legível, resposta nova anunciada a leitor de tela quando o Streamlit permitir, contraste e foco visíveis. O Streamlit tem limites de acessibilidade conhecidos: registrar o que não for possível corrigir (RISCO R-ST-05).
+- RNF-ST-06 (mobile): a entrada fica visível com o teclado aberto e a lista rola sem cortar a última mensagem. Ver CB-ST-12.
+- RNF-ST-07 (isolamento): o chat não pode derrubar o resto do portal. Se o Streamlit estiver fora do ar, a página Next mostra uma mensagem simples com o caminho alternativo (pergunta 5), sem tela em branco.
+- RNF-ST-08 (versão): o Streamlit é fixado em versão exata na imagem (como as demais imagens do `compose.yaml`).
+- RNF-ST-09 (testes): testes automáticos não chamam a OpenAI real (RNF-11). O QA valida o chat com navegador real, não só com `AppTest` do Streamlit, porque o iframe e o proxy são parte do risco.
+
+## 82. Chat mais inteligente: o que significa e onde fica
+
+Hoje o chat, ao não entender, devolve listas numeradas (cenários, tipos). O pedido é inferir o serviço ou a intenção do texto livre, como o WhatsApp deveria fazer.
+
+- RF-ST-14: dado um texto livre que descreve o pedido ("preciso de um ortopedista", "minha mãe precisa de um remédio de alto custo"), o chat identifica o serviço mais provável (cenários da SES-MT, SES01 a SES10, e os tipos já existentes de solicitação e manifestação) e **confirma em uma frase** antes de seguir: "Entendi que você quer [serviço]. É isso?".
+- RF-ST-15: se a confiança for baixa ou houver dois serviços prováveis, o chat faz **uma** pergunta curta de desempate com no máximo as duas ou três opções mais prováveis, não a lista completa.
+- RF-ST-16: informações já presentes na frase (município, quem é o paciente, tipo do pedido) são aproveitadas e não perguntadas de novo.
+- RF-ST-17: a lista numerada completa fica como último recurso (texto sem sentido, três tentativas sem entender) e quando o cidadão digitar "menu".
+- RF-ST-18: dúvida de como funciona um serviço (ex.: "Como funciona o encaminhamento para consulta especializada?") recebe resposta do RAG unificado com a fonte e, se não houver base, a orientação ao canal oficial.
+- RF-ST-19: frase ambígua entre dúvida e pedido ("quero saber se consigo consulta") é tratada como dúvida primeiro, com oferta de abrir o pedido.
+- RN-ST-10: a inferência **fica no backend e no n8n** (WF-06 e a classificação já existente), nunca no Streamlit. O WhatsApp passa a se beneficiar do mesmo comportamento. Isso muda `conversa.ts` e o WF-06, e **precisa ser dito à equipe**: não é uma mudança só do chat web (pergunta 1).
+- RN-ST-11: quando houver inferência por IA, valem o teto de 120 caracteres, o mascaramento do WF-01 e a exclusão da denúncia (RN-ST-03, RN-ST-04). Para texto acima de 120 caracteres sem regra que entenda, o padrão é pedir resumo curto, não enviar à OpenAI. Esta regra pode limitar a "inteligência" em relatos longos (pergunta 2).
+- RN-ST-12: inferência não confirmada não registra nada. Só a confirmação do cidadão abre solicitação ou manifestação.
+- RN-ST-13: quando a regra de urgência (RN-ST-02) casar, ela vence qualquer inferência.
+- RN-ST-14: o serviço inferido é mostrado com o nome do serviço, sem afirmar aptidão ("apto") nem prazo.
+
+## 83. Sessão, reconexão e perda de estado do Streamlit
+
+Fato do Streamlit: cada aba aberta tem uma sessão ligada a uma conexão websocket. Recarregar a página, perder a rede ou o proxy reiniciar cria uma sessão nova e `st.session_state` volta vazio. O iframe tem origem própria do Streamlit se estiver em outro host ou porta, então ele **não lê** o `sessionStorage` da página Next.
+
+- RF-ST-20: a sessão do chat web (UUID v4) tem de sobreviver a recarregar a página dentro de 10 minutos. Ela deve ser gerada ou guardada no lado que persiste (a página Next e passada ao iframe, ou guardada pelo próprio Streamlit), e nunca só em `st.session_state`.
+- RF-ST-21: ao reabrir com UUID existente, o chat chama `GET /chatbot/web/estado`. Se `ativa` for verdadeiro, retoma a coleta. Se não, mostra o texto de encerramento e começa nova sessão (comportamento atual).
+- RF-ST-22: o histórico de **exibição** (mensagens já trocadas) precisa reaparecer ao recarregar, como hoje (`guardado.ts` mantém na aba). O backend guarda só o estado da coleta e a última resposta (Parte 5, seção 51). Opções na pergunta 3.
+- RF-ST-23: reconexão do websocket (rede instável, troca de Wi-Fi para dados) não pode duplicar mensagem nem perder a digitada. Quem decide duplicar é o `mensagem` UUID: reenviar o mesmo turno devolve a mesma resposta.
+- RN-ST-15: o UUID é identificador de conversa, não prova de identidade (RN-54 da Parte 5). Se ele viajar na URL do iframe, aceita-se que apareça em histórico do navegador e em log do proxy. Por isso: não usar o UUID em nada que o torne credencial, não mandar o `Referer` completo a terceiros e não registrar a URL completa do iframe em logs de análise.
+- RN-ST-16: sem cookie de terceiros, sem rastreador. Se o Streamlit gravar cookie próprio (por exemplo, o de proteção XSRF), ele precisa funcionar dentro do iframe com `SameSite` compatível, e a lista de cookies vai ao relatório (pergunta 7).
+- RN-ST-17: "Apagar esta conversa" descarta a coleta no servidor, limpa a tela e o UUID guardado, e **zera o histórico guardado**. Conferir que nenhum rastro do texto fica em `session_state` nem no armazenamento do iframe.
+
+## 84. Iframe, CSP, CORS, cookies, websocket e proxy
+
+Pontos que o dev sênior precisa fechar (aqui só se descreve o requisito, não a solução):
+
+- RF-ST-24: o chat abre pelo mesmo endereço HTTPS público do portal. Duas formas possíveis: o proxy publica o Streamlit em um **caminho** do mesmo host (exige `server.baseUrlPath` no Streamlit), ou em **outra porta** como já ocorre com o Superset na 8443. A escolha muda tudo abaixo (pergunta 5).
+- RNF-ST-10 (websocket): o Streamlit usa websocket (`/_stcore/stream`). O proxy da VPS, que fica fora do repositório, precisa encaminhar `Upgrade`/`Connection`, não limitar o tempo ocioso a menos que os 10 minutos de inatividade, e não exigir buffer. O teste de aceite roda **pelo proxy real**, não só em `localhost`.
+- RNF-ST-11 (iframe): o Streamlit não deve enviar `X-Frame-Options: DENY`; o proxy ou o Streamlit declara `Content-Security-Policy: frame-ancestors` só com a origem do portal. O Next, que hoje não define CSP, passa a declarar `frame-src` apenas para o endereço do chat, sem endurecer o resto do portal além do necessário.
+- RNF-ST-12 (CORS e XSRF): o Streamlit tem proteções `enableCORS` e `enableXsrfProtection` e checa a origem do websocket. Atrás do proxy, a origem pública precisa estar configurada corretamente, senão o chat abre e não conecta. Desativar as proteções só se justificado e registrado.
+- RNF-ST-13 (cookies no iframe): navegadores bloqueiam cookies de terceiros e, em Safari, até armazenamento de iframe. Em mesmo site (mesmo domínio registrável) os cookies funcionam. Por isso o chat deve ser servido sob o **mesmo domínio** do portal. IP puro com portas diferentes é o caso de maior risco (o portal hoje aparece por `https://169.58.251.187`, conforme `n8n/whatsapp-biano.md`).
+- RNF-ST-14 (chamadas ao backend): o Streamlit chama o NestJS pela rede interna do Compose (`backend-node:3000`), não pela internet. A `origemInvalida` (`sec-fetch-site`) do Next não se aplica a essa chamada, porque o navegador não a faz. O controle de abuso passa a depender do backend (limites por sessão e por IP) e do proxy.
+- RNF-ST-15 (ordem de subida): o serviço Streamlit depende do backend saudável (`depends_on` com `service_healthy`) e tem healthcheck próprio (`/_stcore/health`).
+
+## 85. Casos de borda e erros
+
+| ID | Situação | Comportamento esperado |
+|---|---|---|
+| CB-ST-01 | Recarregar a página no meio da coleta, menos de 10 min | Reabre na pergunta pendente, com o histórico visível (RF-ST-20 a 22). |
+| CB-ST-02 | Recarregar depois de mais de 10 min | Texto de encerramento e nova sessão. Dados não confirmados somem. |
+| CB-ST-03 | O websocket cai e volta | Sem mensagem duplicada, sem perder a digitada. O estado volta pelo `GET estado`. |
+| CB-ST-04 | Clique duplo em enviar ou Enter repetido durante o `rerun` | Um só envio. O chat bloqueia envio enquanto aguarda (RF-ST-07). |
+| CB-ST-05 | O Streamlit reroda o script ao digitar em outro widget e reenvia a última mensagem | Não reenviar. O envio só ocorre quando há mensagem nova em `st.chat_input` e o turno ainda não foi registrado. |
+| CB-ST-06 | Duas abas com a mesma sessão (mesmo UUID na URL) | Trava por sessão do backend serializa as mensagens. Preferir uma sessão por aba. |
+| CB-ST-07 | Backend, n8n ou OpenAI fora do ar | O chat mostra "Sua mensagem continua aqui. Tente enviar de novo." e, se o backend responder, o menu numerado de contingência (RF-22 da Parte 2). |
+| CB-ST-08 | Streamlit fora do ar | A página Next mostra aviso simples e o caminho alternativo (RNF-ST-07). |
+| CB-ST-09 | O backend enxerga o IP do contêiner do Streamlit, não o do cidadão | Sem o IP real, o limite por IP vira um limite global e bloqueia todos juntos. O IP real deve chegar por cabeçalho do proxy confiável e ser repassado ao backend por canal confiável, ou o limite por IP fica no proxy. Teste obrigatório (pergunta 8). |
+| CB-ST-10 | Mensagem com HTML ou `<script>` | Exibida como texto (RN-ST-08). |
+| CB-ST-11 | Texto com acento, emoji, quebra de linha | Preserva o texto. A resposta mantém quebras de linha. |
+| CB-ST-12 | Celular: teclado cobre a entrada ou iframe com altura errada | Altura do iframe responde à tela (dvh), entrada visível, rolagem interna única (sem rolar a página e o iframe ao mesmo tempo). |
+| CB-ST-13 | Leitor de tela e foco | Foco volta à entrada depois de cada resposta, sem prender o teclado no iframe. |
+| CB-ST-14 | Navegador bloqueia armazenamento do iframe (Safari, modo privado) | O chat funciona sem recuperar histórico e avisa que a conversa não sobrevive ao recarregar. Não fica em tela branca. |
+| CB-ST-15 | Protocolo inexistente ou de outra pessoa | Resposta genérica igual à de inexistente (CB-09, CB-46). |
+| CB-ST-16 | Minuta pedida depois de expirar | Mensagem de RF-ST-11. |
+| CB-ST-17 | Texto de urgência ("estou com falta de ar") | Só 192/190/188, interrompe a coleta, não chama OpenAI. |
+| CB-ST-18 | Várias sessões simultâneas esgotam memória do Streamlit | O limite de memória do contêiner derruba só o Streamlit, o resto da stack continua (RNF-ST-04, RNF-ST-07). |
+| CB-ST-19 | Texto acima de 4000 caracteres | Aviso para resumir, sem cortar (RF-ST-09). |
+| CB-ST-20 | Inferência erra o serviço | O cidadão responde "não" na confirmação e o chat faz a pergunta de desempate (RF-ST-15). Nada foi registrado (RN-ST-12). |
+
+## 86. Riscos
+
+- R-ST-01 (alto): o `session_state` do Streamlit some ao recarregar, e o iframe não compartilha o armazenamento da página Next. Sem solução explícita para UUID e histórico, a recuperação de sessão de hoje (Parte 5, seção 51) regride.
+- R-ST-02 (alto): o proxy da VPS fica fora do repositório e é desconhecido. Se não repassar websocket, o chat abre e não responde. A homologação precisa do proxy real.
+- R-ST-03 (alto): IP do cidadão não chega ao backend (CB-ST-09). Limite por IP pode bloquear todos ou não funcionar.
+- R-ST-04 (médio): "mais inteligente" é mudança no WF-06 e em `conversa.ts`, não na tela. Afeta o WhatsApp. É a maior parte do esforço e precisa de confirmação (pergunta 1).
+- R-ST-05 (médio): acessibilidade e identidade visual do Streamlit têm limites. O chat ficará com aparência diferente do portal.
+- R-ST-06 (médio): memória da VPS (cerca de 1,4 GB livres). Streamlit com Python e várias sessões consome, e a stack já está justa.
+- R-ST-07 (médio): cookies e armazenamento em iframe (Safari e privacidade) variam por navegador.
+- R-ST-08 (médio): a inferência por IA só acontece até 120 caracteres e fora da denúncia, o que limita casos de relato longo.
+- R-ST-09 (baixo): o código da tela em React (`conversa-web.tsx`, `guardado.ts`, rotas `/api/conversa*`) fica órfão. Duas máquinas de conversa (R-25 da Parte 5) se não for removido.
+- R-ST-10 (baixo): o edital pede Streamlit, e o avaliador pode abrir o serviço direto. O serviço deve funcionar sozinho, sem depender do cabeçalho do Next.
+
+## 87. Fora de escopo agora
+
+- Trocar qualquer outra tela do front por Streamlit (gestor, painéis, login, atendimento guiado).
+- Duplicar regras, classificação ou chamadas à OpenAI e ao n8n dentro do Streamlit.
+- Anexos no chat web, voz, resposta em streaming palavra a palavra.
+- Login do cidadão, histórico persistente por dispositivo, várias conversas paralelas.
+- Notificação espontânea ao cidadão.
+- Novo tema visual completo do Streamlit (só o mínimo para ficar legível e compatível com as cores do portal).
+- Mudar o WhatsApp além do que a seção 82 trouxer por reaproveitamento do mesmo fluxo.
+
+## 88. Critérios de aceite (dados fictícios, sem OpenAI real nos testes automáticos)
+
+- CA-ST-01: `/atendimento/conversa` mostra o cabeçalho do portal e o chat Streamlit em iframe. As demais telas continuam Next.js (verificar que não há outro uso de Streamlit).
+- CA-ST-02: pelo proxy HTTPS real, a mensagem "oi" gera o aviso inicial e uma resposta. O websocket permanece aberto por 10 minutos parado.
+- CA-ST-03: no código, o Streamlit só faz chamadas HTTP a `/chatbot/web/*`. Não há chamada a OpenAI, n8n nem banco.
+- CA-ST-04: em nenhum pedido do navegador (aba de rede) aparece `CHATBOT_API_TOKEN`, `WA_N8N_HEADER_KEY` ou chave da OpenAI.
+- CA-ST-05: "Como funciona o encaminhamento para consulta especializada?" recebe resposta do RAG com fonte (ou orientação ao canal oficial se não houver base).
+- CA-ST-06: "preciso de um ortopedista" leva à frase de confirmação do serviço (RF-ST-14), sem mostrar a lista completa. Responder "sim" segue a coleta. Responder "não" faz a pergunta de desempate.
+- CA-ST-07: frase ambígua entre dois serviços gera uma pergunta curta com no máximo três opções (RF-ST-15). Digitar "menu" mostra a lista completa (RF-ST-17).
+- CA-ST-08: um texto que cita o município e o tipo na mesma frase não repete essas perguntas (RF-ST-16).
+- CA-ST-09: "estou com falta de ar" responde só 192/190/188, interrompe a coleta e não chama OpenAI, também com n8n e OpenAI fora do ar.
+- CA-ST-10: em denúncia, o provedor simulado confirma que o relato não foi enviado (CA-49 da Parte 5 continua valendo).
+- CA-ST-11: recarregar a página no meio da coleta, antes de 10 minutos, reabre na pergunta pendente com o histórico. Depois de 10 minutos, mostra encerramento e recomeça.
+- CA-ST-12: derrubar e reconectar a rede durante o envio não duplica a mensagem (mesmo `mensagem`) e não perde a digitada.
+- CA-ST-13: "Apagar esta conversa" limpa a tela e a sessão. `GET estado` com o UUID antigo retorna `ativa: false`.
+- CA-ST-14: uma solicitação confirmada mostra o protocolo e "Baixar minuta" entrega um PDF. Minuta expirada mostra a mensagem de RF-ST-11.
+- CA-ST-15: consulta de protocolo por número mostra só a situação. Protocolo inexistente dá resposta genérica. Nenhum dado pessoal aparece.
+- CA-ST-16: `<script>alert(1)</script>` aparece como texto no chat.
+- CA-ST-17: o 31º envio em 10 minutos na mesma sessão recebe o aviso de limite. Duas pessoas em IPs diferentes não se bloqueiam (CB-ST-09).
+- CA-ST-18: página de outro domínio não consegue embutir o chat em iframe (CSP `frame-ancestors`).
+- CA-ST-19: com o serviço Streamlit parado, `/atendimento/conversa` mostra o aviso de indisponibilidade e o restante do portal funciona.
+- CA-ST-20: em celular (largura 375 px), a entrada fica visível com teclado aberto e a lista rola.
+- CA-ST-21: nenhum log do Streamlit, do proxy ou do backend contém texto da conversa, telefone ou protocolo junto com conteúdo.
+- CA-ST-22: o WhatsApp mantém o comportamento (suítes atuais passam), com as melhorias de inferência da seção 82 ou sem elas, conforme a pergunta 1.
+- CA-ST-23: `docker compose config` valida com o serviço novo. O serviço sobe com `up --wait` e responde a `/_stcore/health`.
+
+## 89. Suposições
+
+- S-ST-01: o usuário não pede mudança no contrato de `/chatbot/web/*`.
+- S-ST-02: o proxy da VPS pode ser alterado (websocket e nova rota ou porta) pelo responsável da infraestrutura.
+- S-ST-03: o domínio do portal e o do chat são do mesmo site (domínio registrável). Se for IP puro com portas, ver RNF-ST-13.
+- S-ST-04: protótipo acadêmico, dados fictícios, poucas conversas simultâneas.
+- S-ST-05: a escolha de versão do Streamlit, imagem e organização do código é do dev sênior.
+
+## 90. Perguntas em aberto (ordem de impacto, cada uma com padrão sugerido)
+
+1. **A inferência de serviço (D-3) vale só para o chat web ou para os dois canais?** Ela muda o WF-06 e `conversa.ts`, que são compartilhados. **Padrão:** vale para os dois canais, porque a D-2 pede lógica única e "parecido com o WhatsApp". Confirmar.
+2. **Texto acima de 120 caracteres e sem regra que entenda: o que fazer?** A regra atual impede a OpenAI. **Padrão:** pedir um resumo curto em uma frase e, se não bastar, mostrar o menu. Alternativa: aumentar o teto só para a inferência de serviço (exige decisão sobre privacidade).
+3. **Como o histórico sobrevive ao recarregar (RF-ST-22)?** **Padrão:** a página Next gera e guarda o UUID em `sessionStorage` (como hoje), passa ao iframe, e o Streamlit pede ao backend o histórico exibido (novo endpoint ou extensão de `GET estado`, mantendo o texto no Redis só pelo prazo atual de 24 h). Alternativa sem backend novo: recarregar não recupera as mensagens, só a pergunta pendente.
+4. **As rotas `/api/conversa*` e `conversa-web.tsx` com `guardado.ts` são removidas?** **Padrão:** remover o que ficar sem uso, mantendo só o necessário para o UUID, para não deixar duas máquinas de conversa.
+5. **Onde publicar o Streamlit?** Caminho no mesmo host (`/chat/`) ou outra porta (como o Superset na 8443). **Padrão:** caminho no mesmo host e domínio, para cookies e CSP simples. Preciso saber quem controla o proxy e se há domínio ou só o IP.
+6. **O chat web deve ganhar anexos (Parte 4)?** **Padrão:** não nesta entrega, pois hoje o chat web não tem anexo. Confirmar para fechar "anexos como hoje".
+7. **Aceita cookies próprios do Streamlit (proteção XSRF) no iframe?** **Padrão:** sim, só os necessários, listados no relatório técnico, sem rastreamento.
+8. **Como o backend recebe o IP real do cidadão (CB-ST-09)?** **Padrão:** o proxy repassa o IP por cabeçalho confiável, o Streamlit o encaminha ao backend, e o backend só confia nesse cabeçalho vindo do Streamlit. Alternativa: limite por IP só no proxy.
+
+## 91. Observação sobre os arquivos
+
+Esta Parte 7 foi gravada em `docs/requisitos-parte7.md` porque a ferramenta disponível ao analista só cria ou sobrescreve arquivos inteiros, e reescrever as 1.545 linhas de `docs/requisitos.md` arriscaria alterar algo. Para ficar em `docs/requisitos.md` sem apagar nada, basta acrescentar este arquivo ao final do principal (por exemplo, `cat docs/requisitos-parte7.md >> docs/requisitos.md`) e remover o arquivo separado.
+
+
+> **Correção (decisão do usuário, 17/12/2026):** o chat web TEM anexos, com o mesmo fluxo do WhatsApp (imagem, áudio, vídeo, mesmos limites; denúncia sem mídia). Prevalece sobre qualquer trecho da Parte 7 que diga o contrário (seção "Anexos" da 78, "Anexos no chat web" da 87, pergunta 6 e S-ST-01). A diferença entre os chats web e WhatsApp é somente o meio de contato.
