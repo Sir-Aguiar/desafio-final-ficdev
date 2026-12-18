@@ -751,3 +751,14 @@ Migrations: `docker/deploy-vps.sh` aplica todas em ordem cronológica, até 2026
 Resultados: backend tsc, oxlint, unit (661 ok, 2 expected fail) e e2e (70) verdes; integração com `--no-file-parallelism` 7 arquivos, 87 testes; frontend eslint, `next build` e tsc verdes; `node --test` 21/21 (rodado em node:24 via Docker, pois o node 22 do host não tem suporte a TypeScript); pytest backend-python 60 e chat-streamlit 31; `unittest docker/test_deploy_master.py` 11 ok; JSON WF-01..06 e catálogo válidos (jq) e `catalogo.workflows.spec` passa.
 
 Pendências: M1 (consulta por protocolo) não implementada, aguarda decisão do usuário. Importação real dos WF no n8n não testada (só validação estrutural).
+
+## Integração v3
+
+Branch `integracao/v3`, criada de `integracao/v2` (7bc04db). Merges: `feat/aviso-manifestacao` (502dbc9: aviso WhatsApp de manifestação aprovada/reprovada, migration `20261228000000_entrega_manifestacao`) e `feat/deploy-master-ajuste` (5acf82a: padrão `MASTER_COMPOSE_PROJECT=ficdev-develop`, preservação do `.env.whatsapp`). Por decisão do usuário, tudo fica em dev; o material de deploy da master (workflow, doc, teste, seed estrito, `--completo`) permanece e será podado depois. `deploy-develop.yml` não foi alterado. O `deploy-master.yml` só implanta em push na master (PR roda só a validação). Todas as linhas `aplicar_migracao` seguem em ordem cronológica, a última é `20261228000000_entrega_manifestacao`.
+
+Verificação (Node 24 via Docker; Postgres, Redis e Mailpit descartáveis em portas livres, já removidos):
+- backend: tsc, oxlint (0 erros), unit 663 ok + 2 expected fail, e2e 70, integração `--no-file-parallelism` 7 arquivos/92 testes (inclui `migrate deploy` do zero com todas as migrations).
+- frontend: `next build`, tsc, eslint verdes; `node --test` 21/21.
+- pytest: backend-python 58 ok/2 skipped; chat-streamlit 31 ok (na imagem `chat-streamlit:teste`).
+- `bash -n docker/deploy-vps.sh`, `unittest docker/test_deploy_master.py` 14 ok; JSON WF-01..06 e catálogo válidos (jq).
+- Não testado: reaplicação do script de deploy via psql nesta rodada, SSH/VPS reais.
