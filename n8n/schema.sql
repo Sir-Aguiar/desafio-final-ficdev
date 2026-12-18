@@ -241,6 +241,68 @@ BEGIN
 END
 $$;
 
+-- CPF nunca em claro no chatbot_hml (Parte 11, F-123). Só `titular_ref` (uuid) ou a máscara cabem aqui.
+-- Recusa chave `cpf` em qualquer nível e texto ou número inteiro que seja um CPF válido (11 dígitos,
+-- com ou sem pontuação, e dígitos verificadores certos). CPF dentro de texto livre é mascarado antes, no backend.
+CREATE OR REPLACE FUNCTION chatbot_hml.contem_cpf(j jsonb)
+RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog
+AS $$
+DECLARE
+  v text;
+  d text;
+  s1 integer;
+  s2 integer;
+  i integer;
+BEGIN
+  IF j IS NULL THEN RETURN false; END IF;
+  IF jsonb_path_exists(j, 'strict $.**.cpf') THEN RETURN true; END IF;
+  FOR v IN
+    SELECT x #>> '{}' FROM jsonb_path_query(j, 'strict $.**') AS x
+    WHERE jsonb_typeof(x) IN ('string', 'number')
+  LOOP
+    IF v ~ '^\s*\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}\s*$' THEN
+      d := regexp_replace(v, '\D', '', 'g');
+      IF d !~ '^(\d)\1{10}$' THEN
+        s1 := 0;
+        s2 := 0;
+        FOR i IN 1..9 LOOP s1 := s1 + substr(d, i, 1)::integer * (11 - i); END LOOP;
+        FOR i IN 1..10 LOOP s2 := s2 + substr(d, i, 1)::integer * (12 - i); END LOOP;
+        IF (s1 * 10 % 11) % 10 = substr(d, 10, 1)::integer
+           AND (s2 * 10 % 11) % 10 = substr(d, 11, 1)::integer THEN
+          RETURN true;
+        END IF;
+      END IF;
+    END IF;
+  END LOOP;
+  RETURN false;
+END
+$$;
+
+-- NOT VALID: linhas antigas não são relidas; toda linha nova ou alterada é conferida. Idempotente.
+DO $$
+DECLARE
+  alvo record;
+BEGIN
+  FOR alvo IN
+    SELECT * FROM (VALUES
+      ('chat_sessions', 'state'), ('processed_messages', 'response'), ('atendimentos', 'envelope'),
+      ('minutas', 'dossie'), ('manifestacoes', 'dossie'), ('api_outbox', 'payload')
+    ) AS t(tabela, coluna)
+  LOOP
+    IF NOT EXISTS (
+      SELECT FROM pg_constraint
+      WHERE conname = alvo.tabela || '_sem_cpf'
+        AND conrelid = format('chatbot_hml.%I', alvo.tabela)::regclass
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE chatbot_hml.%I ADD CONSTRAINT %I CHECK (NOT chatbot_hml.contem_cpf(%I)) NOT VALID',
+        alvo.tabela, alvo.tabela || '_sem_cpf', alvo.coluna);
+    END IF;
+  END LOOP;
+END
+$$;
+
 GRANT CONNECT ON DATABASE ficdev_app TO ficdev_chatbot;
 REVOKE ALL ON SCHEMA chatbot_hml FROM PUBLIC;
 GRANT USAGE ON SCHEMA chatbot_hml TO ficdev_chatbot;
