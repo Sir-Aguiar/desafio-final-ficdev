@@ -1053,3 +1053,64 @@ Nenhuma encontrada. Contagens subiram (456 para 463 e 58 para 59) sem queda. O l
 - Proxy real: websocket de 10 min, `X-Real-IP` sobrescrito, `frame-ancestors` contra outra origem, limite de 55 MB; confirmação de que o aviso `IpCidadao` não aparece em produção.
 - Homologação com OpenAI real e WhatsApp de teste: transcrição, linha nova em `UsoOpenAi`, acento ("terapêutica") e fonte com página no n8n reimportado, truncamento do JSON (QA-P8-04).
 - `ffprobe` e Whisper reais; medição de RAM no contêiner; `npm test` do frontend; integração `recuperacao-senha`.
+
+---
+
+# QA do commit 92b3362 (triagem local de todo áudio antes da OpenAI)
+
+Validação de `92b3362` sobre `be9962b`, branch `feat/chat-streamlit`. Só dados fictícios. Nenhum código de produção alterado. Teste novo: `backend/src/modules/ia/protecao-denuncia.qa-audio.spec.ts` (10 passam, 4 `it.fails` documentam as lacunas abaixo).
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| backend `tsc --noEmit` | sem erros |
+| backend `npm run lint` | sem avisos |
+| backend `npm test` | 41 arquivos, 487 passaram, 6 falhas esperadas (4 novas deste QA) |
+| backend `npm run test:e2e` | 3 arquivos, 61 passaram |
+| backend `test:integracao` | 50 passaram, 7 pulados; `recuperacao-senha` falhou (sem Mailpit, já conhecido). A porta 15434 já era usada pelo Postgres do `ficdev-rf05-qa`, então o teste rodou nele (cria e remove o próprio banco). Meus contêineres `qa-audio92-*` foram removidos; nada tocado em `chat-medicao` nem `ficdev-rf05-qa-redis-1`. |
+| frontend `tsc`, `eslint`, `build` | sem erros |
+| backend-python `pytest tests` (imagem python:3.14.11 descartável) | 57 passaram, 2 pulados |
+| chat-streamlit `pytest tests` (idem) | 31 passaram |
+
+## Matriz
+
+| Regra | Verificação | Resultado |
+|---|---|---|
+| Todo áudio passa primeiro pelo Whisper local | LEI `audio.service.ts` `atender`: primeira chamada é `transcrever(..., 'LOCAL')`; spec "dúvida comum" confere `/transcrever` antes da OpenAI | passou |
+| Relato de denúncia (qualquer passo) nunca vai à OpenAI e vira evidência | spec "denúncia falada no passo de dúvida"; `relato` bloqueia o 2º passo | passou para o que `pareceDenuncia` reconhece. Ver QA-A-01 |
+| Áudio que só pede denúncia abre a coleta | spec "pedido curto"; tem texto local, não vai à OpenAI | passou (mais restritivo que a regra: a IA nunca ouve, documentado em `audio.md`) |
+| Dúvida comum: OpenAI só no passo dúvida | spec + `it.each` | passou; falha da OpenAI cai no texto local (spec) |
+| Frases de 9+ palavras | teste novo: 10 palavras não é pedido | passou |
+| "quero denunciar o médico X por ..." | teste novo: não é pedido | passou |
+| Denúncia misturada ("... porque o médico cobra propina") | teste novo | passou |
+| Áudio sem texto, ruído, duração desconhecida | `local.ok` falso devolve aviso e descarta (finally) | passou (LEI + specs existentes) |
+| Aviso coerente com o comportamento | `TEXTO_ANEXOS`, `AVISO_AUDIO` e `audio.md` dizem o mesmo; WF-06 com o mesmo texto (diff de 1 linha) | passou, com ressalva QA-A-03 |
+| `UsoOpenAi` e logs sem conteúdo | `audio.service.ts` loga só `erro.name`; sem texto em log; uso registrado só pelo `transcricao.service` (código não mudou) | passou (LEI). Linha real: não verificado |
+| Regressão web e WhatsApp | e2e 61, unit 487, integração 50, Streamlit 31 | sem regressão |
+
+## Problemas
+
+**QA-A-01 (Médio). Falso positivo de `pedidoDeDenuncia` libera relato curto sem palavra-chave.**
+Passos: chamar `pedidoDeDenuncia('quero fazer uma denúncia contra o doutor João Silva')` (idem "da enfermeira Maria do posto", "sobre o diretor Pedro Alves"). Esperado: `false` (há um acusado nomeado, é relato). Obtido: `true`, porque a regex só exige "(quero) fazer uma denúncia" e o resto da frase (até 9 palavras) só é barrado se tiver termo de `PARECE_DENUNCIA`. Efeito em `atender`: o áudio não é guardado como evidência (`!pedido`) e sai da barreira do relato. Não chega à OpenAI neste commit, pois `!pedido` também impede o 2º passo; o dano é perda de evidência e nome de acusado tratado como "pedido". Teste: `it.fails` no arquivo novo. Sugestão: exigir que a frase termine após "denúncia" (ou só complemento neutro), em vez de aceitar qualquer cauda.
+
+**QA-A-02 (Médio). Relato sem palavra-chave no passo de dúvida vai à OpenAI.**
+Passos: no passo dúvida, áudio "o médico cobrou dinheiro de mim no posto" (ou "o enfermeiro me xingou na fila", "a médica bateu no meu filho"). Esperado: ficar local. Obtido: `pareceDenuncia` dá `false` nas quatro frases testadas (a lista tem "cobra", não "cobrou"), então o 2º passo envia o áudio à OpenAI. A barreira depende de lista de palavras; limitação já aceita no QA anterior, mas agora é o único controle antes da nuvem. Não bloqueia (o cidadão escolheu "tirar dúvida"), mas o aviso afirma "relato de denúncia ... nunca vai", o que é mais forte que a garantia real.
+
+**QA-A-03 (Baixo). Aviso promete evidência que nem sempre existe.**
+`AVISO_AUDIO`/`TEXTO_ANEXOS` dizem que relato "fica guardado como evidência". No passo dúvida, se o fluxo não virar denúncia (`depois !== 'denuncia'`), o áudio é descartado. Reescrever como "não vai à OpenAI" e, quando houver denúncia, "fica como evidência".
+
+**QA-A-04 (Baixo). `it.each(['menu','protocolo','coleta'])` em `audio.service.spec.ts` é fraco (confirmado).**
+O parâmetro não é usado e não há `motorDeAudio`/`situacaoParaAnexo` por caso: os três rodam o mesmo cenário padrão e só provam "sem OpenAI com mock padrão". Não detectaria regressão por passo. Sugestão: usar o valor e configurar `situacaoParaAnexo` por passo, ou apagar (a decisão por passo já é coberta em `conversa.service.spec.ts`).
+
+**QA-A-05 (Baixo). Pedido de denúncia dito na primeira mensagem não abre a coleta com mock.** Não verificado de ponta a ponta: o spec simula `situacaoParaAnexo` em sequência; o efeito real no `ConversaService` só se confirma em homologação.
+
+Críticos: 0. Altos: 0.
+
+## Não verificado
+
+Whisper e OpenAI reais, `UsoOpenAi` com linha real, browser e microfone no Streamlit, n8n reimportado com o WF-06 novo.
+
+## Parecer
+
+**APROVADO** (sem Crítico ou Alto abertos). Recomendo corrigir QA-A-01 e ajustar o texto do aviso (QA-A-03) antes da homologação.

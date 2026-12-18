@@ -341,12 +341,35 @@ describe('AudioService', () => {
       expect(anexos.guardar).not.toHaveBeenCalled();
     });
 
-    it.each(['menu', 'protocolo', 'coleta'])(
-      '%s: motor local, sem OpenAI',
-      async () => {
-        const { servico, openai } = montar();
+    it.each([
+      'o médico cobrou dinheiro de mim',
+      'o enfermeiro me xingou na fila',
+      'a médica bateu no meu filho',
+    ])('relato sem palavra-chave no passo de dúvida fica local: %s', async (texto) => {
+      const { servico, conversa, openai } = montar({
+        status: 200,
+        corpo: { texto },
+      });
+      conversa.motorDeAudio.mockResolvedValue('OPENAI');
+      await servico.atender(entrada(await arquivo(ogg)));
+      expect(openai.transcrever).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['menu', 'LOCAL', 0],
+      ['protocolo', 'LOCAL', 0],
+      ['coleta', 'LOCAL', 0],
+      ['dúvida', 'OPENAI', 1],
+    ] as const)(
+      'passo %s: motor %s, OpenAI chamada %s vez(es)',
+      async (_passo, motor, chamadas) => {
+        const { servico, conversa, openai } = montar({
+          status: 200,
+          corpo: { texto: 'como funciona o encaminhamento' },
+        });
+        conversa.motorDeAudio.mockResolvedValue(motor);
         await servico.atender(entrada(await arquivo(ogg)));
-        expect(openai.transcrever).not.toHaveBeenCalled();
+        expect(openai.transcrever).toHaveBeenCalledTimes(chamadas);
       },
     );
 

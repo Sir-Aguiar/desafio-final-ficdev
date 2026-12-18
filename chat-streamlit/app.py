@@ -15,7 +15,7 @@ AVISO_INICIAL = (
 )
 AVISO_AUDIO = (
     "Áudio (até 5 minutos): um programa local o lê primeiro. Relato de denúncia, em qualquer momento da conversa, "
-    "fica guardado como evidência e nunca vai à OpenAI. Só uma pergunta sobre serviços pode ter o áudio enviado "
+    "nunca vai à OpenAI (se a conversa virar denúncia, o áudio fica guardado como evidência). Só uma pergunta sobre serviços pode ter o áudio enviado "
     "à OpenAI para virar texto, e ele é apagado depois."
 )
 AVISO_GUARDA = (

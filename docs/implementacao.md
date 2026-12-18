@@ -676,6 +676,8 @@ Leitura: 10 conversas de texto cabem folgadas na meta de ~300 MB. Um upload de 5
 
 ## Parte 8: áudio no chatbot (17/12/2026)
 
+**QA do 92b3362 (A-01 a A-05):** `pedidoDeDenuncia` ancorado (só a frase de pedido); a OpenAI só refaz a transcrição se `consultaAdministrativa` do texto local; aviso sem prometer evidência fora de denúncia (`TEXTO_ANEXOS`, WF-06, backlog, `AVISO_AUDIO`, audio.md); `it.each` por passo usa o parâmetro; teste do WF-06 real com o pedido falado abrindo a coleta de denúncia; `it.fails` da QA viraram testes normais.
+
 **Triagem local (pedido do usuário):** `AudioService.atender` lê todo áudio no Whisper local, retém relato de denúncia (nunca OpenAI, evidência), trata pedido curto (`pedidoDeDenuncia`) com o texto local e só no passo de dúvida refaz com a OpenAI (cai no texto local se falhar). Aviso de privacidade (`TEXTO_ANEXOS`, WF-06, backlog, `AVISO_AUDIO`) e docs atualizados (QA-P8-05). Testes em `audio.service.spec.ts` e `protecao-denuncia.spec.ts`.
 
 **Correções do QA, ciclo 1:** QA-P8-01 (`motorDeAudio`: OpenAI só no passo de dúvida; testes por passo); QA-P8-02 (duração desconhecida recusada no áudio, `audio.py`, e no vídeo, `anexo.service`, que agora também recusa se o Python não responde; xfail removido); QA-P7-01 (aviso no log do backend na primeira mensagem sem `X-Cidadao-IP`, exigência em `docs/deploy-vps.md`); gravação que falhou não é reenviada (`file_id`); `max_completion_tokens` do modo JSON 500 para 900; `__pycache__` fora do índice e no `.gitignore`. QA-P7-02 e P7-04 seguem como estão.

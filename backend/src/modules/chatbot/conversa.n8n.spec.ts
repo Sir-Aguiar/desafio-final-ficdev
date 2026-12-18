@@ -350,6 +350,16 @@ describe('conversa sem menu (WF-06)', () => {
     expect(itens.registrar).not.toHaveBeenCalled();
   });
 
+  it('o texto de um pedido falado de denúncia abre a coleta de denúncia (áudio seguinte fica local)', async () => {
+    const { conversar, servico } = montar();
+    await expect(
+      conversar('oi', 'quero fazer uma denúncia'),
+    ).resolves.toContain('registrar: denúncia');
+    await conversar('sim');
+    await expect(servico.situacaoParaAnexo('a')).resolves.toBe('denuncia');
+    await expect(servico.motorDeAudio('a')).resolves.toBe('LOCAL');
+  });
+
   it('registra denúncia como manifestação sigilosa, sem nome e telefone', async () => {
     const { conversar, itens } = montar();
     await expect(conversar('quero denunciar', 'sim')).resolves.toContain(

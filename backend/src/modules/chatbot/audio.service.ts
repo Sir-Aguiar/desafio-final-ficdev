@@ -10,6 +10,7 @@ import {
 import { AnexoService } from '../anexo/anexo.service.js';
 import { compativel, tipoReal } from '../anexo/tipo-real.js';
 import {
+  consultaAdministrativa,
   pareceDenuncia,
   pedidoDeDenuncia,
 } from '../ia/protecao-denuncia.js';
@@ -241,11 +242,14 @@ export class AudioService {
       // pedido de denúncia não tem conteúdo a proteger.
       const relato = pareceDenuncia(local.texto) && !pedido;
       let lido = local;
-      // Segundo passo só no passo de dúvida: a OpenAI transcreve melhor termos e acentos
+      // Segundo passo só no passo de dúvida e para pergunta administrativa: a OpenAI transcreve melhor termos e acentos
       // das perguntas sobre serviços. Se falhar, vale o texto local.
+      // Só se o texto local parece pergunta sobre serviços (vocabulário administrativo):
+      // relato sem palavra-chave de denúncia ("o médico me xingou") fica no texto local.
       if (
         !relato &&
         !pedido &&
+        consultaAdministrativa(local.texto) &&
         (await this.conversa.motorDeAudio(sessaoRef)) === 'OPENAI'
       ) {
         const nuvem = await this.transcrever(temporario, 'OPENAI', canal);
