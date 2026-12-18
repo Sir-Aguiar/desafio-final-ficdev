@@ -128,6 +128,29 @@
           "queryReplacement": "={{ [$('Reservar entrega à API').item.json.id, $('Reservar entrega à API').item.json.attempt] }}"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF05.ENTRADA.' + $runIndex, atendimentoRef: $json.atendimento_ref, canal: $json.canal, origem: 'WF-05', no: 'WF05.ENTRADA', macroetapa: 'REGISTRO_PROTOCOLO', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-05-wf05-entrada",
+      "name": "Trilha WF05.ENTRADA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        240
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -136,6 +159,11 @@
         [
           {
             "node": "Selecionar dados para persistência",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF05.ENTRADA",
             "type": "main",
             "index": 0
           }

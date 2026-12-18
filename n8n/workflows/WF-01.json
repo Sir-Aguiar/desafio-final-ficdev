@@ -23,7 +23,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const request = $input.first().json.body;\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst invalid = (mensagem) => [{json:{resposta:{http_status:400,desfecho:'ENTRADA_INVALIDA',mensagem}}}];\nif (!request || typeof request !== 'object' || Array.isArray(request)\n    || typeof request.session_id !== 'string' || !uuid.test(request.session_id)\n    || typeof request.message_id !== 'string' || !uuid.test(request.message_id)\n    || request.session_id.toLowerCase() === request.message_id.toLowerCase()) {\n  return invalid('Envie session_id e message_id distintos, ambos UUID v4 de teste.');\n}\nconst allowed = ['session_id','message_id','anonymous','texto','servico_codigo','municipio','evento','canal'];\nif (Object.keys(request).some(key => !allowed.includes(key))\n    || (request.anonymous !== undefined && typeof request.anonymous !== 'boolean')\n    || (request.texto !== undefined && (typeof request.texto !== 'string' || request.texto.length > 500))\n    || (request.municipio !== undefined && (typeof request.municipio !== 'string' || !/^[\\p{L} .-]{1,70}$/u.test(request.municipio)))\n    || (request.servico_codigo !== undefined && (typeof request.servico_codigo !== 'string' || !/^SES(0[1-9]|10)$/.test(request.servico_codigo)))) {\n  return invalid('Envie somente os campos previstos para eventos sintéticos de homologação.');\n}\nconst anonymous = request.anonymous === true;\nif (anonymous && (request.municipio !== undefined || request.texto !== undefined)) {\n  return invalid('Na trilha anônima use somente eventos estruturados e referências de teste.');\n}\n\nconst inputEvent = request.evento ?? {tipo:'ORIENTAR'};\nconst schemas = {\n  ORIENTAR: {}, INICIAR_SOLICITACAO: {}, INICIAR_MANIFESTACAO: {}, CANCELAR: {}, HUMANO: {},\n  URGENCIA_MEDICA: {}, URGENCIA_POLICIAL: {}, CONSULTAR_STATUS: {},\n  MODALIDADE: {modalidade:'string',tipologia:'string'},\n  DADOS_CEAF: {tipo_solicitacao:'string',cadastro_ref:'uuid',lme_ref:'uuid',receita_ref:'uuid',\n    exames_ref:'uuid',lme_data_emissao:'date',medicamentos_qtd:'integer',mesmo_cid:'boolean',\n    assinatura_carimbo:'boolean',legibilidade:'string'},\n  DADOS_MANIFESTACAO: {relato_ref:'uuid',identidade_cofre_ref:'uuid',evidencias:'refs',\n    materialidade:'boolean',autoria:'boolean',temporalidade:'boolean',localizacao:'boolean'},\n  CONFIRMAR: {aceite:'boolean',ciencia_lgpd:'boolean'},\n};\nif (!inputEvent || typeof inputEvent !== 'object' || Array.isArray(inputEvent)\n    || typeof inputEvent.tipo !== 'string' || !Object.hasOwn(schemas, inputEvent.tipo)) {\n  return invalid('Selecione um tipo de evento de homologação.');\n}\nconst schema = schemas[inputEvent.tipo];\nconst validValue = (type, v) => {\n  if (type === 'uuid') return typeof v === 'string' && uuid.test(v);\n  if (type === 'integer') return Number.isInteger(v) && v >= 0 && v <= 100;\n  if (type === 'date') return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v);\n  if (type === 'string') return typeof v === 'string' && /^[A-Z_]{1,48}$/.test(v);\n  if (type === 'boolean') return typeof v === 'boolean';\n  const mimeTypes = ['application/pdf','image/jpeg','image/png','audio/ogg','audio/mpeg','audio/mp4','audio/webm','audio/wav','video/mp4'];\n  return Array.isArray(v) && v.length <= 10 && v.every(file =>\n    file && typeof file === 'object' && !Array.isArray(file) && Object.keys(file).length === 4\n    && typeof file.ref === 'string' && uuid.test(file.ref)\n    && mimeTypes.includes(file.mime_type)\n    && Number.isInteger(file.tamanho_bytes) && file.tamanho_bytes > 0 && file.tamanho_bytes <= 30_000_000\n    && typeof file.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(file.sha256));\n};\nfor (const [key, value] of Object.entries(inputEvent)) {\n  if (key === 'tipo') continue;\n  if (!Object.hasOwn(schema, key) || !validValue(schema[key], value)) {\n    return invalid('O evento contém um campo fora do contrato ou com formato inválido.');\n  }\n}\nif (anonymous && Object.hasOwn(inputEvent,'identidade_cofre_ref')) {\n  return invalid('A trilha anônima aceita somente referências factuais.');\n}\nif (anonymous && !['INICIAR_MANIFESTACAO','MODALIDADE','DADOS_MANIFESTACAO','CONFIRMAR','CANCELAR',\n  'HUMANO','URGENCIA_POLICIAL','URGENCIA_MEDICA'].includes(inputEvent.tipo)) {\n  return invalid('Use a trilha anônima somente para manifestações.');\n}\n\nconst text = (request.texto ?? '')\n  .replace(/[\\w.%+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g,' ')\n  .replace(/(?:\\+?\\d[\\d ().-]{6,}\\d)/g,' ')\n  .trim();\nreturn [{json:{\n  session_id:request.session_id, message_id:request.message_id, anonymous,\n  canal: ['WHATSAPP','WEB'].includes(request.canal) ? request.canal : 'HOMOLOGACAO',\n  explicit_service:request.servico_codigo ?? null, municipio:request.municipio ?? '',\n  text, event:inputEvent, started_at:new Date().toISOString()\n}}];"
+        "jsCode": "const request = $input.first().json.body;\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst invalid = (mensagem) => [{json:{resposta:{http_status:400,desfecho:'ENTRADA_INVALIDA',mensagem}}}];\nif (!request || typeof request !== 'object' || Array.isArray(request)\n    || typeof request.session_id !== 'string' || !uuid.test(request.session_id)\n    || typeof request.message_id !== 'string' || !uuid.test(request.message_id)\n    || request.session_id.toLowerCase() === request.message_id.toLowerCase()) {\n  return invalid('Envie session_id e message_id distintos, ambos UUID v4 de teste.');\n}\nconst allowed = ['session_id','message_id','anonymous','texto','servico_codigo','municipio','evento','canal','atendimento_ref'];\nif (Object.keys(request).some(key => !allowed.includes(key))\n    || (request.atendimento_ref !== undefined && (typeof request.atendimento_ref !== 'string' || !uuid.test(request.atendimento_ref)))\n    || (request.anonymous !== undefined && typeof request.anonymous !== 'boolean')\n    || (request.texto !== undefined && (typeof request.texto !== 'string' || request.texto.length > 500))\n    || (request.municipio !== undefined && (typeof request.municipio !== 'string' || !/^[\\p{L} .-]{1,70}$/u.test(request.municipio)))\n    || (request.servico_codigo !== undefined && (typeof request.servico_codigo !== 'string' || !/^SES(0[1-9]|10)$/.test(request.servico_codigo)))) {\n  return invalid('Envie somente os campos previstos para eventos sintéticos de homologação.');\n}\nconst anonymous = request.anonymous === true;\nif (anonymous && (request.municipio !== undefined || request.texto !== undefined)) {\n  return invalid('Na trilha anônima use somente eventos estruturados e referências de teste.');\n}\n\nconst inputEvent = request.evento ?? {tipo:'ORIENTAR'};\nconst schemas = {\n  ORIENTAR: {}, INICIAR_SOLICITACAO: {}, INICIAR_MANIFESTACAO: {}, CANCELAR: {}, HUMANO: {},\n  URGENCIA_MEDICA: {}, URGENCIA_POLICIAL: {}, CONSULTAR_STATUS: {},\n  MODALIDADE: {modalidade:'string',tipologia:'string'},\n  DADOS_CEAF: {tipo_solicitacao:'string',cadastro_ref:'uuid',lme_ref:'uuid',receita_ref:'uuid',\n    exames_ref:'uuid',lme_data_emissao:'date',medicamentos_qtd:'integer',mesmo_cid:'boolean',\n    assinatura_carimbo:'boolean',legibilidade:'string'},\n  DADOS_MANIFESTACAO: {relato_ref:'uuid',identidade_cofre_ref:'uuid',evidencias:'refs',\n    materialidade:'boolean',autoria:'boolean',temporalidade:'boolean',localizacao:'boolean'},\n  CONFIRMAR: {aceite:'boolean',ciencia_lgpd:'boolean'},\n};\nif (!inputEvent || typeof inputEvent !== 'object' || Array.isArray(inputEvent)\n    || typeof inputEvent.tipo !== 'string' || !Object.hasOwn(schemas, inputEvent.tipo)) {\n  return invalid('Selecione um tipo de evento de homologação.');\n}\nconst schema = schemas[inputEvent.tipo];\nconst validValue = (type, v) => {\n  if (type === 'uuid') return typeof v === 'string' && uuid.test(v);\n  if (type === 'integer') return Number.isInteger(v) && v >= 0 && v <= 100;\n  if (type === 'date') return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v);\n  if (type === 'string') return typeof v === 'string' && /^[A-Z_]{1,48}$/.test(v);\n  if (type === 'boolean') return typeof v === 'boolean';\n  const mimeTypes = ['application/pdf','image/jpeg','image/png','audio/ogg','audio/mpeg','audio/mp4','audio/webm','audio/wav','video/mp4'];\n  return Array.isArray(v) && v.length <= 10 && v.every(file =>\n    file && typeof file === 'object' && !Array.isArray(file) && Object.keys(file).length === 4\n    && typeof file.ref === 'string' && uuid.test(file.ref)\n    && mimeTypes.includes(file.mime_type)\n    && Number.isInteger(file.tamanho_bytes) && file.tamanho_bytes > 0 && file.tamanho_bytes <= 30_000_000\n    && typeof file.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(file.sha256));\n};\nfor (const [key, value] of Object.entries(inputEvent)) {\n  if (key === 'tipo') continue;\n  if (!Object.hasOwn(schema, key) || !validValue(schema[key], value)) {\n    return invalid('O evento contém um campo fora do contrato ou com formato inválido.');\n  }\n}\nif (anonymous && Object.hasOwn(inputEvent,'identidade_cofre_ref')) {\n  return invalid('A trilha anônima aceita somente referências factuais.');\n}\nif (anonymous && !['INICIAR_MANIFESTACAO','MODALIDADE','DADOS_MANIFESTACAO','CONFIRMAR','CANCELAR',\n  'HUMANO','URGENCIA_POLICIAL','URGENCIA_MEDICA'].includes(inputEvent.tipo)) {\n  return invalid('Use a trilha anônima somente para manifestações.');\n}\n\nconst text = (request.texto ?? '')\n  .replace(/[\\w.%+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g,' ')\n  .replace(/(?:\\+?\\d[\\d ().-]{6,}\\d)/g,' ')\n  .trim();\nreturn [{json:{\n  session_id:request.session_id, message_id:request.message_id, anonymous,\n  canal: ['WHATSAPP','WEB'].includes(request.canal) ? request.canal : 'HOMOLOGACAO',\n  atendimento_ref:request.atendimento_ref ?? null,\n  explicit_service:request.servico_codigo ?? null, municipio:request.municipio ?? '',\n  text, event:inputEvent, started_at:new Date().toISOString()\n}}];"
       },
       "id": "91eedd38-abb3-5cd5-9701-1932ad8d0b7f",
       "name": "Normalizar entrada de teste",
@@ -181,6 +181,75 @@
         1540,
         180
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF01.NORMALIZAR.' + $runIndex, atendimentoRef: $json.atendimento_ref, canal: $json.canal, origem: 'WF-01', no: 'WF01.NORMALIZAR', macroetapa: 'ENTRADA_CONSENTIMENTO', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-01-wf01-normalizar",
+      "name": "Trilha WF01.NORMALIZAR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF01.ESCOLHER.' + $runIndex, atendimentoRef: $json.atendimento_ref, canal: $json.canal, origem: 'WF-01', no: 'WF01.ESCOLHER', macroetapa: 'ROTEAMENTO', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-01-wf01-escolher",
+      "name": "Trilha WF01.ESCOLHER",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF01.RESPONDER.' + $runIndex, atendimentoRef: $('Normalizar entrada de teste').first().json.atendimento_ref, canal: $('Normalizar entrada de teste').first().json.canal, origem: 'WF-01', no: 'WF01.RESPONDER', macroetapa: 'RESPOSTA', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-01-wf01-responder",
+      "name": "Trilha WF01.RESPONDER",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        420
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -200,6 +269,11 @@
         [
           {
             "node": "Entrada válida?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF01.NORMALIZAR",
             "type": "main",
             "index": 0
           }
@@ -249,6 +323,11 @@
             "node": "Precisa de especialista?",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Trilha WF01.ESCOLHER",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -294,6 +373,17 @@
         [
           {
             "node": "Responder ao ambiente de teste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder ao ambiente de teste": {
+      "main": [
+        [
+          {
+            "node": "Trilha WF01.RESPONDER",
             "type": "main",
             "index": 0
           }

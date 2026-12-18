@@ -148,6 +148,75 @@
         1100,
         -100
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF06.REGRAS.' + $runIndex, atendimentoRef: $('Webhook da conversa').first().json.body.trilha?.ref, canal: $('Webhook da conversa').first().json.body.canal, origem: 'WF-06', no: 'WF06.REGRAS', macroetapa: 'ROTEAMENTO', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-06-wf06-regras",
+      "name": "Trilha WF06.REGRAS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF06.FERRAMENTA.' + $runIndex, atendimentoRef: $('Webhook da conversa').first().json.body.trilha?.ref, canal: $('Webhook da conversa').first().json.body.canal, origem: 'WF-06', no: 'WF06.FERRAMENTA', macroetapa: 'CONSULTA_ACERVO', motor: ($('Aplicar regras').last().json.ferramenta?.nome === 'classificar' ? 'OPENAI' : 'REGRA'), resultado: ($json.error ? 'FALHOU' : 'CONCLUIDA'), versaoFluxo: '1', ferramenta: String($('Aplicar regras').last().json.ferramenta?.nome ?? '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 60) || undefined, ...($('Aplicar regras').last().json.ferramenta?.nome === 'classificar' && $json.uso ? { modelo: $json.uso.modelo, tokensEntrada: $json.uso.tokensEntrada, tokensSaida: $json.uso.tokensSaida, custoUsd: $json.uso.custoUsd } : {}) }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-06-wf06-ferramenta",
+      "name": "Trilha WF06.FERRAMENTA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF06.RESPONDER.' + $runIndex, atendimentoRef: $('Webhook da conversa').first().json.body.trilha?.ref, canal: $('Webhook da conversa').first().json.body.canal, origem: 'WF-06', no: 'WF06.RESPONDER', macroetapa: 'RESPOSTA', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-06-wf06-responder",
+      "name": "Trilha WF06.RESPONDER",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        240
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -167,6 +236,11 @@
         [
           {
             "node": "Precisa de ferramenta?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF06.REGRAS",
             "type": "main",
             "index": 0
           }
@@ -198,11 +272,21 @@
             "node": "Compor resposta",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Trilha WF06.FERRAMENTA",
+            "type": "main",
+            "index": 0
           }
         ],
         [
           {
             "node": "Compor resposta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF06.FERRAMENTA",
             "type": "main",
             "index": 0
           }
@@ -232,6 +316,17 @@
         [
           {
             "node": "Responder ao NestJS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder ao NestJS": {
+      "main": [
+        [
+          {
+            "node": "Trilha WF06.RESPONDER",
             "type": "main",
             "index": 0
           }

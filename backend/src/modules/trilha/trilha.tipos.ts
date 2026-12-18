@@ -136,6 +136,11 @@ export const passoSchema = z
     fluxo: z.enum(FLUXOS).optional(),
     desfecho: z.enum(DESFECHOS).optional(),
     processoId: z.uuid().optional(),
+    /** Protocolo gerado no registro; o servidor o liga ao processo. Não é dado pessoal. */
+    protocolo: z
+      .string()
+      .regex(/^MT-[0-9A-Z]{1,40}$/)
+      .optional(),
     /** Só no passo que chamou a OpenAI (números, sem prompt nem resposta). */
     modelo: z
       .string()
@@ -271,6 +276,8 @@ export type DetalheComTrilha = {
   proximo: number | null;
   resumo: {
     macroetapas: ResumoMacroetapa[];
+    /** Eventos de auditoria do protocolo (EventoAuditoria), sem duplicar os passos. */
+    auditoria: { eventos: number; falhas: number; revisaoHumana: number } | null;
     totais: {
       passos: number;
       duracaoMs: number;

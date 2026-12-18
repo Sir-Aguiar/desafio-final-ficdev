@@ -50,6 +50,29 @@
         650,
         0
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF03.ENTRADA.' + $runIndex, atendimentoRef: $json.atendimento_ref, canal: $json.canal, origem: 'WF-03', no: 'WF03.ENTRADA', macroetapa: 'COLETA_DADOS', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-03-wf03-entrada",
+      "name": "Trilha WF03.ENTRADA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        240
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -69,6 +92,11 @@
         [
           {
             "node": "Preparar decisão WF-03",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF03.ENTRADA",
             "type": "main",
             "index": 0
           }
