@@ -52,3 +52,13 @@ export class MinutaDto extends createZodDto(
 export class RestaurarOriginalDto extends createZodDto(
   z.strictObject({ versao: z.number().int().positive() }),
 ) {}
+
+export class ConfirmarVereditoDto extends createZodDto(
+  z.strictObject({
+    versao: z.number().int().positive(),
+    veredito: z.enum(['VIAVEL', 'NAO_VIAVEL'], 'Informe Viável ou Não viável.'),
+    analise: semNulo(4000).optional(),
+    justificativa: semNulo(500).optional(),
+    frase: semNulo(100),
+  }),
+) {}

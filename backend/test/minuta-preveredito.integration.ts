@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { Client } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RedisModule } from '../src/infra/redis/redis.module.js';
 import { PrismaModule } from '../src/infra/prisma/prisma.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
@@ -10,6 +10,9 @@ import { CatalogoModule } from '../src/modules/catalogo/catalogo.module.js';
 import { CatalogoRepository } from '../src/modules/catalogo/repositories/catalogo.repository.js';
 import { ItemModule } from '../src/modules/item/item.module.js';
 import { ItemService } from '../src/modules/item/item.service.js';
+import { PreVereditoService } from '../src/modules/item/pre-veredito.service.js';
+import { IaService } from '../src/modules/ia/ia.service.js';
+import { RagService } from '../src/modules/rag/rag.service.js';
 import { ProcessoModule } from '../src/modules/processo/processo.module.js';
 import { UserModule } from '../src/modules/user/user.module.js';
 import { UserRepository } from '../src/modules/user/repositories/user.repository.js';
@@ -19,18 +22,26 @@ let admin: Client;
 let modulo: TestingModule;
 let prisma: PrismaService;
 let itens: ItemService;
+let pre: PreVereditoService;
+const rag = { buscar: vi.fn() };
+const ia = { disponivel: false, preVeredito: vi.fn() };
+let servicoSes01 = '';
 let users: UserRepository;
 let bancoCriado = false;
 
-async function novoItem() {
+async function novoItem(
+  opcoes: { solicitacao?: boolean; tipo?: string; medicamento?: string } = {},
+) {
   const dados = {
     operacaoId: randomUUID(),
     sessaoRef: randomUUID(),
-    fluxo: 'manifestacao' as const,
-    tipo: 'Reclamação',
+    fluxo: opcoes.solicitacao
+      ? ('solicitacao' as const)
+      : ('manifestacao' as const),
+    tipo: opcoes.tipo ?? (opcoes.solicitacao ? 'Inicial' : 'Reclamação'),
     municipio: 'Sinop',
     relato: 'Relato sintético',
-    medicamento: 'Dado sintético',
+    medicamento: opcoes.medicamento ?? 'Dado sintético',
     contatoNome: 'Pessoa Fictícia',
     contatoTelefone: '65999990000',
   };
@@ -86,10 +97,16 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
         UserModule,
         ItemModule,
       ],
-    }).compile();
+    })
+      .overrideProvider(RagService)
+      .useValue(rag)
+      .overrideProvider(IaService)
+      .useValue(ia)
+      .compile();
     await modulo.init();
     prisma = modulo.get(PrismaService);
     itens = modulo.get(ItemService);
+    pre = modulo.get(PreVereditoService);
     users = modulo.get(UserRepository);
     const catalogo = modulo.get(CatalogoRepository);
     const servico = await catalogo.criar({
@@ -100,6 +117,18 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
     await catalogo.configurarCategoria({
       servicoId: servico.id,
       categoria: 'MANIFESTACOES',
+      ativo: true,
+      acoes: ['ABRIR'],
+    });
+    const s1 = await catalogo.criar({
+      codigo: 'SES01',
+      nome: 'SES01',
+      descricao: 'Dados sintéticos',
+    });
+    servicoSes01 = s1.id;
+    await catalogo.configurarCategoria({
+      servicoId: s1.id,
+      categoria: 'SOLICITACOES',
       ativo: true,
       acoes: ['ABRIR'],
     });
@@ -240,5 +269,320 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
     await expect(
       itens.salvarMinuta(id, aprovado.versao, 'Nova', autor),
     ).rejects.toMatchObject({ status: 422 });
+  });
+
+  async function acervoEstadual() {
+    const doc = await prisma.documento.create({
+      data: {
+        titulo: 'Protocolo estadual fictício',
+        tipo: 'NORMA',
+        servicoId: servicoSes01,
+        autor: 'SES-MT',
+        tags: ['estadual'],
+        modeloEmbedding: 'text-embedding-3-small',
+        chaveArquivo: randomUUID(),
+        nomeArquivo: 'x.txt',
+        mimeType: 'text/plain',
+        tamanhoBytes: 10,
+      },
+    });
+    return doc;
+  }
+
+  it('gera pré-veredito completo (VIAVEL, sem flag) com fonte estadual', async () => {
+    const doc = await acervoEstadual();
+    rag.buscar.mockResolvedValue({
+      trechos: [{ texto: 'Regra.', titulo: doc.titulo, documentoId: doc.id }],
+    });
+    const { id } = await novoItem({ solicitacao: true });
+    expect((await itens.detalhar(id)).preVereditoPendente).toBe(true);
+    expect(await itens.listar({ page: 1, limit: 100 } as never)).toBeDefined();
+    await pre.reprocessar(50);
+    const d = await itens.detalhar(id);
+    expect(d).toMatchObject({
+      preVeredito: 'VIAVEL',
+      informacoesIncompletas: false,
+      motivosIncompletos: [],
+      preVereditoPendente: false,
+      fontes: [{ documentoId: doc.id, esfera: 'ESTADUAL' }],
+    });
+    expect(d.analise).toBeTruthy();
+    const resumo = (
+      await itens.listar({ page: 1, limit: 100 } as never)
+    ).itens.find((i) => i.id === id);
+    expect(resumo?.informacoesIncompletas).toBe(false);
+  });
+
+  it('sem acervo ou com "não sei": NAO_VIAVEL prudente com flag e motivos', async () => {
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    const a = await novoItem({ solicitacao: true });
+    const b = await novoItem({ solicitacao: true, medicamento: 'não sei' });
+    await pre.gerar(a.id);
+    await pre.gerar(b.id);
+    expect(await itens.detalhar(a.id)).toMatchObject({
+      preVeredito: 'NAO_VIAVEL',
+      informacoesIncompletas: true,
+      motivosIncompletos: ['a'],
+    });
+    expect((await itens.detalhar(a.id)).analise).toContain(
+      'Informações insuficientes',
+    );
+    expect((await itens.detalhar(b.id)).motivosIncompletos).toEqual(['a', 'c']);
+    const resumo = (
+      await itens.listar({ page: 1, limit: 100 } as never)
+    ).itens.find((i) => i.id === a.id);
+    expect(resumo?.informacoesIncompletas).toBe(true);
+  });
+
+  it('denúncia: só motor local, sem busca nem IA, motivo f', async () => {
+    rag.buscar.mockClear();
+    ia.preVeredito.mockClear();
+    ia.disponivel = true;
+    const { id } = await novoItem({ tipo: 'Denúncia' });
+    await pre.gerar(id);
+    ia.disponivel = false;
+    expect(rag.buscar).not.toHaveBeenCalled();
+    expect(ia.preVeredito).not.toHaveBeenCalled();
+    expect(await itens.detalhar(id)).toMatchObject({
+      preVeredito: 'NAO_VIAVEL',
+      informacoesIncompletas: true,
+      motivosIncompletos: ['f'],
+    });
+  });
+
+  it('falha da busca: veredito em branco, motivo e, tentativas com limite', async () => {
+    rag.buscar.mockRejectedValue(new Error('falha simulada'));
+    const { id } = await novoItem({ solicitacao: true });
+    await pre.gerar(id);
+    let d = await itens.detalhar(id);
+    expect(d).toMatchObject({
+      preVeredito: null,
+      motivosIncompletos: ['e'],
+      informacoesIncompletas: true,
+    });
+    for (let n = 2; n <= 5; n++) {
+      await prisma.conteudoProcesso.update({
+        where: { processoId: id },
+        data: { preVereditoProximaEm: new Date(0) },
+      });
+      await pre.gerar(id);
+    }
+    const c = await prisma.conteudoProcesso.findUniqueOrThrow({
+      where: { processoId: id },
+    });
+    expect(c.preVereditoTentativas).toBe(3);
+    // Esgotadas as tentativas, o item não volta para a fila.
+    expect(await itens.listar({ page: 1, limit: 100 } as never)).toBeDefined();
+    await prisma.conteudoProcesso.update({
+      where: { processoId: id },
+      data: { preVereditoProximaEm: new Date(0) },
+    });
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    await pre.reprocessar(50);
+    d = await itens.detalhar(id);
+    expect(d.preVeredito).toBeNull();
+    // Dentro do limite, recupera.
+    await prisma.conteudoProcesso.update({
+      where: { processoId: id },
+      data: { preVereditoTentativas: 1, preVereditoProximaEm: new Date(0) },
+    });
+    await pre.reprocessar(50);
+    expect((await itens.detalhar(id)).preVeredito).toBe('NAO_VIAVEL');
+  });
+
+  it('confirma o veredito só com a frase certa, audita e libera a aprovação', async () => {
+    const doc = await acervoEstadual();
+    rag.buscar.mockResolvedValue({
+      trechos: [{ texto: 'Regra.', titulo: doc.titulo, documentoId: doc.id }],
+    });
+    const { id, autor } = await novoItem({ solicitacao: true });
+    await pre.gerar(id);
+    const v = (await itens.detalhar(id)).versao;
+    const base = { versao: v, veredito: 'VIAVEL' as const };
+    const sem = () =>
+      itens.decidir(
+        id,
+        {
+          versao: v,
+          decisao: 'APROVADA',
+          texto: 'Resposta pública.',
+          resultadoTriagem: 'VIAVEL',
+        },
+        autor,
+      );
+    await expect(sem()).rejects.toMatchObject({ status: 422 });
+    for (const frase of [
+      '',
+      'confirmo',
+      'confirmo apto',
+      'Confirmo a aptidão',
+      'confirmo inaptidão',
+    ])
+      await expect(
+        itens.confirmarVeredito(id, { ...base, frase }, autor),
+      ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      itens.confirmarVeredito(
+        id,
+        { versao: v, veredito: 'NAO_VIAVEL', frase: 'confirmo inaptidao' },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 422 }); // sem justificativa
+    await expect(
+      itens.confirmarVeredito(
+        id,
+        { ...base, versao: v + 5, frase: 'confirmo aptidão' },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await itens.detalhar(id)).confirmacao).toBeNull();
+    const ok = await itens.confirmarVeredito(
+      id,
+      {
+        ...base,
+        analise: 'Análise do gestor.',
+        frase: '  Confirmo   APTIDAO ',
+      },
+      autor,
+    );
+    expect(ok.confirmacao).toMatchObject({
+      veredito: 'VIAVEL',
+      analise: 'Análise do gestor.',
+      confirmadoPor: 'Gestor fictício',
+    });
+    const evento = await prisma.eventoAuditoria.findFirstOrThrow({
+      where: {
+        referenciaId: id,
+        decisao: { startsWith: 'VEREDITO_CONFIRMADO' },
+      },
+    });
+    expect(evento).toMatchObject({
+      executorRef: autor,
+      decisao: 'VEREDITO_CONFIRMADO',
+    });
+    expect(evento.detalhe).toEqual({
+      versaoPreVeredito: 1,
+      vereditoSugeridoIa: 'VIAVEL',
+      vereditoConfirmado: 'VIAVEL',
+      alterouVeredito: false,
+      alterouAnalise: true,
+      flagAtiva: false,
+      motivos: [],
+      confirmadoComInformacaoIncompleta: false,
+      fraseNormalizada: 'confirmo aptidao',
+    });
+    expect(JSON.stringify(evento)).not.toMatch(
+      /Relato sintético|Pessoa Fictícia|65999990000/,
+    );
+    const aprovado = await itens.decidir(
+      id,
+      {
+        versao: ok.versao,
+        decisao: 'APROVADA',
+        texto: 'Resposta pública.',
+        resultadoTriagem: 'VIAVEL',
+      },
+      autor,
+    );
+    expect(aprovado.situacao).toBe('Aprovado');
+    // Item aprovado: editar o veredito só vale pela regra de reabertura.
+    await expect(
+      itens.confirmarVeredito(
+        id,
+        {
+          versao: aprovado.versao,
+          veredito: 'VIAVEL',
+          frase: 'confirmo aptidao',
+        },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('com a flag ativa registra "informação incompleta"; manifestação aceita as mesmas frases', async () => {
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    const s = await novoItem({ solicitacao: true });
+    await pre.gerar(s.id);
+    const c = await itens.confirmarVeredito(
+      s.id,
+      {
+        versao: (await itens.detalhar(s.id)).versao,
+        veredito: 'NAO_VIAVEL',
+        justificativa: 'Falta documento.',
+        frase: 'confirmo inaptidão',
+      },
+      s.autor,
+    );
+    expect(c.confirmacao?.veredito).toBe('NAO_VIAVEL');
+    const e = await prisma.eventoAuditoria.findFirstOrThrow({
+      where: {
+        referenciaId: s.id,
+        decisao: { startsWith: 'VEREDITO_CONFIRMADO' },
+      },
+    });
+    expect(e.decisao).toBe('VEREDITO_CONFIRMADO_INFORMACAO_INCOMPLETA');
+    expect(e.detalhe).toMatchObject({
+      flagAtiva: true,
+      alterouVeredito: false,
+      motivos: ['a'],
+    });
+    const m = await novoItem();
+    await pre.gerar(m.id);
+    const cm = await itens.confirmarVeredito(
+      m.id,
+      {
+        versao: (await itens.detalhar(m.id)).versao,
+        veredito: 'VIAVEL',
+        frase: 'Confirmo aptidão',
+      },
+      m.autor,
+    );
+    expect(cm.confirmacao?.veredito).toBe('VIAVEL');
+  });
+
+  it('complemento do cidadão invalida o veredito confirmado e refaz o pré-veredito', async () => {
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    const { id, protocolo, dados, autor } = await novoItem({
+      solicitacao: true,
+    });
+    await pre.gerar(id);
+    const conf = await itens.confirmarVeredito(
+      id,
+      {
+        versao: (await itens.detalhar(id)).versao,
+        veredito: 'NAO_VIAVEL',
+        justificativa: 'Falta documento.',
+        frase: 'confirmo inaptidao',
+      },
+      autor,
+    );
+    expect(conf.confirmacao).not.toBeNull();
+    await itens.pedirComplemento(
+      id,
+      (await itens.detalhar(id)).versao,
+      'Indique o documento faltante',
+      autor,
+    );
+    const pend = await prisma.pendenciaProcesso.findFirstOrThrow({
+      where: { processoId: id, orientacao: { not: null } },
+    });
+    expect(
+      await itens.complementar(
+        protocolo,
+        dados.sessaoRef,
+        pend.revisaoAbertura,
+        'Documento enviado',
+      ),
+    ).toBe(true);
+    const depois = await itens.detalhar(id);
+    expect(depois.preVeredito).toBeNull();
+    expect(depois.preVereditoPendente).toBe(true);
+    expect(depois.confirmacao).toBeNull();
+    await pre.reprocessar(50);
+    expect((await itens.detalhar(id)).preVeredito).toBe('NAO_VIAVEL');
+    // A versão anterior fica no histórico, com o pré-veredito antigo.
+    const versoes = (await itens.detalhar(id)).versoes;
+    expect(versoes[0]?.dicionario?.pre_veredito?.sugestao).toBeDefined();
+    expect(versoes.length).toBeGreaterThanOrEqual(3);
   });
 });

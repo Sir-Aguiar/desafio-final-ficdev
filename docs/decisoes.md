@@ -88,3 +88,10 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 - Duração desconhecida é recusada (falha fechada).
 - Limites: 5 minutos, 50 MB (25 MB no caminho da OpenAI); ogg/opus, mp3, m4a, webm, wav. Duração conferida na entrada nos dois canais.
 - Aviso de privacidade atualizado (ciência, denúncia, tela do chat). Detalhes em `docs/audio.md`.
+
+## Trilha B (Parte 9): minuta com versões e confirmação do veredito (17/12/2026)
+
+- P-GP-01, decisão provisória: o servidor aceita as frases "confirmo aptidão" (Viável) e "confirmo inaptidão" (Não viável) também para manifestações. Pendente de confirmação do usuário.
+- A flag de informações incompletas e os motivos (a a f) ficam no JSONB do dicionário (`pre_veredito`), sem coluna própria. A migration `20261223010000_preveredito_confirmacao` guarda só o controle de tentativas e a confirmação humana.
+- Para o veredito, "sem evidência vai para um servidor" deixa de valer (RN-GP-08): sem conclusão, o pré-veredito é `NAO_VIAVEL` com "informações insuficientes" e a flag. A regra continua para a dúvida do cidadão.
+- Versão original da IA: a de menor número com `origem = IA` e texto. "Voltar ao original" cria versão nova com origem `GESTOR` (a ação é do gestor) e não altera as anteriores.

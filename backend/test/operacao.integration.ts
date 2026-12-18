@@ -181,6 +181,22 @@ describe('Operação no PostgreSQL', () => {
     }
   });
 
+  /** Parte 9: aprovar solicitação exige veredito confirmado. Sem mudar a versão do item. */
+  async function confirmar(
+    id: string,
+    por: string,
+    veredito: 'VIAVEL' | 'NAO_VIAVEL',
+  ) {
+    await prisma.conteudoProcesso.update({
+      where: { processoId: id },
+      data: {
+        vereditoConfirmado: veredito,
+        vereditoConfirmadoPor: por,
+        vereditoConfirmadoEm: new Date(),
+      },
+    });
+  }
+
   async function itemDeTeste(cenario?: Cenario) {
     const itens = modulo.get(ItemService);
     if (cenario) {
@@ -1121,6 +1137,7 @@ describe('Operação no PostgreSQL', () => {
         revisao: null,
         resultado_proposto: null,
       });
+      await confirmar(id, autor, 'NAO_VIAVEL');
       await expect(
         itens.decidir(
           id,
@@ -1187,6 +1204,7 @@ describe('Operação no PostgreSQL', () => {
         situacao: 'Em análise',
         minuta_resposta: null,
       });
+      await confirmar(id, autor, 'VIAVEL');
       const republicado = await itens.decidir(
         id,
         {
@@ -1269,6 +1287,7 @@ describe('Operação no PostgreSQL', () => {
         autor,
       );
       expect(await enviar(consultar)).not.toContain('PUBLICO-V1');
+      await confirmar(id, autor, 'VIAVEL');
       const aprovado = await itens.decidir(
         id,
         {
@@ -1473,6 +1492,7 @@ describe('Operação no PostgreSQL', () => {
       versao: fonte.versao,
       trecho_ref: fonte.trecho_ref,
     });
+    await confirmar(id, autor, 'VIAVEL');
     const decidir = () =>
       itens.decidir(
         id,

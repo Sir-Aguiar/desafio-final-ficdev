@@ -48,9 +48,30 @@ export type ItemResumo = {
   estado: string;
   cenario: string;
   resultadoTriagem: Veredito | null;
+  /** Pré-veredito com a flag de informações incompletas (selo da lista). */
+  informacoesIncompletas: boolean;
 };
 export type ItemDetalhe = ItemResumo & {
   dicionario: Dicionario | null;
+  /** Sugestão da IA. Nula só enquanto gera ou se a IA falhou (motivo e). */
+  preVeredito: Veredito | null;
+  analise: string | null;
+  fontes: {
+    documentoId: string;
+    titulo: string;
+    esfera: 'ESTADUAL' | 'NACIONAL' | 'NAO_INFORMADA';
+  }[];
+  motivosIncompletos: ('a' | 'b' | 'c' | 'd' | 'e' | 'f')[];
+  motivosIncompletosTexto: string[];
+  /** Ainda sem pré-veredito e com tentativas restantes. */
+  preVereditoPendente: boolean;
+  confirmacao: {
+    veredito: Veredito;
+    analise: string | null;
+    justificativa: string | null;
+    confirmadoPor: string | null;
+    confirmadoEm: Date;
+  } | null;
   versoes: { numero: number; dicionario: Dicionario | null }[];
   complementos: {
     orientacao: string;
@@ -90,3 +111,20 @@ export type VersaoMinutaResumo = {
 };
 export type VersaoMinuta = VersaoMinutaResumo & { conteudo: string };
 export type VersaoSalva = VersaoMinuta & { itemVersao: number };
+
+export type DadosPreVeredito = {
+  denuncia: boolean;
+  solicitacao: boolean;
+  servicoCodigo: string;
+  rotulo: string;
+  detalhe: string | null;
+  indicacao: string | null;
+};
+export type ConfirmarVeredito = {
+  versao: number;
+  veredito: Veredito;
+  analise?: string;
+  justificativa?: string;
+  /** Já validada e normalizada pelo serviço. */
+  frase: string;
+};

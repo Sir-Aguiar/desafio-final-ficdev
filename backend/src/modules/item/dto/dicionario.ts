@@ -10,6 +10,33 @@ const campo = z
   })
   .nullable();
 
+export const motivosIncompletos = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
+export const esferas = ['ESTADUAL', 'NACIONAL', 'NAO_INFORMADA'] as const;
+
+/**
+ * Pré-veredito sugerido pela IA (ou pelo motor local). Opcional: dicionários
+ * anteriores à Parte 9 continuam válidos. `sugestao` só é nula na falha da IA
+ * (motivo `e`); o gestor decide manualmente nesse caso.
+ */
+export const preVereditoSchema = z.strictObject({
+  sugestao: z.enum(['VIAVEL', 'NAO_VIAVEL']).nullable(),
+  analise: z.string().trim().min(1).max(4000),
+  informacoes_incompletas: z.boolean(),
+  motivos_incompletos: z.array(z.enum(motivosIncompletos)).max(6),
+  fontes: z
+    .array(
+      z.strictObject({
+        documento_id: texto,
+        titulo: texto,
+        esfera: z.enum(esferas),
+      }),
+    )
+    .max(8),
+  origem: z.enum(['LOCAL', 'OPENAI']),
+  gerado_em: z.iso.datetime(),
+});
+export type PreVeredito = z.infer<typeof preVereditoSchema>;
+
 // Contrato persistido. Mudanças incompatíveis devem usar outra versão.
 export const dicionarioV1 = z
   .strictObject({
@@ -54,6 +81,7 @@ export const dicionarioV1 = z
       })
       .nullable(),
     minuta_resposta: texto.nullable(),
+    pre_veredito: preVereditoSchema.nullable().optional(),
     versao: numero,
     situacao: z.enum([
       'RECEBIDO',

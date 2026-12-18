@@ -3,6 +3,8 @@ import { ApplicationError } from '../../common/errors/application-error.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { ItemRepository } from './repositories/item.repository.js';
 import type { NovoItem, Decisao } from './item.types.js';
+import type { Veredito } from './item.js';
+import { fraseConfere, normalizarFrase } from './veredito-confirmacao.js';
 export type { NovoItem, Decisao } from './item.types.js';
 
 @Injectable()
@@ -103,5 +105,29 @@ export class ItemService {
   }
   versaoMinuta(id: string, numero: number) {
     return this.itens.versaoMinuta(id, numero);
+  }
+  async confirmarVeredito(
+    id: string,
+    dados: {
+      versao: number;
+      veredito: Veredito;
+      analise?: string;
+      justificativa?: string;
+      frase: string;
+    },
+    autor: string,
+  ) {
+    if (!fraseConfere(dados.veredito, dados.frase))
+      throw new ApplicationError(
+        422,
+        dados.veredito === 'VIAVEL'
+          ? 'Digite "confirmo aptidão" para confirmar o veredito Viável.'
+          : 'Digite "confirmo inaptidão" para confirmar o veredito Não viável.',
+      );
+    return this.itens.confirmarVeredito(
+      id,
+      { ...dados, frase: normalizarFrase(dados.frase) },
+      autor,
+    );
   }
 }

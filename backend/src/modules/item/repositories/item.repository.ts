@@ -1,4 +1,5 @@
 import type { ConsultaPublica, SugestaoFonte } from '../item.types.js';
+import type { PreVeredito } from '../dto/dicionario.js';
 import type {
   NovoItem,
   Decisao,
@@ -7,6 +8,8 @@ import type {
   VersaoMinuta,
   VersaoMinutaResumo,
   VersaoSalva,
+  DadosPreVeredito,
+  ConfirmarVeredito,
 } from '../item.types.js';
 export abstract class ItemRepository {
   abstract alterarManifestacao(
@@ -68,4 +71,20 @@ export abstract class ItemRepository {
   ): Promise<VersaoSalva>;
   abstract versoesMinuta(id: string): Promise<VersaoMinutaResumo[]>;
   abstract versaoMinuta(id: string, numero: number): Promise<VersaoMinuta>;
+  abstract dadosPreVeredito(id: string): Promise<DadosPreVeredito | null>;
+  abstract documentosDoAcervo(
+    ids: string[],
+  ): Promise<{ id: string; tags: string[]; autor: string | null }[]>;
+  abstract gravarPreVeredito(
+    id: string,
+    pre: PreVeredito,
+    falha: boolean,
+    agora: Date,
+  ): Promise<void>;
+  abstract pendentesPreVeredito(limite: number): Promise<string[]>;
+  abstract confirmarVeredito(
+    id: string,
+    dados: ConfirmarVeredito,
+    autor: string,
+  ): Promise<ItemDetalhe>;
 }

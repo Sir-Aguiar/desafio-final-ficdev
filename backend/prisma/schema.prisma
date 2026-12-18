@@ -199,6 +199,15 @@ model ConteudoProcesso {
   contatoTelefone String?
   veredito              String?
   vereditoJustificativa String?
+  preVereditoTentativas Int       @default(0)
+  preVereditoProximaEm  DateTime? @db.Timestamptz(3)
+  preVereditoErro       String?
+  vereditoAnalise       String?
+  vereditoConfirmado    String?
+  vereditoConfirmadoPor String?   @db.Uuid
+  vereditoConfirmadoEm  DateTime? @db.Timestamptz(3)
+  vereditoConfirmadoFrase String?
+  vereditoConfirmadoSobre Int?
   processo      Processo @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@schema("operacao")
@@ -419,6 +428,7 @@ model EventoAuditoria {
   modelo         Json?
   codigoErro     String?
   decisao        String?
+  detalhe        Json?
 
   @@index([ocorridoEm])
   @@schema("operacao")

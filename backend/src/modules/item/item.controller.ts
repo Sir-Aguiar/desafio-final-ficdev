@@ -28,6 +28,7 @@ import {
   PedirComplementoDto,
   BuscarFontesDto,
   MinutaDto,
+  ConfirmarVereditoDto,
   RestaurarOriginalDto,
 } from './dto/revisao.dto.js';
 import { ItemService } from './item.service.js';
@@ -150,6 +151,17 @@ export class ItemController {
     @CurrentUser() gestor: AuthUser,
   ) {
     return this.itens.restaurarOriginal(id, dados.versao, gestor.id);
+  }
+
+  @ApiOperation({ summary: 'Confirma o veredito digitando a frase' })
+  @Post(':id/veredito/confirmar')
+  @HttpCode(200)
+  confirmarVeredito(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dados: ConfirmarVereditoDto,
+    @CurrentUser() gestor: AuthUser,
+  ) {
+    return this.itens.confirmarVeredito(id, dados, gestor.id);
   }
 
   @ApiOperation({ summary: 'Registra decisao humana' })
