@@ -145,11 +145,21 @@ async function lerGestor() {
   );
 }
 
-/** Nunca altera conta existente. A senha padrão só entra se não há gestor. */
+/**
+ * Nunca altera conta existente. A senha padrão só entra se não há gestor e
+ * `SEED_EXIGIR_GESTOR_SENHA` não é `1` (deploy da master: falha sem senha).
+ */
 async function garantirGestor(
   tx: Prisma.TransactionClient,
   definido: Awaited<ReturnType<typeof lerGestor>>,
 ) {
+  if (!definido && process.env.SEED_EXIGIR_GESTOR_SENHA === '1') {
+    // Ambiente público: a conta de demonstração nunca é criada.
+    if (await tx.user.count({ where: { ativo: true } })) return;
+    throw new Error(
+      'GESTOR_SENHA é obrigatório neste ambiente: não há gestor ativo e a conta de demonstração fica desativada. Defina GESTOR_EMAIL, GESTOR_NOME e GESTOR_SENHA.',
+    );
+  }
   const email = definido?.email ?? emailGestorDemo;
   if (await tx.user.findUnique({ where: { email } })) return;
   if (!definido && (await tx.user.count({ where: { ativo: true } }))) return;

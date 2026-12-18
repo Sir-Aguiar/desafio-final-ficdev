@@ -65,8 +65,9 @@ async function bancoLimpo(base: URL) {
   return { url, db };
 }
 
-async function seed(url: URL) {
+async function seed(url: URL, ambiente: Record<string, string> = {}) {
   const comando = comandoPrisma(url, 'db', 'seed');
+  Object.assign(comando.options.env, ambiente);
   const { stdout } = await executar(
     process.execPath,
     comando.args,
@@ -129,6 +130,30 @@ describe('Seed de demonstração do KEV-02', () => {
     expect(getRounds(rows[0].senhaHash)).toBe(10);
     expect(await compare('senha-local', rows[0].senhaHash)).toBe(true);
   });
+
+  it('com SEED_EXIGIR_GESTOR_SENHA=1 falha sem senha e sem gestor, sem criar a conta de demonstração', async () => {
+    const banco = await bancoLimpo(new URL(process.env.TEST_POSTGRES_ADMIN_URL!));
+    const modoMaster = { SEED_EXIGIR_GESTOR_SENHA: '1' };
+    await expect(seed(banco.url, modoMaster)).rejects.toThrow(/GESTOR_SENHA/);
+    const contar = () =>
+      banco.db.query('SELECT count(*)::int AS n FROM operacao."User"');
+    expect((await contar()).rows[0].n).toBe(0);
+
+    await seed(banco.url, {
+      ...modoMaster,
+      GESTOR_EMAIL: 'gestor.gp@example.invalid',
+      GESTOR_NOME: 'Gestor GP',
+      GESTOR_SENHA: 'senha-forte-de-teste-123',
+    });
+    const { rows } = await banco.db.query<{ email: string }>(
+      'SELECT email FROM operacao."User" WHERE ativo',
+    );
+    expect(rows.map((r) => r.email)).toEqual(['gestor.gp@example.invalid']);
+
+    // Banco reaproveitado: gestor existente, sem senha, é no-op seguro.
+    await seed(banco.url, modoMaster);
+    expect((await banco.db.query('SELECT 1 FROM operacao."User" WHERE email = $1', ['ana@ses.mt.gov.br'])).rowCount).toBe(0);
+  }, 60_000);
 
   it('cobre as oito semanas, os recursos do catálogo e todas as situações', async () => {
     const { rows } = await primeiro.db.query(`

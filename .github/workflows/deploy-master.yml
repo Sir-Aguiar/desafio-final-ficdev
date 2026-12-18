@@ -1,0 +1,241 @@
+name: Validar e implantar master
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Validar e construir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Validar o Compose e o script de deploy
+        run: |
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          docker compose --env-file "$RUNNER_TEMP/compose-ci.env" config --quiet
+          bash -n docker/deploy-vps.sh
+          python3 -m unittest docker/test_deploy_master.py
+          bash -n n8n/entrypoint.sh
+          while IFS= read -r migracao; do
+            if [[ ! -f "backend/prisma/migrations/$migracao/migration.sql" ]]; then
+              echo "::error::Migration referenciada no deploy não encontrada: $migracao"
+              exit 1
+            fi
+          done < <(sed -nE 's/^[[:space:]]*(aplicar_migracao|rodar_migracao) ([0-9]{14}_[a-z0-9_]+).*/\2/p' docker/deploy-vps.sh)
+
+      - name: Testar o NestJS
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env npm_config_cache=/tmp/npm-cache \
+            --volume "$PWD/backend:/app" \
+            --volume "$PWD/n8n:/n8n:ro" \
+            --workdir /app \
+            node:24.24.0-bookworm-slim \
+            sh -ec 'npm ci && npm run build && npm run build:seed && npm run lint && npm test'
+
+      - name: Testar frontend
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env npm_config_cache=/tmp/npm-cache \
+            --volume "$PWD/frontend:/app" --workdir /app \
+            node:24.24.0-bookworm-slim \
+            sh -ec 'npm ci && npm test && npm run lint'
+
+      - name: Construir as imagens do projeto (só PR; em master o job construir publica)
+        if: ${{ github.ref != 'refs/heads/master' }}
+        run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
+
+  construir:
+    name: Construir e publicar imagens
+    # Roda em paralelo com a validação. O deploy só começa depois dos dois.
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.MASTER_VPS_HOST != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DEPLOY_PROFILES: ${{ vars.MASTER_COMPOSE_PROFILES }}
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Publicar as imagens no GHCR (cache de camadas no próprio registro)
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          echo "COMPOSE_PROFILES=${DEPLOY_PROFILES}" >> "$RUNNER_TEMP/compose-ci.env"
+          compose=(docker compose --env-file "$RUNNER_TEMP/compose-ci.env")
+          "${compose[@]}" config --format json |
+            python3 docker/compose-deploy.py "$GITHUB_SHA" "$prefix" > compose.deploy.yaml
+          "${compose[@]}" -f compose.yaml -f compose.deploy.yaml config > "$RUNNER_TEMP/resolvido.yaml"
+          # backend-seed reutiliza a imagem do backend-node: não é construído de novo.
+          mapfile -t alvos < <("${compose[@]}" config --format json |
+            python3 -c 'import json,sys; print(*[n for n,s in json.load(sys.stdin)["services"].items() if s.get("build") and n != "backend-seed"], sep="\n")')
+
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --name ficdev --driver docker-container
+          opcoes=(--set "*.labels.org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY")
+          for alvo in "${alvos[@]}"; do
+            opcoes+=(--set "$alvo.cache-from=type=registry,ref=$prefix/cache:$alvo"
+                     --set "$alvo.cache-to=type=registry,ref=$prefix/cache:$alvo,mode=max,compression=zstd")
+          done
+          docker buildx bake -f "$RUNNER_TEMP/resolvido.yaml" --push "${opcoes[@]}" "${alvos[@]}"
+          docker logout ghcr.io
+
+  implantar:
+    name: Implantar na VPS
+    needs: [validar, construir]
+    permissions:
+      contents: read
+      packages: read
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.MASTER_VPS_HOST != '' }}
+    concurrency:
+      group: ${{ vars.MASTER_COMPOSE_PROJECT || 'ficdev-master' }}-vps
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Enviar o commit e atualizar a stack
+        timeout-minutes: 8
+        shell: bash
+        env:
+          VPS_HOST: ${{ vars.MASTER_VPS_HOST }}
+          VPS_USER: ${{ vars.MASTER_VPS_USER }}
+          VPS_PORT: ${{ vars.MASTER_VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.MASTER_VPS_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_PROFILES: ${{ vars.MASTER_COMPOSE_PROFILES }}
+          # Nome do projeto Compose e do diretório em $HOME na VPS.
+          COMPOSE_PROJECT: ${{ vars.MASTER_COMPOSE_PROJECT || 'ficdev-master' }}
+          # Segredo de repositório sem prefixo MASTER_. Segue no mesmo arquivo do WhatsApp.
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          WA_PHONE_NUMBER_ID: ${{ vars.MASTER_WA_PHONE_NUMBER_ID }}
+          WA_META_ACCESS_TOKEN: ${{ secrets.MASTER_WA_META_ACCESS_TOKEN }}
+          WA_META_APP_ID: ${{ vars.MASTER_WA_META_APP_ID }}
+          WA_META_CONFIG_ID: ${{ vars.MASTER_WA_META_CONFIG_ID }}
+          WA_META_APP_SECRET: ${{ secrets.MASTER_WA_META_APP_SECRET }}
+          WA_META_STORAGE_KEY: ${{ secrets.MASTER_WA_META_STORAGE_KEY }}
+          WA_META_REGISTRATION_PIN: ${{ secrets.MASTER_WA_META_REGISTRATION_PIN }}
+          WA_PROXY_SHARED_SECRET: ${{ secrets.MASTER_WA_PROXY_SHARED_SECRET }}
+          WA_GRAPH_VERSION: ${{ vars.MASTER_WA_GRAPH_VERSION }}
+          WA_PUBLIC_WEBHOOK_URL: ${{ vars.MASTER_WA_PUBLIC_WEBHOOK_URL }}
+          WA_VERIFY_TOKEN: ${{ secrets.MASTER_WA_VERIFY_TOKEN }}
+          WA_SESSION_SECRET: ${{ secrets.MASTER_WA_SESSION_SECRET }}
+          WA_N8N_HEADER_KEY: ${{ secrets.MASTER_WA_N8N_HEADER_KEY }}
+          WA_N8N_WEBHOOK_URL: ${{ vars.MASTER_WA_N8N_WEBHOOK_URL }}
+          BIANO_ROUTE_ADMIN_URL: ${{ vars.MASTER_BIANO_ROUTE_ADMIN_URL }}
+          BIANO_ROUTE_ADMIN_SECRET: ${{ secrets.MASTER_BIANO_ROUTE_ADMIN_SECRET }}
+          GESTOR_EMAIL: ${{ secrets.MASTER_GESTOR_EMAIL }}
+          GESTOR_SENHA: ${{ secrets.MASTER_GESTOR_SENHA }}
+          GESTOR_NOME: ${{ vars.MASTER_GESTOR_NOME }}
+        run: |
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')"
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "Um commit mais recente já está em master. O deploy fica com o push mais recente."
+            exit 0
+          fi
+
+          if [[ ! "$VPS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
+             [[ ! "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] ||
+             [[ ! "$VPS_PORT" =~ ^[0-9]{1,5}$ ]] ||
+             (( 10#$VPS_PORT < 1 || 10#$VPS_PORT > 65535 )); then
+            echo "::error::Confira MASTER_VPS_HOST, MASTER_VPS_USER e MASTER_VPS_PORT."
+            exit 1
+          fi
+          : "${VPS_SSH_KEY:?Configure MASTER_VPS_SSH_KEY}"
+          : "${VPS_KNOWN_HOSTS:?Configure MASTER_VPS_KNOWN_HOSTS}"
+
+          if [[ ! "$COMPOSE_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            echo "::error::MASTER_COMPOSE_PROJECT inválido."
+            exit 1
+          fi
+          # Ambiente público: sem gestor definido nos segredos, a conta de demonstração não existe.
+          : "${GESTOR_EMAIL:?Configure MASTER_GESTOR_EMAIL}"
+          : "${GESTOR_SENHA:?Configure MASTER_GESTOR_SENHA}"
+
+          umask 077
+          ssh_dir="$(mktemp -d "$RUNNER_TEMP/ficdev-ssh.XXXXXX")"
+          trap 'find "$ssh_dir" -maxdepth 1 -type f -delete; rmdir "$ssh_dir"' EXIT
+          python3 docker/whatsapp-env.py > "$ssh_dir/whatsapp.env"
+          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh_options=(
+            -p "$VPS_PORT" -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+          )
+
+          target="$VPS_USER@$VPS_HOST"
+          archive="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
+          git archive --format=tar.gz "$GITHUB_SHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              "umask 077; mkdir -p \"\$HOME/$COMPOSE_PROJECT/.incoming\" && cat > \"\$HOME/$COMPOSE_PROJECT/.incoming/$archive\""
+          ssh "${ssh_options[@]}" -- "$target" \
+            "umask 077; cat > \"\$HOME/$COMPOSE_PROJECT/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
+          # Lista das imagens deste commit (sem construir) e pull só das que faltam na VPS.
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"
+          echo "COMPOSE_PROFILES=${DEPLOY_PROFILES}" >> "$RUNNER_TEMP/compose-ci.env"
+          compose=(docker compose --env-file "$RUNNER_TEMP/compose-ci.env")
+          "${compose[@]}" config --format json |
+            python3 docker/compose-deploy.py "$GITHUB_SHA" "$prefix" > "$RUNNER_TEMP/compose.deploy.yaml"
+          mapfile -t imagens < <("${compose[@]}" -f compose.yaml -f "$RUNNER_TEMP/compose.deploy.yaml" config --images | grep "^$prefix/" | sort -u)
+          # O token segue só pela entrada padrão do SSH. A VPS usa um DOCKER_CONFIG
+          # temporário: nada de credencial no disco nem nos argumentos de processo.
+          {
+            printf 'token=%q\n' "$GH_TOKEN"
+            cat <<'REMOTO'
+          set -euo pipefail
+          usuario=$1; shift
+          export DOCKER_CONFIG; DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          faltam=()
+          for imagem in "$@"; do
+            docker image inspect "$imagem" >/dev/null 2>&1 || faltam+=("$imagem")
+          done
+          if (( ${#faltam[@]} )); then
+            printf '%s' "$token" | docker login ghcr.io -u "$usuario" --password-stdin >/dev/null
+            for imagem in "${faltam[@]}"; do
+              echo "Baixando $imagem"
+              timeout 10m docker pull -q "$imagem" </dev/null >/dev/null
+            done
+            docker logout ghcr.io >/dev/null
+          fi
+          REMOTO
+          } |
+            ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_ACTOR' $(printf "'%s' " "${imagens[@]}")"
+          ssh "${ssh_options[@]}" -- "$target" "bash -s -- '$GITHUB_SHA' '$archive' '$prefix' '$COMPOSE_PROJECT'" < docker/deploy-vps.sh
+
+          # Seed só em banco vazio. A senha segue pela entrada padrão.
+          printf '%s\n' "$GESTOR_EMAIL" "$GESTOR_NOME" "$GESTOR_SENHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              "cd \"\$HOME/$COMPOSE_PROJECT/current\" && docker compose --project-name $COMPOSE_PROJECT --env-file \"\$HOME/$COMPOSE_PROJECT/.env\" -f compose.yaml -f compose.deploy.yaml run --rm --no-deps -T -e SEED_EXIGIR_GESTOR_SENHA=1 backend-seed node dist-seed/prisma/seed.js --stdin"
+
+          # Conta owner do n8n e teste do webhook. Falha deixa o job vermelho.
+          printf '%s\n' "$GESTOR_EMAIL" "$GESTOR_NOME" "$GESTOR_SENHA" |
+            ssh "${ssh_options[@]}" -- "$target" \
+              "cd \"\$HOME/$COMPOSE_PROJECT/current\" && docker compose --project-name $COMPOSE_PROJECT --env-file \"\$HOME/$COMPOSE_PROJECT/.env\" -f compose.yaml -f compose.deploy.yaml exec -T n8n node /setup/setup.cjs verificar --stdin"

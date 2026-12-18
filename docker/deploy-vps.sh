@@ -4,14 +4,21 @@ set -euo pipefail
 sha=${1:?Informe o SHA do deploy}
 archive_name=${2:?Informe o nome do arquivo}
 # Prefixo das imagens no registro (ex.: ghcr.io/dono/repo). A CI já as baixou na VPS.
+# Quarto argumento opcional: nome do projeto Compose (padrão ficdev-develop).
 prefix=${3:-ficdev-develop}
+# Nome do projeto Compose e do diretório em $HOME (develop: ficdev-develop; master: ficdev-master).
+projeto=${4:-ficdev-develop}
+if [[ ! "$projeto" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+  echo "Nome de projeto Compose inválido." >&2
+  exit 1
+fi
 if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || ! "$archive_name" =~ ^[0-9]+-[0-9]+\.tar\.gz$ || ! "$prefix" =~ ^[a-z0-9][a-z0-9._/-]*$ ]]; then
   echo "SHA ou nome de arquivo inválido." >&2
   exit 1
 fi
 
 umask 077
-root="$HOME/ficdev-develop"
+root="$HOME/$projeto"
 archive="$root/.incoming/$archive_name"
 if [[ ! -r "$root/.env" || ! -f "$archive" ]]; then
   echo "Confira o .env da VPS e o arquivo enviado em $root." >&2
@@ -28,7 +35,7 @@ for segredo in JWT_SECRET CHATBOT_API_TOKEN WA_N8N_HEADER_KEY CHATBOT_DB_PASSWOR
   if [[ -z "${!segredo:-}" ]]; then
     unset "$segredo"
   fi
-  config=$(docker compose --project-name ficdev-develop --env-file "$root/.env" -f - config --format json <<YAML
+  config=$(docker compose --project-name "$projeto" --env-file "$root/.env" -f - config --format json <<YAML
 services:
   leitura:
     image: scratch
@@ -69,7 +76,7 @@ unlink "$archive"
 compose_base() {
   local directory=$1 whatsapp=$2
   shift 2
-  local args=(--project-name ficdev-develop --env-file "$root/.env")
+  local args=(--project-name "$projeto" --env-file "$root/.env")
   if [[ -f "$whatsapp" ]]; then
     args+=(--env-file "$whatsapp")
   fi
