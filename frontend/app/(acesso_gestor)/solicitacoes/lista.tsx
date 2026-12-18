@@ -14,12 +14,14 @@ import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { LegendaDeStatus } from "@/components/gestor/LegendaDeStatus";
+import { estiloDoEstado, rotulosDeFiltro, triagemDeStatus } from "@/components/gestor/status";
 import {
   categorias,
   formatarDataHora,
   listarSolicitacoes,
   SemSessao,
-  situacoes,
   type ResumoDaSolicitacao,
 } from "./acesso";
 
@@ -64,7 +66,7 @@ export function ListaDeSolicitacoes() {
   const filtrados = itens.filter(
     (item) =>
       (!categoria || item.cenario === categoria) &&
-      (!situacao || item.situacao === situacao) &&
+      (!situacao || estiloDoEstado(item.estado, item.situacao).rotulo === situacao) &&
       (!termo ||
         contem(`${item.protocolo} ${item.tipo} ${item.municipio} ${item.cenario}`, termo)),
   );
@@ -112,7 +114,7 @@ export function ListaDeSolicitacoes() {
           sx={{ minWidth: 220 }}
         >
           <MenuItem value="">Todas</MenuItem>
-          {situacoes.map((nome) => (
+          {rotulosDeFiltro.map((nome) => (
             <MenuItem key={nome} value={nome}>
               {nome}
             </MenuItem>
@@ -122,6 +124,7 @@ export function ListaDeSolicitacoes() {
 
       <div className={cartao}>
         <h2 className="px-4 pt-4 text-lg">Solicitações ({filtrados.length})</h2>
+        <LegendaDeStatus />
         {visiveis.length === 0 ? (
           <p className="p-4 text-base text-muted">
             {itens.length === 0
@@ -155,7 +158,14 @@ export function ListaDeSolicitacoes() {
                     </TableCell>
                     <TableCell>{item.municipio || "Não informado"}</TableCell>
                     <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
-                    <TableCell>{item.situacao}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <SeloDeStatus estilo={estiloDoEstado(item.estado, item.situacao)} />
+                        {item.resultadoTriagem ? (
+                          <SeloDeStatus estilo={triagemDeStatus[item.resultadoTriagem]} />
+                        ) : null}
+                      </div>
+                    </TableCell>
                     <TableCell align="right">
                       <Button
                         component={Link}
