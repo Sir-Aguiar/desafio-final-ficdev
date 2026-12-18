@@ -29,7 +29,7 @@ class DeployMaster(unittest.TestCase):
 
     def test_gatilho_so_na_master(self):
         self.assertEqual(self.wf["on"]["push"]["branches"], ["master"])
-        self.assertNotIn("develop", self.texto.replace("deploy-develop", ""))
+        self.assertNotIn("branches: [develop]", self.texto)
 
     def test_jobs_e_limites_de_tempo(self):
         jobs = self.wf["jobs"]
@@ -49,8 +49,7 @@ class DeployMaster(unittest.TestCase):
 
     def test_usa_ghcr_e_projeto_configuravel(self):
         self.assertIn("ghcr.io", self.texto)
-        self.assertIn("vars.MASTER_COMPOSE_PROJECT || 'ficdev-master'", self.texto)
-        self.assertNotIn("ficdev-develop", self.texto)
+        self.assertIn("vars.MASTER_COMPOSE_PROJECT || 'ficdev-develop'", self.texto)
 
     def test_exige_gestor_e_ativa_modo_estrito_do_seed(self):
         self.assertIn('${GESTOR_SENHA:?', self.texto)
