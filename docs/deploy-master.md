@@ -1,6 +1,8 @@
+> **DESATIVADO** (workflow em `docker/desativados/deploy-master.yml`, fora de `.github/workflows`). Veja como reativar abaixo.
+
 # Deploy da branch master em uma VPS
 
-Fluxo análogo ao da `develop` ([deploy-vps.md](deploy-vps.md)), em `.github/workflows/deploy-master.yml`. **Desativado por enquanto:** push na `master` não constrói nem implanta; o deploy só roda por `workflow_dispatch` (manual) e o `pull_request` só valida (sem build). A `develop` continua sendo o ambiente. Para reativar o automático, adicione `push: branches: [master]` em `on:` do workflow e ajuste o teste `test_gatilho_so_manual_sem_push`. O deploy da `develop` não foi alterado. A `master` é a única stack da VPS por ora: porta principal, sem porta 81. Ambiente simulado: seed atual (dados fictícios), banco da `develop` reaproveitável.
+Fluxo análogo ao da `develop` ([deploy-vps.md](deploy-vps.md)), em `docker/desativados/deploy-master.yml`. **DESATIVADO:** o arquivo saiu de `.github/workflows`, então o GitHub Actions não o carrega e nenhum deploy da master roda; só a `develop` é o ambiente. **Como reativar:** `git mv docker/desativados/deploy-master.yml .github/workflows/deploy-master.yml`, defina o gatilho em `on:` e ajuste `docker/test_deploy_master.py` (caminho e testes de gatilho). Quando estava ativo: push na `master` não constrói nem implanta; o deploy só roda por `workflow_dispatch` (manual) e o `pull_request` só valida (sem build). A `develop` continua sendo o ambiente. Para o automático, adicione `push: branches: [master]` em `on:` do workflow e ajuste o teste `test_gatilho_so_manual_sem_push`. O deploy da `develop` não foi alterado. A `master` é a única stack da VPS por ora: porta principal, sem porta 81. Ambiente simulado: seed atual (dados fictícios), banco da `develop` reaproveitável.
 
 Este arquivo cobre só o que muda. Preparação da VPS, chave SSH, `known_hosts` e `.env` seguem o `deploy-vps.md`.
 

@@ -10,7 +10,7 @@ import unittest
 import yaml
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
-WORKFLOW = RAIZ / ".github/workflows/deploy-master.yml"
+WORKFLOW = RAIZ / "docker/desativados/deploy-master.yml"
 DEVELOP = RAIZ / ".github/workflows/deploy-develop.yml"
 SCRIPT = RAIZ / "docker/deploy-vps.sh"
 
@@ -71,10 +71,14 @@ class DeployMaster(unittest.TestCase):
         self.assertIn("branches: [develop]", develop)
         self.assertEqual(carregar(DEVELOP)["on"]["push"]["branches"], ["develop"])
 
+    def test_nao_existe_workflow_de_master_ativo(self):
+        ativos = RAIZ / ".github/workflows"
+        self.assertFalse((ativos / "deploy-master.yml").exists())
+        self.assertEqual(sorted(p.name for p in ativos.glob("*master*")), [])
+        self.assertTrue(WORKFLOW.exists())
+
     def test_nenhum_outro_workflow_dispara_push_na_master(self):
-        for caminho in WORKFLOW.parent.glob("*.yml"):
-            if caminho == WORKFLOW:
-                continue
+        for caminho in DEVELOP.parent.glob("*.yml"):
             push = carregar(caminho)["on"].get("push") or {}
             self.assertNotIn("master", push.get("branches", []), caminho.name)
 

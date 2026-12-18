@@ -1,6 +1,9 @@
-# DESATIVADO POR ENQUANTO: deploy só manual (workflow_dispatch); a develop continua sendo o ambiente.
-# Push na master NÃO constrói nem implanta. O pull_request só roda a validação (sem build de imagens).
-# Para reativar o deploy automático, devolva `push: branches: [master]` em `on:` (ver docs/deploy-master.md).
+# DESATIVADO: este workflow fica fora de .github/workflows, então o GitHub Actions NÃO o carrega.
+# Decisão: manter somente a develop como ambiente; nenhum deploy da master roda.
+# Para reativar: 1) `git mv docker/desativados/deploy-master.yml .github/workflows/deploy-master.yml`;
+# 2) defina o gatilho em `on:` (ex.: `push: branches: [master]` para automático; hoje só há
+#    pull_request de validação e workflow_dispatch manual); 3) ajuste docker/test_deploy_master.py
+#    (caminho WORKFLOW, teste de gatilho e o teste de que não há workflow de master); 4) veja docs/deploy-master.md.
 name: Validar e implantar master
 
 on:
