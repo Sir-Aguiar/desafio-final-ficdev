@@ -31,7 +31,9 @@ flock -w 300 9
 
 # Gera no .env os segredos internos que faltarem. Os existentes são preservados.
 # A leitura usa o Compose para respeitar a sintaxe e a precedência do .env.
-for segredo in JWT_SECRET CHATBOT_API_TOKEN WA_N8N_HEADER_KEY CHATBOT_DB_PASSWORD; do
+# CPF_CHAVE (cifra) e CPF_HMAC_CHAVE (busca) são gravadas uma única vez e nunca trocadas: perder a CPF_CHAVE
+# torna os CPFs já gravados irrecuperáveis. Cada uma recebe seu próprio valor aleatório (64 hex).
+for segredo in JWT_SECRET CHATBOT_API_TOKEN WA_N8N_HEADER_KEY CHATBOT_DB_PASSWORD CPF_CHAVE CPF_HMAC_CHAVE; do
   if [[ -z "${!segredo:-}" ]]; then
     unset "$segredo"
   fi

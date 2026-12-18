@@ -231,6 +231,15 @@ export const CATALOGOS: Record<string, CatalogoResposta> = {
         "instrumentado": true
       },
       {
+        "no": "CS.PASSO.ENCAMINHAMENTO",
+        "rotulo": "Passo: Encaminhamento anexado (regra fixa, sem IA)",
+        "macroetapa": "COLETA_DADOS",
+        "origem": "BACKEND",
+        "canal": null,
+        "nomeN8n": null,
+        "instrumentado": true
+      },
+      {
         "no": "CS.PASSO.RESUMO",
         "rotulo": "Passo: Resumo e confirmação",
         "macroetapa": "COLETA_DADOS",
@@ -809,6 +818,18 @@ export const CATALOGOS: Record<string, CatalogoResposta> = {
       },
       {
         "de": "CS.PASSO.TELEFONE",
+        "para": "CS.RESPOSTA"
+      },
+      {
+        "de": "CS.ORQUESTRAR",
+        "para": "CS.PASSO.ENCAMINHAMENTO"
+      },
+      {
+        "de": "CS.CONTINGENCIA",
+        "para": "CS.PASSO.ENCAMINHAMENTO"
+      },
+      {
+        "de": "CS.PASSO.ENCAMINHAMENTO",
         "para": "CS.RESPOSTA"
       },
       {

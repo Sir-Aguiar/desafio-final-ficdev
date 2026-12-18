@@ -72,8 +72,8 @@ describe('catálogo de nós x workflows n8n (F-94, R-RP-03)', () => {
     expect(ciencia?.canal).toBe('WHATSAPP');
     for (const passo of [
       'LIVRE', 'MENU', 'ASSUNTO', 'CONFIRMAR', 'ESCOLHER', 'DUVIDA', 'MAIS', 'CENARIO',
-      'CIENCIA', 'TIPO', 'MUNICIPIO', 'MEDICAMENTO', 'TEXTO', 'NOME', 'TELEFONE',
-      'RESUMO', 'PROTOCOLO',
+      'CIENCIA', 'CPF', 'TIPO', 'MUNICIPIO', 'MEDICAMENTO', 'TEXTO', 'NOME', 'TELEFONE',
+      'ENCAMINHAMENTO', 'RESUMO', 'PROTOCOLO',
     ])
       expect(catalogo.nos.some((n) => n.no === `CS.PASSO.${passo}`)).toBe(true);
   });

@@ -129,5 +129,77 @@ class ScriptDeploy(unittest.TestCase):
         self.assertIn("projeto Compose inválido", r.stderr)
 
 
+class SegredosCpf(unittest.TestCase):
+    """Geração idempotente de CPF_CHAVE e CPF_HMAC_CHAVE no .env da VPS (só valores de teste)."""
+
+    DOCKER_FALSO = """#!/usr/bin/env bash
+# Imita `docker compose --env-file X -f - config --format json`: lê VALOR=${NOME:-} do YAML e o NOME do .env.
+while [[ $# -gt 0 ]]; do [[ "$1" == --env-file ]] && envf=$2; shift; done
+nome=$(grep -o '\\${[A-Z0-9_]*' | head -1 | tr -d '${')
+valor=$(grep -E "^$nome=" "$envf" | tail -1 | cut -d= -f2-)
+printf '{"services":{"leitura":{"environment":{"VALOR":"%s"}}}}' "$valor"
+"""
+
+    def trecho(self):
+        texto = SCRIPT.read_text()
+        ini = texto.index("# Gera no .env os segredos internos")
+        fim = texto.index('whatsapp_atual="$root/.env.whatsapp"')
+        return texto[ini:fim]
+
+    def rodar(self, raiz, env_inicial):
+        (raiz / "bin").mkdir(exist_ok=True)
+        falso = raiz / "bin" / "docker"
+        falso.write_text(self.DOCKER_FALSO)
+        falso.chmod(0o755)
+        (raiz / ".env").write_text(env_inicial)
+        import os
+        r = subprocess.run(
+            ["bash", "-c", f'set -euo pipefail; root="{raiz}"; projeto=teste; {self.trecho()}'],
+            env={"PATH": f"{raiz / 'bin'}:{os.environ['PATH']}"}, capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        valores = {}
+        for linha in (raiz / ".env").read_text().splitlines():
+            if "=" in linha:
+                nome, valor = linha.split("=", 1)
+                valores[nome] = valor
+        return valores, r.stdout + r.stderr
+
+    def test_gera_duas_chaves_diferentes_de_64_hex(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            valores, saida = self.rodar(pathlib.Path(d), "JWT_SECRET=x\n")
+        for nome in ("CPF_CHAVE", "CPF_HMAC_CHAVE"):
+            self.assertRegex(valores[nome], r"^[0-9a-f]{64}$")
+            self.assertNotIn(valores[nome], saida)
+        self.assertNotEqual(valores["CPF_CHAVE"], valores["CPF_HMAC_CHAVE"])
+
+    def test_nao_sobrescreve_chaves_existentes_e_e_idempotente(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            raiz = pathlib.Path(d)
+            antes = "CPF_CHAVE=" + "a" * 64 + "\nCPF_HMAC_CHAVE=" + "b" * 64 + "\n"
+            valores, _ = self.rodar(raiz, antes)
+            self.assertEqual(valores["CPF_CHAVE"], "a" * 64)
+            self.assertEqual(valores["CPF_HMAC_CHAVE"], "b" * 64)
+            primeiro = (raiz / ".env").read_text()
+            valores2, _ = self.rodar(raiz, primeiro)
+            self.assertEqual((raiz / ".env").read_text(), primeiro)
+            self.assertEqual(valores2["CPF_CHAVE"], "a" * 64)
+
+    def test_preenche_so_a_que_falta(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            valores, _ = self.rodar(pathlib.Path(d), "CPF_CHAVE=" + "c" * 64 + "\n")
+        self.assertEqual(valores["CPF_CHAVE"], "c" * 64)
+        self.assertRegex(valores["CPF_HMAC_CHAVE"], r"^[0-9a-f]{64}$")
+
+    def test_script_lista_as_duas_chaves_e_o_compose_as_repassa(self):
+        self.assertRegex(SCRIPT.read_text(), r"for segredo in [^\n]*CPF_CHAVE CPF_HMAC_CHAVE;")
+        compose = (RAIZ / "compose.yaml").read_text()
+        for nome in ("CPF_CHAVE", "CPF_HMAC_CHAVE", "CPF_CHAVE_VERSAO"):
+            self.assertIn(f"{nome}: ${{{nome}:-", compose)
+
+
 if __name__ == "__main__":
     unittest.main()

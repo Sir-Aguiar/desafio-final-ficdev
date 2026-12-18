@@ -689,9 +689,9 @@ describe('cenários da Parte 3', () => {
     const pergunta = await conversar('quero marcar uma consulta', 'sim', 'sim');
     expect(pergunta).toContain('inicial ou uma renovação');
     expect(pergunta).not.toMatch(/tem encaminhamento|sim, não ou não sei/i);
-    // O WF-06 desta branch ainda trata o tipo da SES04 como sim/não (T2 ajusta). O que
-    // vale aqui é o backend: a resposta de tipo não prova o encaminhamento.
-    await conversar('sim', 'Sinop', 'cardiologia', 'situação fictícia');
+    // O WF-06 trata o tipo da SES04 como Inicial/Renovação (sem perguntaIndicacao). A resposta de
+    // tipo não prova o encaminhamento: isso vale no backend.
+    await conversar('Inicial', 'Sinop', 'cardiologia', 'situação fictícia');
     const pedido = await conversar('Pessoa Fictícia', 'sim');
     expect(pedido).toContain('documento de encaminhamento');
     // Dizer que tem o documento não vale sem o arquivo.
@@ -711,7 +711,7 @@ describe('cenários da Parte 3', () => {
   it('SES04: sem o documento, explica o complemento e registra com a ficha "pendente"', async () => {
     const { conversar, enviar, itens } = montar();
     await conversar('quero marcar uma consulta', 'sim', 'sim');
-    await conversar('sim', 'Sinop', 'cardiologia', 'situação fictícia');
+    await conversar('Inicial', 'Sinop', 'cardiologia', 'situação fictícia');
     await conversar('Pessoa Fictícia', 'sim');
     const resposta = await enviar('não tenho');
     expect(resposta).toContain('complemento com o protocolo e o CPF');
@@ -871,7 +871,7 @@ describe('inferência de serviço e texto longo (F-47, F-48)', () => {
   it('não pergunta de novo o município dito na frase', async () => {
     const { conversar, itens } = montar();
     await conversar('preciso de um ortopedista em Sinop', 'sim', 'sim');
-    const depois = await conversar('não sei');
+    const depois = await conversar('Inicial');
     expect(depois).not.toContain('Qual é o município?');
     expect(depois).toContain('Qual especialidade?');
     await conversar(

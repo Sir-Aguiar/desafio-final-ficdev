@@ -239,3 +239,12 @@ Cookie do Streamlit no navegador: apenas `_streamlit_xsrf` (`Path=/`, `SameSite=
 - **Teste de carga leve:** com o serviço no ar, rode `python chat-streamlit/tests/carga.py --pid <PID do processo do Streamlit> --url http://127.0.0.1:8501 --sessoes 10 --upload-mb 49`. O script abre N websockets (como N abas), dispara o script de cada uma, envia um arquivo pelo endpoint de upload e imprime a memória residente (RSS) do processo. Dentro do contêiner, o PID é o do `python servidor.py` (`docker top`). Acompanhe também `docker stats chat-streamlit`.
 - **Medição de referência** (processo local, Python 3.14, Streamlit 1.52.2, sem Docker): ver a seção "Parte 7" em [implementacao.md](implementacao.md). Resumo: cerca de 95 MB em repouso, sem crescimento visível com 10 sessões abertas, e cerca de +45 MB por upload de 49 MB que fica retido até a sessão do servidor ser descartada. Repita a medição no contêiner da VPS antes da homologação; se passar de ~300 MB com 10 conversas, reduza `maxUploadSize` ou suba o limite com cuidado (a VPS tem ~1,4 GB livres).
 - **Proxy:** `client_max_body_size` de 55 MB (nginx) deixa passar o teto de 50 MB; um corpo maior é recusado pelo proxy e, depois dele, pelo `maxUploadSize` do Streamlit e pelo backend.
+
+## Chaves do CPF (`CPF_CHAVE` e `CPF_HMAC_CHAVE`)
+
+O CPF do titular é gravado cifrado (AES-256-GCM, com `CPF_CHAVE`) e buscado por hash HMAC (`CPF_HMAC_CHAVE`). Em produção o backend não sobe sem as duas chaves.
+
+- **Geração automática.** `docker/deploy-vps.sh` gera as duas na VPS, uma única vez, com `openssl rand -hex 32` (64 caracteres hexadecimais cada), e as grava em `~/ficdev-develop/.env`, no mesmo laço que já cuida de `JWT_SECRET`, `CHATBOT_API_TOKEN` e `WA_N8N_HEADER_KEY`. Se a variável já existir no `.env`, nada é sobrescrito. O valor nunca é impresso no log. `CPF_CHAVE_VERSAO` é opcional (padrão `1`).
+- **Faça backup das chaves.** Perder ou trocar `CPF_CHAVE` torna **irrecuperáveis** os CPFs já gravados: eles continuam no banco, mas não podem mais ser decifrados. Trocar `CPF_HMAC_CHAVE` impede encontrar os titulares já gravados pelo CPF. Guarde uma cópia das duas fora da VPS (cofre de segredos), como as demais chaves do `.env`, e inclua o `.env` no backup junto com o banco.
+- **As duas devem ser diferentes.** O backend recusa valores iguais. Não reaproveite uma chave na outra nem em outro segredo.
+- **Rotação.** Só com `CPF_CHAVE_VERSAO` nova e recifragem planejada; não edite as chaves à mão em uma VPS que já tenha CPFs gravados.
