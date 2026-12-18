@@ -27,8 +27,11 @@ class DeployMaster(unittest.TestCase):
         self.wf = carregar(WORKFLOW)
         self.texto = WORKFLOW.read_text()
 
-    def test_gatilho_so_na_master(self):
-        self.assertEqual(self.wf["on"]["push"]["branches"], ["master"])
+    def test_gatilho_so_manual_sem_push(self):
+        self.assertNotIn("push", self.wf["on"])
+        self.assertIn("workflow_dispatch", self.wf["on"])
+        self.assertEqual(self.wf["on"]["pull_request"]["branches"], ["master"])
+        self.assertNotIn("docker compose --env-file \"$RUNNER_TEMP/compose-ci.env\" build", self.texto)
         self.assertNotIn("branches: [develop]", self.texto)
 
     def test_jobs_e_limites_de_tempo(self):
@@ -66,6 +69,14 @@ class DeployMaster(unittest.TestCase):
         develop = DEVELOP.read_text()
         self.assertIn("ficdev-develop", develop)
         self.assertIn("branches: [develop]", develop)
+        self.assertEqual(carregar(DEVELOP)["on"]["push"]["branches"], ["develop"])
+
+    def test_nenhum_outro_workflow_dispara_push_na_master(self):
+        for caminho in WORKFLOW.parent.glob("*.yml"):
+            if caminho == WORKFLOW:
+                continue
+            push = carregar(caminho)["on"].get("push") or {}
+            self.assertNotIn("master", push.get("branches", []), caminho.name)
 
 
 class PreservaWhatsapp(unittest.TestCase):

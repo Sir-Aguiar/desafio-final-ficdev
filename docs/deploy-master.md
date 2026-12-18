@@ -1,6 +1,6 @@
 # Deploy da branch master em uma VPS
 
-Fluxo análogo ao da `develop` ([deploy-vps.md](deploy-vps.md)), em `.github/workflows/deploy-master.yml`. Dispara em push na `master` (e `workflow_dispatch`). O deploy da `develop` não foi alterado. A `master` é a única stack da VPS por ora: porta principal, sem porta 81. Ambiente simulado: seed atual (dados fictícios), banco da `develop` reaproveitável.
+Fluxo análogo ao da `develop` ([deploy-vps.md](deploy-vps.md)), em `.github/workflows/deploy-master.yml`. **Desativado por enquanto:** push na `master` não constrói nem implanta; o deploy só roda por `workflow_dispatch` (manual) e o `pull_request` só valida (sem build). A `develop` continua sendo o ambiente. Para reativar o automático, adicione `push: branches: [master]` em `on:` do workflow e ajuste o teste `test_gatilho_so_manual_sem_push`. O deploy da `develop` não foi alterado. A `master` é a única stack da VPS por ora: porta principal, sem porta 81. Ambiente simulado: seed atual (dados fictícios), banco da `develop` reaproveitável.
 
 Este arquivo cobre só o que muda. Preparação da VPS, chave SSH, `known_hosts` e `.env` seguem o `deploy-vps.md`.
 
@@ -8,7 +8,7 @@ Este arquivo cobre só o que muda. Preparação da VPS, chave SSH, `known_hosts`
 
 - Job `validar` (limite de 10 min): valida o Compose, `bash -n`, o teste `python3 -m unittest docker/test_deploy_master.py`, a lista de migrations do deploy e roda build, lint e testes unitários do backend e testes do frontend. Os testes pesados (integração, e2e, Python) rodam na `develop` e nos PRs, não de novo na `master`.
 - Job `construir`: publica as imagens em `ghcr.io/<dono>/<repo>` com o cache de camadas compartilhado com a `develop` (mesmo `ref` de cache). Roda em paralelo com `validar`.
-- Job `implantar`: só depois dos dois, só em push na `master`, só com `MASTER_VPS_HOST` definido. Meta total: até 10 min com cache quente.
+- Job `implantar`: só depois dos dois, só em `workflow_dispatch` na `master`, só com `MASTER_VPS_HOST` definido. Meta total: até 10 min com cache quente.
 - `docker/deploy-vps.sh` ganhou o 4º argumento (nome do projeto Compose e do diretório em `$HOME`). Sem ele, vale `ficdev-develop`, então o deploy da `develop` segue igual.
 - Seed: o passo roda `seed.js --stdin` com `SEED_EXIGIR_GESTOR_SENHA=1`. Nesse modo, sem senha e sem gestor ativo o seed falha com a mensagem "GESTOR_SENHA é obrigatório neste ambiente" e não cria `ana@ses.mt.gov.br`. Com gestor ativo já existente, é no-op seguro e nunca troca a senha dele. O workflow também recusa seguir sem `MASTER_GESTOR_EMAIL` e `MASTER_GESTOR_SENHA`.
 
@@ -39,7 +39,7 @@ A master passa a ser a branch de referência da versão. Projeto Compose, diret�
 
 1. Cadastre os segredos `MASTER_*` (tabela acima). O gestor da master usa credenciais **próprias**, diferentes das `DEV_GESTOR_*`.
 2. **Desative o workflow da develop** para ele não sobrescrever a master na mesma stack: GitHub, aba Actions, "Validar e implantar develop", menu "...", **Disable workflow**. (Alternativa: esvazie a variável `DEV_VPS_HOST`.) O arquivo `deploy-develop.yml` não é alterado nem removido. Os dois fluxos usam o mesmo grupo de `concurrency`, então nunca rodam juntos.
-3. Faça push (ou `workflow_dispatch`) na master. O deploy sobe o projeto existente, aplica migrations e roda o seed em modo estrito.
+3. Rode `workflow_dispatch` na master (push não dispara). O deploy sobe o projeto existente, aplica migrations e roda o seed em modo estrito.
 4. Depois do deploy, confira `docker compose -p ficdev-develop ps` e o login do gestor da master.
 5. Desative a conta de demonstração da develop (veja abaixo).
 

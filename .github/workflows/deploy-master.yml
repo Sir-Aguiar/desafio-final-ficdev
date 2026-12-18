@@ -1,8 +1,9 @@
+# DESATIVADO POR ENQUANTO: deploy só manual (workflow_dispatch); a develop continua sendo o ambiente.
+# Push na master NÃO constrói nem implanta. O pull_request só roda a validação (sem build de imagens).
+# Para reativar o deploy automático, devolva `push: branches: [master]` em `on:` (ver docs/deploy-master.md).
 name: Validar e implantar master
 
 on:
-  push:
-    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -53,10 +54,6 @@ jobs:
             --volume "$PWD/frontend:/app" --workdir /app \
             node:24.24.0-bookworm-slim \
             sh -ec 'npm ci && npm test && npm run lint'
-
-      - name: Construir as imagens do projeto (só PR; em master o job construir publica)
-        if: ${{ github.ref != 'refs/heads/master' }}
-        run: docker compose --env-file "$RUNNER_TEMP/compose-ci.env" build
 
   construir:
     name: Construir e publicar imagens
