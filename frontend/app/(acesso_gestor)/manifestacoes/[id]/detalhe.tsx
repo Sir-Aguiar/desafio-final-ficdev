@@ -3,15 +3,12 @@ import { Anexos } from "./anexos";
 import { SelecaoFontes } from "./selecao-fontes";
 import { DicionarioResposta } from "./dicionario-resposta";
 import { Triagem } from "./triagem";
+import { MinutaEditor } from "./minuta";
+import { PreVeredito } from "./pre-veredito";
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import FormControl from "@mui/material/FormControl";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import FormLabel from "@mui/material/FormLabel";
 import LinearProgress from "@mui/material/LinearProgress";
-import Radio from "@mui/material/Radio";
-import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
@@ -25,12 +22,10 @@ import {
   type Fonte,
   decidirItem,
   formatarDataHora,
-  rotulosDoVeredito,
   salvarTexto,
   SemSessao,
   type Decisao,
   type Item,
-  type Veredito,
 } from "../acesso";
 
 const cartao = "flex flex-col gap-4 rounded-control bg-paper p-4 shadow-sm";
@@ -52,7 +47,6 @@ export function DetalheDoItem({ id }: { id: string }) {
   const [orientacao, setOrientacao] = useState("");
   const [texto, setTexto] = useState("");
   const [justificativa, setJustificativa] = useState("");
-  const [veredito, setVeredito] = useState<Veredito | "">("");
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -60,6 +54,24 @@ export function DetalheDoItem({ id }: { id: string }) {
   function tratar(falha: unknown) {
     if (falha instanceof SemSessao) router.replace("/login?sessao=invalida");
     else setErro(falha instanceof Error ? falha.message : "Falha ao concluir.");
+  }
+
+  /** Devolve true quando a sessão acabou (já redirecionou). */
+  function semSessao(falha: unknown) {
+    if (!(falha instanceof SemSessao)) return false;
+    router.replace("/login?sessao=invalida");
+    return true;
+  }
+
+  async function recarregar() {
+    try {
+      const atualizado = await buscarItem(id);
+      setItem(atualizado);
+      setFontes(atualizado.dicionario?.fontes ?? []);
+      setTexto(atualizado.textoResposta);
+    } catch (falha) {
+      if (!semSessao(falha)) setErro("Não foi possível recarregar o item.");
+    }
   }
 
   useEffect(() => {
@@ -88,7 +100,6 @@ export function DetalheDoItem({ id }: { id: string }) {
       setOrientacao("");
       setTexto(atualizado.textoResposta);
       setJustificativa("");
-      setVeredito("");
       setAviso(mensagem);
     } catch (falha) {
       tratar(falha);
@@ -127,18 +138,19 @@ export function DetalheDoItem({ id }: { id: string }) {
       item.estado,
     );
   const bloquearDecisao = bloqueado || publicada;
+  const vereditoConfirmado = item.confirmacao?.veredito ?? null;
   const registrarVeredito = () =>
-    veredito &&
+    vereditoConfirmado &&
     executar(
       () =>
         decidirItem(item, {
           decisao: "APROVADA",
-          resultadoTriagem: veredito,
+          resultadoTriagem: vereditoConfirmado,
           trechos,
           texto,
           justificativa,
         }),
-      `Veredito registrado: ${rotulosDoVeredito[veredito]}.`,
+      "Resposta liberada com o veredito confirmado.",
     );
 
   return (
@@ -280,6 +292,27 @@ export function DetalheDoItem({ id }: { id: string }) {
         alterar={setFontes}
         bloqueado={bloqueado}
       />
+      <PreVeredito
+        key={`pv-${item.preVeredito ?? ""}-${item.confirmacao?.confirmadoEm ?? ""}`}
+        item={item}
+        bloqueado={bloqueado}
+        onConfirmado={(atualizado) => {
+          setItem(atualizado);
+          setAviso("Veredito confirmado.");
+        }}
+        onSemSessao={semSessao}
+        onRecarregar={recarregar}
+      />
+      <MinutaEditor
+        item={item}
+        bloqueado={bloqueado}
+        onSemSessao={semSessao}
+        onRecarregar={recarregar}
+        onAtualizado={async (itemVersao) => {
+          setItem((atual) => (atual ? { ...atual, versao: itemVersao } : atual));
+          await recarregar();
+        }}
+      />
       <section className={cartao} aria-label="Análise">
         {publicada && (
           <Alert severity="warning">
@@ -287,21 +320,6 @@ export function DetalheDoItem({ id }: { id: string }) {
             que a nova versão seja aprovada.
           </Alert>
         )}
-        <TextField
-          label={
-            item.fluxo === "solicitacao"
-              ? "Minuta de resposta"
-              : "Texto de resposta"
-          }
-          disabled={bloqueado}
-          value={texto}
-          onChange={(event) => setTexto(event.target.value)}
-          multiline
-          minRows={6}
-          fullWidth
-          slotProps={{ htmlInput: { maxLength: 3000 } }}
-          helperText="Este texto será público após a aprovação. Não inclua dados pessoais, relato ou justificativa interna."
-        />
         <TextField
           label="Justificativa"
           value={justificativa}
@@ -314,26 +332,6 @@ export function DetalheDoItem({ id }: { id: string }) {
               : "Obrigatória para pedir correção ou reprovar. Não é enviada ao cidadão."
           }
         />
-        {solicitacao ? (
-          <FormControl>
-            <FormLabel id="veredito">Veredito</FormLabel>
-            <RadioGroup
-              row
-              aria-labelledby="veredito"
-              value={veredito}
-              onChange={(event) => setVeredito(event.target.value as Veredito)}
-            >
-              {Object.entries(rotulosDoVeredito).map(([valor, rotulo]) => (
-                <FormControlLabel
-                  key={valor}
-                  value={valor}
-                  control={<Radio />}
-                  label={rotulo}
-                />
-              ))}
-            </RadioGroup>
-          </FormControl>
-        ) : null}
         {erro ? <Alert severity="error">{erro}</Alert> : null}
         {aviso ? <Alert severity="success">{aviso}</Alert> : null}
         <div className="flex flex-wrap gap-2">
@@ -355,8 +353,7 @@ export function DetalheDoItem({ id }: { id: string }) {
               disabled={
                 bloquearDecisao ||
                 !texto.trim() ||
-                !veredito ||
-                (veredito === "NAO_VIAVEL" && semJustificativa)
+                !vereditoConfirmado
               }
               onClick={registrarVeredito}
             >

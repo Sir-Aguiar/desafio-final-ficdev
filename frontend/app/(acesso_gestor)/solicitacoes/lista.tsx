@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { SeloIncompleto } from "@/components/gestor/SeloIncompleto";
 import { LegendaDeStatus } from "@/components/gestor/LegendaDeStatus";
 import { estiloDoEstado, rotulosDeFiltro, triagemDeStatus } from "@/components/gestor/status";
 import {
@@ -164,6 +165,7 @@ export function ListaDeSolicitacoes() {
                         {item.resultadoTriagem ? (
                           <SeloDeStatus estilo={triagemDeStatus[item.resultadoTriagem]} />
                         ) : null}
+                        <SeloIncompleto informacoesIncompletas={item.informacoesIncompletas} />
                       </div>
                     </TableCell>
                     <TableCell align="right">

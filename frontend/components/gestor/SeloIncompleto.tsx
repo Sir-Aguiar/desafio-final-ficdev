@@ -1,7 +1,7 @@
 import { SeloDeStatus } from "./SeloDeStatus";
 import { estiloIncompleto } from "./status";
 
-/** Contrato da trilha B: `informacoesIncompletas` (boolean). Ainda não ligado à API. */
+/** Ligado a `informacoesIncompletas` da lista e do detalhe. */
 export function SeloIncompleto({
   informacoesIncompletas,
 }: {
