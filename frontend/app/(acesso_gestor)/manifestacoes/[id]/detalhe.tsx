@@ -148,7 +148,8 @@ export function DetalheDoItem({ id }: { id: string }) {
           resultadoTriagem: vereditoConfirmado,
           trechos,
           texto,
-          justificativa,
+          // A justificativa dada na confirmação do veredito já vale; não é pedida de novo.
+          justificativa: justificativa.trim() || undefined,
         }),
       "Resposta liberada com o veredito confirmado.",
     );
@@ -328,7 +329,7 @@ export function DetalheDoItem({ id }: { id: string }) {
           slotProps={{ htmlInput: { maxLength: 500 } }}
           helperText={
             solicitacao
-              ? "Obrigatória para não viável. Não é enviada ao cidadão."
+              ? "Opcional na liberação: a justificativa dada na confirmação do veredito já vale. Não é enviada ao cidadão."
               : "Obrigatória para pedir correção ou reprovar. Não é enviada ao cidadão."
           }
         />

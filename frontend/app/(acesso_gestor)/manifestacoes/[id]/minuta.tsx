@@ -213,6 +213,11 @@ export function MinutaEditor({
         </Alert>
       ) : null}
       {aviso ? <Alert severity="success">{aviso}</Alert> : null}
+      {["RESPONDIDO", "APROVADO"].includes(item.estado) && (
+        <Alert severity="warning">
+          Editar suspende a consulta do texto até nova aprovação.
+        </Alert>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           variant="contained"

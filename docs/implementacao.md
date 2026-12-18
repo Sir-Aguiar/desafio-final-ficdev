@@ -737,3 +737,17 @@ Decisões: um atendimento é uma coleta ou resposta pendente (ref no Redis, venc
 Como testar: `docs/trilha-replay-backend.md` (rotas) e, no backend, `npm test`, `npm run test:e2e`, `npm run test:integracao -- test/trilha.integration.ts` (com `TEST_POSTGRES_ADMIN_URL`, `TEST_POSTGRES_NODE_URL`, `TEST_REDIS_URL`). Reimportar WF-01 a WF-06 no n8n.
 
 Pendências: tokens do `responder` (RAG); anexo recebido na trilha (`referencias`) ainda sem emissor; instrumentar passos do `encerrarInativos` no web só ocorre se a sessão ainda está no Redis; WF-05 só emite o nó de entrada; veredito só na VPS.
+
+## Integração v2
+
+Branch `integracao/v2`, criada a partir de `integracao/gestor-v1` (6d727bd). Merges, nesta ordem e sem conflitos: `fix/integracao-qa1` (0502281), `feat/replay-trilha` (c8b7896), `feat/replay-front` (9d355eb).
+
+Ajustes de frontend (trilha C):
+- `manifestacoes/[id]/detalhe.tsx`: a liberação com veredito confirmado envia a justificativa só se digitada (`|| undefined`); vale a dada na confirmação (decisoes.md, B5/B6). O texto de ajuda do campo foi atualizado.
+- `manifestacoes/[id]/minuta.tsx`: aviso "Editar suspende a consulta do texto até nova aprovação." ao editar resposta já publicada (RESPONDIDO/APROVADO), antes de salvar.
+
+Migrations: `docker/deploy-vps.sh` aplica todas em ordem cronológica, até 20261223000000 (job_ingestao e minuta_autor_origem), 20261223010000, 20261224000000, 20261227000000, 20261227010000. Verificado: `prisma migrate deploy` do zero; sequência do script (psql) do zero e reaplicada sem erro; as duas novas reexecutadas diretamente sem erro.
+
+Resultados: backend tsc, oxlint, unit (661 ok, 2 expected fail) e e2e (70) verdes; integração com `--no-file-parallelism` 7 arquivos, 87 testes; frontend eslint, `next build` e tsc verdes; `node --test` 21/21 (rodado em node:24 via Docker, pois o node 22 do host não tem suporte a TypeScript); pytest backend-python 60 e chat-streamlit 31; `unittest docker/test_deploy_master.py` 11 ok; JSON WF-01..06 e catálogo válidos (jq) e `catalogo.workflows.spec` passa.
+
+Pendências: M1 (consulta por protocolo) não implementada, aguarda decisão do usuário. Importação real dos WF no n8n não testada (só validação estrutural).
