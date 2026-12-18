@@ -70,7 +70,7 @@ jobs:
             --env TEST_REDIS_URL=redis://127.0.0.1:16384/14 \
             --env TEST_SMTP_URL=smtp://127.0.0.1:11025 \
             --env TEST_MAILPIT_URL=http://127.0.0.1:18025 \
-            --volume "$PWD/backend:/app" --workdir /app \
+            --volume "$PWD/backend:/app" --volume "$PWD/n8n:/n8n:ro" --workdir /app \
             node:24.24.0-bookworm-slim \
             sh -ec 'npm run test:integracao -- --no-file-parallelism'
 
