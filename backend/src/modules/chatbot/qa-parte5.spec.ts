@@ -107,12 +107,24 @@ describe('QA Parte 5: chat web', () => {
     itens.consultar.mockResolvedValue(null);
     expect(r).toBe(await servico.consultar('s', 'MT-XYZ', true));
   });
-  it('não há limite de consultas no web', async () => {
+  it('não há limite de consultas bem-sucedidas no web; erradas bloqueiam depois de 5 (F-104)', async () => {
     const { servico, itens } = montar();
+    itens.consultar.mockResolvedValue({
+      situacao: 'Recebida',
+      pendencias: [],
+      atualizadoEm: new Date(),
+    } as never);
+    for (let i = 0; i < 30; i++)
+      await expect(servico.consultar('s1', 'MT-A', true)).resolves.toContain(
+        'Situação',
+      );
     itens.consultar.mockResolvedValue(null);
-    for (let i = 0; i < 30; i++) await servico.consultar('s1', 'MT-A', true);
-    await expect(servico.consultar('s1', 'MT-A', true)).resolves.toContain(
-      'Não encontrei',
+    for (let i = 0; i < 5; i++)
+      await expect(servico.consultar('s1', 'MT-B', true)).resolves.toContain(
+        'Não encontrei',
+      );
+    await expect(servico.consultar('s1', 'MT-B', true)).resolves.toContain(
+      'Muitas tentativas',
     );
   });
   it('acima de 30 mensagens o web recebe o aviso de limite, não resposta vazia', async () => {

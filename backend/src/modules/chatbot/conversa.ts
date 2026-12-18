@@ -42,7 +42,9 @@ export type Conversa = {
     // SES04: pede o documento de encaminhamento ANEXADO (Parte 11, RF-CR-10).
     | 'encaminhamento'
     | 'resumo'
-    | 'protocolo';
+    | 'protocolo'
+    // Consulta de protocolo: pede o CPF do titular por regra fixa (F-104, CA-CR-10).
+    | 'consulta_cpf';
   fluxo?: Fluxo;
   /** Ausente vale medicamento. Em outros cenários, `tipo` é a indicação médica. */
   cenario?: Cenario;
@@ -58,6 +60,8 @@ export type Conversa = {
   titularRef?: string;
   cpfMascara?: string;
   cpfStatus?: CpfStatusConversa;
+  /** Protocolo digitado na consulta, à espera do CPF. Nunca o CPF. */
+  protocoloConsulta?: string;
   /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
   cpfTentativas?: number;
   /**
@@ -86,7 +90,8 @@ export type Passo = { conversa: Conversa } & (
   | { acao: 'cpf'; cpf: string }
   | { acao: 'duvida' }
   | { acao: 'registrar' }
-  | { acao: 'consultar'; protocolo: string }
+  /** `cpf` só existe aqui, em memória: o serviço compara pelo hash do titular e descarta. */
+  | { acao: 'consultar'; protocolo: string; cpf?: string }
 );
 
 export const MENU = `Como posso ajudar? Responda com o número.
@@ -121,6 +126,8 @@ Se preferir não informar, responda "prefiro não informar": sem CPF eu só poss
 const CPF_ESGOTADO = `Não consegui conferir o CPF em ${TENTATIVAS_CPF} tentativas. Como prefere seguir?
 1. Seguir sem CPF (só dúvidas, nada será registrado)
 2. Voltar ao menu`;
+export const PEDIDO_CPF_CONSULTA =
+  'Para consultar, informe também o CPF do titular do pedido, só números. Ele não é repetido na conversa. Se o pedido for anterior à coleta do CPF e você não tem como informar, responda "não tenho". Para desistir, envie "cancelar".';
 const RECUSA_CPF =
   /^(prefiro nao( informar)?|nao (quero|vou|desejo|prefiro)( informar)?|nao informar|recuso|nao tenho|sem cpf|pular)$/;
 const SEM_CPF =
@@ -256,6 +263,8 @@ ${solicitacao ? `${cenario.detalhe}: ${conversa.medicamento}\nMotivo` : 'Relato'
 2. Não registrar`;
     case 'protocolo':
       return 'Informe o protocolo (começa com MT-).';
+    case 'consulta_cpf':
+      return PEDIDO_CPF_CONSULTA;
     default:
       return MENU;
   }
@@ -273,8 +282,14 @@ export function avancar(
   // O PostgreSQL recusa o caractere nulo.
   const bruto = entrada.replaceAll('\u0000', '').trim();
   // Fora da etapa do CPF, qualquer CPF digitado vira [CPF] antes de ir ao estado ou adiante.
-  const texto = conversa.passo === 'cpf' ? bruto : mascararCpf(bruto);
+  // Na consulta o CPF também é lido aqui, por regra fixa (F-104).
+  const texto =
+    conversa.passo === 'cpf' || conversa.passo === 'consulta_cpf'
+      ? bruto
+      : mascararCpf(bruto);
   const comando = normalizar(texto);
+  // QA-CPF-08: "Prefiro não informar." com ponto final também é recusa.
+  const semPontuacao = comando.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
   const ir = (mudanca: Partial<Conversa>, prefixo = ''): Passo => {
     const nova = { ...conversa, ...mudanca };
@@ -304,7 +319,10 @@ export function avancar(
   // Antes de tudo: vale com ou sem coleta e nunca segue para o workflow.
   const urgencia = respostaDeUrgencia(texto);
   if (urgencia) {
-    const interrompida = coletando && conversa.passo !== 'protocolo';
+    const interrompida =
+      coletando &&
+      conversa.passo !== 'protocolo' &&
+      conversa.passo !== 'consulta_cpf';
     return {
       conversa: vazia,
       acao: 'responder',
@@ -407,7 +425,7 @@ export function avancar(
       if (!pedeCpf(conversa))
         return ir({ passo: 'municipio', ...SEM_CPF_NO_ESTADO });
       const esgotado = (conversa.cpfTentativas ?? 0) >= TENTATIVAS_CPF;
-      if (esgotado ? comando === '1' : RECUSA_CPF.test(comando))
+      if (esgotado ? comando === '1' : RECUSA_CPF.test(semPontuacao))
         return {
           conversa: {
             passo: 'menu',
@@ -498,11 +516,22 @@ export function avancar(
       if (comando === '2') return noMenu('Certo. Nada foi registrado.');
       return repetir();
     case 'protocolo':
-      return {
-        conversa: vazia,
-        acao: 'consultar',
-        protocolo: texto.toUpperCase(),
-      };
+      // Qualquer texto segue para o CPF: pedir o CPF só para protocolo que existe revelaria que ele existe.
+      return ir({
+        passo: 'consulta_cpf',
+        protocoloConsulta: texto.toUpperCase().slice(0, 60),
+      });
+    case 'consulta_cpf': {
+      const protocolo = conversa.protocoloConsulta ?? '';
+      if (RECUSA_CPF.test(semPontuacao))
+        return { conversa: vazia, acao: 'consultar', protocolo };
+      const cpf = normalizarCpf(bruto);
+      if (cpf) return { conversa: vazia, acao: 'consultar', protocolo, cpf };
+      return ir(
+        {},
+        'Não consegui conferir esse CPF. Envie os 11 números do CPF ou "não tenho".\n\n',
+      );
+    }
   }
 }
 

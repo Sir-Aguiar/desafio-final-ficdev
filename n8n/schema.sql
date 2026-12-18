@@ -242,8 +242,11 @@ END
 $$;
 
 -- CPF nunca em claro no chatbot_hml (Parte 11, F-123). Só `titular_ref` (uuid) ou a máscara cabem aqui.
--- Recusa chave `cpf` em qualquer nível e texto ou número inteiro que seja um CPF válido (11 dígitos,
--- com ou sem pontuação, e dígitos verificadores certos). CPF dentro de texto livre é mascarado antes, no backend.
+-- Recusa a chave `cpf` em qualquer nível e a string inteira no formato com pontuação ddd.ddd.ddd-dd com
+-- dígitos verificadores certos. Número de 11 dígitos sem pontuação NÃO é recusado: cerca de 1 telefone
+-- (DDD + 9 dígitos) em 100 fecha os verificadores de CPF e não pode derrubar o turno (QA-CPF-03).
+-- CPF solto em texto livre é mascarado antes, no backend (mascararCpf). Idempotente: CREATE OR REPLACE
+-- troca o corpo e as CHECK `*_sem_cpf` já existentes passam a usar a função nova.
 CREATE OR REPLACE FUNCTION chatbot_hml.contem_cpf(j jsonb)
 RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog
@@ -259,9 +262,9 @@ BEGIN
   IF jsonb_path_exists(j, 'strict $.**.cpf') THEN RETURN true; END IF;
   FOR v IN
     SELECT x #>> '{}' FROM jsonb_path_query(j, 'strict $.**') AS x
-    WHERE jsonb_typeof(x) IN ('string', 'number')
+    WHERE jsonb_typeof(x) = 'string'
   LOOP
-    IF v ~ '^\s*\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}\s*$' THEN
+    IF v ~ '^\s*\d{3}\.\d{3}\.\d{3}-\d{2}\s*$' THEN
       d := regexp_replace(v, '\D', '', 'g');
       IF d !~ '^(\d)\1{10}$' THEN
         s1 := 0;

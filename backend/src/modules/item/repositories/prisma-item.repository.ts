@@ -362,19 +362,28 @@ export class PrismaItemRepository implements ItemRepository {
     return protocolo!;
   }
 
-  async consultar(protocolo: string, sessaoRef: string, web = false) {
+  async consultar(
+    protocolo: string,
+    sessaoRef: string,
+    web = false,
+    titularRef?: string,
+  ) {
     if (!sessaoRef || !protocolo) return null;
     const item = await persistir(() =>
       this.prisma.$transaction(
         (tx) =>
           tx.conteudoProcesso.findFirst({
-            where: { ...(!web && { sessaoRef }), processo: { protocolo } },
+            where: { processo: { protocolo } },
             include: incluirAtual,
           }),
         { isolationLevel: 'RepeatableRead' },
       ),
     );
     if (!item || item.processo.modalidade === 'ANONIMA') return null;
+    // F-104 (CA-CR-10): processo identificado só abre para o titular; o antigo (sem titular) segue como antes.
+    if (item.processo.titularRef) {
+      if (item.processo.titularRef !== titularRef) return null;
+    } else if (!web && item.sessaoRef !== sessaoRef) return null;
     const p = item.processo;
     const publicada =
       resumir(item).situacao === situacoes.APROVADO

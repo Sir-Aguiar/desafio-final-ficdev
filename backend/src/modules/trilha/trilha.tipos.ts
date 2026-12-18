@@ -70,6 +70,7 @@ export const PASSOS_CONVERSA = [
   'encaminhamento',
   'resumo',
   'protocolo',
+  'consulta_cpf',
 ] as const;
 
 export type Canal = (typeof CANAIS)[number];

@@ -1,6 +1,7 @@
 // F-119 / CA-CR-02: prova automática de que nenhuma chamada à OpenAI (chat,
 // transcrição, embedding) leva o CPF em forma nenhuma, e de que não há ponto de
 // chamada fora da lista interceptada. Só CPF fictício; OpenAI e n8n simulados.
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -22,7 +23,19 @@ import { IaService } from './ia.service.js';
 import type { UsoOpenAiService } from './uso-openai.service.js';
 
 const DIGITOS = '52998224725';
-const FORMAS = ['529.982.247-25', DIGITOS, '529 982 247 25', '529-982-247-25'];
+// Formas simples e as variações de separador da tabela comum (cpf-casos.json, QA-CPF-01).
+const VARIACOES = (
+  JSON.parse(
+    readFileSync(new URL('../titular/cpf-casos.json', import.meta.url), 'utf8'),
+  ) as { mascaramento: { casos: string[] } }
+).mascaramento.casos;
+const FORMAS = [
+  '529.982.247-25',
+  DIGITOS,
+  '529 982 247 25',
+  '529-982-247-25',
+  ...VARIACOES,
+];
 const OPENAI = 'https://openai.invalid/v1';
 const N8N_DUVIDA = 'http://n8n:5678/webhook/saude-mt-homologacao';
 const N8N_FLUXO = 'http://n8n:5678/webhook/atendimento-mt';

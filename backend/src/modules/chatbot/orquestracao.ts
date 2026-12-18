@@ -23,6 +23,7 @@ const conversa = z.object({
     'encaminhamento',
     'resumo',
     'protocolo',
+    'consulta_cpf',
     'mais',
   ]),
   fluxo: z.enum(['solicitacao', 'manifestacao']).optional(),
@@ -37,6 +38,8 @@ const conversa = z.object({
     .regex(/^(whatsapp|\d{10,11})$/)
     .optional(),
   recusouNumero: z.boolean().optional(),
+  // Consulta: só o protocolo digitado, à espera do CPF (nunca o CPF).
+  protocoloConsulta: z.string().max(60).optional(),
   // CPF: só referência e máscara. O número nunca viaja no estado da conversa.
   titularRef: z.uuid().optional(),
   cpfMascara: z

@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { mascarar, mascararCpf } from './mascarar.js';
+
+const tabela = JSON.parse(
+  readFileSync(new URL('../titular/cpf-casos.json', import.meta.url), 'utf8'),
+) as { mascaramento: { casos: string[] }; preservar: { casos: string[] } };
 
 const VARIACOES = [
   '123.456.789-09',
@@ -46,5 +51,30 @@ describe('mascararCpf (F-118, CA-CR-01)', () => {
       mascarar('fale com a@b.com no MT-2026-000001 ou 65 99999-0000'),
     ).toMatch(/^fale com\s+no\s+ou$/);
     expect(mascarar('tenho 123456 reais')).toBe('tenho 123456 reais');
+  });
+
+  // QA-CPF-01: a mesma tabela vale no WF-06 e no Streamlit.
+  it.each(tabela.mascaramento.casos)(
+    'tabela comum: mascara "%s" e nada de dígito sobra',
+    (caso) => {
+      expect(mascararCpf(caso)).not.toMatch(/\d/);
+      expect(mascararCpf(`veja ${caso} ok`)).toMatch(
+        /^veja (?:.*)?\[CPF\](?:.*)? ok$/,
+      );
+      expect(mascarar(`veja ${caso} ok`)).not.toMatch(/\d/);
+    },
+  );
+
+  it.each(tabela.preservar.casos)(
+    'tabela comum: não altera "%s" (telefone, protocolo, data)',
+    (caso) => {
+      expect(mascararCpf(caso)).toBe(caso);
+    },
+  );
+
+  it('dois CPFs com separadores livres no mesmo texto', () => {
+    expect(mascararCpf('a 529 . 982 . 247 - 25 e 111,444,777,35 fim')).toBe(
+      'a [CPF] e [CPF] fim',
+    );
   });
 });

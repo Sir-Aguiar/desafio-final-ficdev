@@ -30,6 +30,7 @@ export const MACROETAPA_DO_PASSO: Record<Conversa['passo'], Macroetapa> = {
   encaminhamento: 'COLETA_DADOS',
   resumo: 'COLETA_DADOS',
   protocolo: 'CONSULTA_ACERVO',
+  consulta_cpf: 'CONSULTA_ACERVO',
 };
 
 export const fluxoDaConversa = (

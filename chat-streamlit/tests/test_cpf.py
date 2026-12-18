@@ -39,6 +39,19 @@ class Tabela(unittest.TestCase):
         texto = "Protocolo MT-4F2A, telefone 99999-8888, 192"
         self.assertEqual(logica.mascarar_cpf(texto), texto)
 
+    def test_variacoes_de_separador_da_tabela_comum(self):
+        for caso in CASOS["mascaramento"]["casos"]:
+            with self.subTest(caso):
+                saida = logica.mascarar_cpf(f"veja {caso} ok")
+                self.assertIn(MASCARA, saida)
+                self.assertFalse(re.search(r"\d{3}", saida.replace(MASCARA, "")), saida)
+
+    def test_telefone_protocolo_e_data_nao_mudam(self):
+        # O Streamlit é mais conservador que o backend: 3+3+3+2 dígitos que não fecham viram [CPF] na tela.
+        for caso in [c for c in CASOS["preservar"]["casos"] if c != "529.982.247-26"]:
+            with self.subTest(caso):
+                self.assertEqual(logica.mascarar_cpf(caso), caso)
+
     def test_cpf_no_meio_da_frase(self):
         self.assertEqual(logica.mascarar_cpf(f"meu cpf é {CPF}, ok"), f"meu cpf é {MASCARA}, ok")
 

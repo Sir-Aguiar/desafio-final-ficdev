@@ -30,8 +30,13 @@ export class ItemService {
   registrar(dados: NovoItem) {
     return this.itens.registrar(dados);
   }
-  consultar(protocolo: string, sessao: string, web = false) {
-    return this.itens.consultar(protocolo, sessao, web);
+  consultar(
+    protocolo: string,
+    sessao: string,
+    web = false,
+    titularRef?: string,
+  ) {
+    return this.itens.consultar(protocolo, sessao, web, titularRef);
   }
   fontes(id: string, busca: string) {
     return this.itens.fontes(id, busca);

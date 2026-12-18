@@ -61,7 +61,8 @@ Escopo deste arquivo: contrato de dados do schema (T0) e contrato do CPF no back
 
 ## Mascaramento `[CPF]` (F-118)
 
-- Backend: `mascararCpf()` e `mascarar()` em `backend/src/modules/ia/mascarar.ts`. Regex de candidato: `(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?!\d)`; troca por `[CPF]` só se passar nos dígitos verificadores. O que não passa segue para a regra de números longos (7+ dígitos viram espaço) e protocolo/telefone não são tocados.
+- Backend: `mascararCpf()` e `mascarar()` em `backend/src/modules/ia/mascarar.ts`. Algoritmo (QA-CPF-01): os grupos de dígitos do texto (sequências de `\d`) são ligados em correntes quando o que fica entre dois grupos são 1 a 4 separadores quaisquer entre espaço (inclusive vários e quebra de linha), `.`, `,`, `/`, `\`, `_`, hífen e travessões (U+2010 a U+2015, U+2212). Dentro de uma corrente, qualquer sequência de grupos vizinhos que some exatamente 11 dígitos e passe nos dígitos verificadores vira `[CPF]` (do primeiro ao último dígito; o separador fora do CPF fica). Cobre `529.982.247 - 25`, `529,982,247,25`, `5 2 9 9 8 2 2 4 7 2 5`, hífen/travessão unicode, `529.982.247-` + quebra de linha + `25`. Não trocam: telefone com forma de DDD + 9 dígitos (grupos 2+5+4, 2+4+5, 2+9), `MT-` colado antes da corrente (protocolo), data/hora (`:` não separa) e números com mais ou menos de 11 dígitos na corrente. O que não passa segue para a regra de números longos (7+ dígitos viram espaço).
+- O mesmo algoritmo está em `chat-streamlit/logica.py` (`mascarar_cpf`, exibe `***.***.***-NN` e, na dúvida 3+3+3+2, `[CPF]`) e no nó "Aplicar regras" do WF-06 (`mascararCpf`). Tabela comum em `backend/src/modules/titular/cpf-casos.json`: `mascaramento.casos` (13 variações que devem virar CPF mascarado, incluindo as 10 do QA) e `preservar.casos` (telefone, protocolo, data e dígitos soltos que não podem mudar). Testes: `mascarar.spec.ts`, `mascarar.qa-cpf.spec.ts`, `cpf-openai.spec.ts` (F-119, cada variação em chat, embedding e transcrição), `n8n/testes/wf06.cpf.test.mjs` e `chat-streamlit/tests/test_cpf.py`.
 - Onde o backend aplica: início de `ConversaService.responder` (fora da etapa do CPF), `fluxoN8n` (texto enviado ao n8n, WF-01 e WF-06), `avancar` (estado da conversa: município, relato, medicamento, nome), `novoItem` (o que é gravado), complemento, e a última barreira em `GeracaoService`, `EmbeddingService` e `IaService` (todo corpo à OpenAI).
 - n8n e Streamlit: o texto que já chega ao backend é mascarado ali. O que o n8n ou o Streamlit guardar por conta própria (histórico, `localStorage`, log, execução salva) precisa aplicar a mesma regra e a tabela de `cpf-casos.json`/`mascarar.spec.ts`.
 
@@ -148,9 +149,20 @@ O resumo do recebimento guarda `titular_ref`, `cpf_status` e `cpf_mascara` (nunc
 
 `chatbot:wa:conversa:{sessaoRef}` guarda o estado da conversa (com `titularRef`, `cpfMascara`, `cpfStatus`, `cpfTentativas`, nunca o CPF). Nenhuma chave nova. A limpeza por titular (F-112) é da T4.
 
+## Consulta por protocolo + CPF (F-104, CA-CR-10, M1; QA-CPF-02)
+
+Vale no chat web e no WhatsApp, igual, pelo mesmo `ConversaService`.
+
+1. Menu `4`, "quero consultar" ou o protocolo no texto levam ao passo `protocolo` (pede o número). O texto digitado segue para o passo novo `consulta_cpf`, sem consultar nada: o bot não diz se o protocolo existe. O protocolo fica em `conversa.protocoloConsulta` (nunca o CPF).
+2. No passo `consulta_cpf` o backend lê a mensagem por regra fixa (como a etapa `cpf`: nada vai ao n8n, à OpenAI nem ao RAG; o texto não é mascarado porque é o CPF, e não é registrado na trilha). CPF válido: consulta com protocolo + CPF. "não tenho", "pular", "prefiro não informar" (com ou sem pontuação): consulta só com o protocolo (processos antigos). CPF inválido: pede de novo, sem consultar e sem contar tentativa.
+3. A comparação é pelo titular: o CPF vira o hash HMAC, acha o `Titular`, e a consulta só abre se `Processo.titularRef` for o mesmo. Processo identificado com CPF errado, ausente ou protocolo inexistente: a mesma resposta, `Não encontrei um registro com esse protocolo e CPF. Confira os dados e tente de novo pelo menu.` Processo sem titular (antigos, anônimos): continua só por protocolo, como na M1 (WhatsApp: só da própria conversa; web: qualquer sessão).
+4. Bloqueio: 5 respostas "não encontrei" para o mesmo par sessão + protocolo bloqueiam a consulta por 15 minutos (Redis `chatbot:wa:consulta:{sessaoRef}:{PROTOCOLO}`, contador com TTL; protocolo fora do formato `MT-...` conta em `invalido`). Bloqueada, até o CPF certo recebe `Muitas tentativas para esse protocolo. Aguarde alguns minutos para tentar de novo.` O bloqueio vale mesmo para protocolo inexistente (não revela a existência). Constantes em `conversa.service.ts` (`TENTATIVAS_CONSULTA`, `BLOQUEIO_CONSULTA_SEGUNDOS`).
+5. Contrato com o n8n: o WF-06 nunca chama a ferramenta `consultar`; ele responde o pedido do CPF e devolve `passo = consulta_cpf` com `protocoloConsulta`. O endpoint `POST /chatbot/ferramentas/consultar` continua existindo, mas sem CPF só devolve processo sem titular. Novo valor de `passo`: `consulta_cpf` (schema de `orquestracao.ts`, trilha e WF-06).
+6. O CPF existe só na memória do turno (`Passo.cpf`); não vai a log, trilha (o passo `consulta_cpf` não gera `CS.PASSO`), estado ou banco. Falta o complemento com CPF e o desbloqueio manual.
+
 ## O que NÃO está nesta fatia (T1)
 
-- Consulta e complemento por protocolo + CPF (F-104): o comando `consultar`/`complementar` continua só por protocolo; o texto livre com CPF é mascarado antes de gravar.
+- Complemento por protocolo + CPF (F-104, parte do complemento): o comando `complementar` continua só por protocolo e sessão; o texto livre com CPF é mascarado antes de gravar. A CONSULTA por protocolo + CPF foi feita na correção do QA-CPF-02 (seção abaixo).
 - Reaproveitar o CPF na mesma sessão (RF-CP-11) e a pergunta "o pedido é para você?" (RF-CP-07).
 - Confirmação "termina em NN" antes de gravar o titular (CB-CP-10): hoje o titular é gravado e o cidadão vê a máscara na resposta, com `cancelar` para recomeçar. Um titular digitado errado fica sem processo (a T4 deve tratar titular órfão).
 - Endpoint de limpeza do `chatbot_hml` (F-112/F-117, parte da limpeza) e rotação de chave.

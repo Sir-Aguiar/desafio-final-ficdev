@@ -13,9 +13,13 @@ CATEGORIAS = {"image": "IMAGEM", "audio": "AUDIO", "video": "VIDEO"}
 EXTENSOES = ["jpg", "jpeg", "png", "webp", "mp3", "wav", "ogg", "m4a", "mp4", "webm", "3gp"]
 
 
-# Candidato a CPF (mesmo regex do backend `mascarar.ts`): 11 dígitos, com ponto, hífen ou espaço opcionais.
-_CANDIDATO_CPF = re.compile(r"(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?!\d)")
-_FORMATO_CPF = re.compile(r"\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}")
+# Mesmo algoritmo de backend/src/modules/ia/mascarar.ts e do WF-06 (tabela: backend/src/modules/titular/cpf-casos.json):
+# grupos de dígitos vizinhos, ligados por 1 a 4 separadores (espaço, ponto, vírgula, barra, hífen, travessão,
+# sublinhado, quebra de linha), que somam 11 dígitos. Protocolo MT- e telefone (2+5+4, 2+4+5, 2+9) não são CPF.
+_SEPARADOR_CPF = re.compile(r"[\s.,/\\_\-\u2010-\u2015\u2212]{1,4}")
+_FORMA_TELEFONE = [[2, 5, 4], [2, 4, 5], [2, 9]]
+_PROTOCOLO_ANTES = re.compile(r"\bMT-$", re.IGNORECASE)
+_FORMATO_CPF = re.compile(r"[0-9]{3}[.\s-]?[0-9]{3}[.\s-]?[0-9]{3}[.\s-]?[0-9]{2}")
 CPF_OCULTO = "[CPF]"
 
 
@@ -23,7 +27,7 @@ def cpf_valido(texto: str) -> bool:
     """Mesma regra do backend (docs/contrato-cpf.md): 11 dígitos, não repetidos, verificadores certos."""
     if not _FORMATO_CPF.fullmatch(texto.strip()):
         return False
-    d = [int(c) for c in re.sub(r"\D", "", texto)]
+    d = [int(c) for c in re.sub(r"[^0-9]", "", texto)]
     if len(d) != 11 or len(set(d)) == 1:
         return False
     d9 = (sum(d[i] * (10 - i) for i in range(9)) * 10 % 11) % 10
@@ -31,14 +35,53 @@ def cpf_valido(texto: str) -> bool:
     return d[9] == d9 and d[10] == d10
 
 
+def _correntes(texto: str) -> list[list[re.Match]]:
+    resultado: list[list[re.Match]] = []
+    atual: list[re.Match] = []
+    for m in re.finditer(r"[0-9]+", texto):
+        if atual and not _SEPARADOR_CPF.fullmatch(texto[atual[-1].end():m.start()]):
+            resultado.append(atual)
+            atual = []
+        atual.append(m)
+    if atual:
+        resultado.append(atual)
+    return resultado
+
+
 def mascarar_cpf(texto: str) -> str:
-    """CPF válido vira ***.***.***-NN; candidato que não fecha (dúvida) vira [CPF]. Nunca devolve o número."""
-
-    def trocar(m: re.Match) -> str:
-        digitos = re.sub(r"\D", "", m.group(0))
-        return f"***.***.***-{digitos[9:]}" if cpf_valido(digitos) else CPF_OCULTO
-
-    return _CANDIDATO_CPF.sub(trocar, texto)
+    """CPF válido vira ***.***.***-NN; na dúvida (3+3+3+2 ou 11 dígitos que não fecham) vira [CPF]."""
+    trocas: list[tuple[int, int, str]] = []
+    for corrente in _correntes(texto):
+        if _PROTOCOLO_ANTES.search(texto[: corrente[0].start()]):
+            continue
+        i = 0
+        while i < len(corrente):
+            soma = 0
+            fim = None
+            for j in range(i, len(corrente)):
+                soma += len(corrente[j].group())
+                if soma >= 11:
+                    fim = j if soma == 11 else None
+                    break
+            if fim is None:
+                i += 1
+                continue
+            grupos = corrente[i : fim + 1]
+            tamanhos = [len(g.group()) for g in grupos]
+            digitos = "".join(g.group() for g in grupos)
+            if tamanhos in _FORMA_TELEFONE:
+                i += 1
+            elif cpf_valido(digitos):
+                trocas.append((grupos[0].start(), grupos[-1].end(), f"***.***.***-{digitos[9:]}"))
+                i = fim + 1
+            elif tamanhos in ([3, 3, 3, 2], [11]):
+                trocas.append((grupos[0].start(), grupos[-1].end(), CPF_OCULTO))
+                i = fim + 1
+            else:
+                i += 1
+    for inicio, fim, troca in reversed(trocas):
+        texto = texto[:inicio] + troca + texto[fim:]
+    return texto
 
 
 def nova_sessao() -> str:

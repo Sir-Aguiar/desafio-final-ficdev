@@ -148,8 +148,17 @@ describe('ConversaService', () => {
     });
     await enviar('menu');
     await enviar('4');
-    await expect(enviar('mt-abc')).resolves.toContain('Situação: Em análise.');
-    expect(itens.consultar).toHaveBeenCalledWith('MT-ABC', 'sessao', false);
+    await expect(enviar('mt-abc')).resolves.toContain('CPF do titular');
+    expect(itens.consultar).not.toHaveBeenCalled();
+    await expect(enviar('não tenho')).resolves.toContain(
+      'Situação: Em análise.',
+    );
+    expect(itens.consultar).toHaveBeenCalledWith(
+      'MT-ABC',
+      'sessao',
+      false,
+      undefined,
+    );
   });
 
   describe('web', () => {
@@ -185,7 +194,12 @@ describe('ConversaService', () => {
         justificativa: 'Maria Teste',
       });
       const resposta = await servico.consultar('web-1', 'MT-ABC123', true);
-      expect(itens.consultar).toHaveBeenCalledWith('MT-ABC123', 'web-1', true);
+      expect(itens.consultar).toHaveBeenCalledWith(
+        'MT-ABC123',
+        'web-1',
+        true,
+        undefined,
+      );
       expect(resposta).toContain('Situação: Respondida.');
       expect(resposta).toContain('17/12/2026');
       expect(resposta).toContain('Texto público');

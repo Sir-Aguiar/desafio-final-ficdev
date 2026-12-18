@@ -33,6 +33,7 @@ import {
   avisoComPergunta,
   AVISO_TRIAGEM,
   avisoSomenteTexto,
+  PEDIDO_CPF_CONSULTA,
   emColeta,
   MENU,
   normalizar,
@@ -72,7 +73,16 @@ const PERGUNTA_NUMERO =
 /** No web não há número do cidadão: pergunta-se o telefone (RF-61). */
 const PERGUNTA_TELEFONE_WEB =
   'Qual telefone com DDD? Por exemplo: 65 99999-0000.';
-const CONSULTA_NAO_ENCONTRADA = 'Não encontrei um registro com esse protocolo.';
+/** Resposta única da consulta: igual para protocolo inexistente, CPF errado ou ausente (CA-CR-10). */
+const CONSULTA_NAO_ENCONTRADA =
+  'Não encontrei um registro com esse protocolo e CPF. Confira os dados e tente de novo pelo menu.';
+const CONSULTA_BLOQUEADA =
+  'Muitas tentativas para esse protocolo. Aguarde alguns minutos para tentar de novo.';
+/** Tentativas erradas por sessão e protocolo antes do bloqueio, e quanto tempo dura. */
+export const TENTATIVAS_CONSULTA = 5;
+export const BLOQUEIO_CONSULTA_SEGUNDOS = 15 * 60;
+const chaveDaConsulta = (sessaoRef: string, protocolo: string) =>
+  `chatbot:wa:consulta:${sessaoRef}:${/^[0-9A-Z-]{1,60}$/.test(protocolo) ? protocolo : 'invalido'}`;
 const CONTINGENCIA = 'Estou com uma instabilidade. Responda pelo menu.';
 const SEM_DUVIDAS = 'Não consigo responder dúvidas agora. Tente mais tarde.';
 
@@ -278,25 +288,33 @@ export class ConversaService {
 
       // Etapa do CPF: regra fixa no backend. Nada vai ao n8n, à OpenAI nem ao RAG.
       const noCpf = !urgente && !gravado && atual?.passo === 'cpf';
+      // Consulta de protocolo (F-104): protocolo e CPF também são lidos por regra fixa.
+      const naConsulta =
+        !urgente &&
+        !gravado &&
+        (atual?.passo === 'protocolo' || atual?.passo === 'consulta_cpf');
       // Fora da etapa, o CPF digitado vira [CPF] antes de seguir ao n8n, ao banco ou ao log.
-      const entrada = texto === null || noCpf ? texto : mascararCpf(texto);
+      const entrada =
+        texto === null || noCpf || naConsulta ? texto : mascararCpf(texto);
       let { conversa, resposta } = urgente
         ? { conversa: fixo.conversa, resposta: fixo.resposta }
         : (gravado ??
           (noCpf
             ? await this.passoCpf(atual, fixo)
-            : noEncaminhamento
-              ? this.passoEncaminhamento(atual, fixo)
-              : await this.conduzir(
-                  sessaoRef,
-                  atual,
-                  entrada,
-                  duvida,
-                  orquestrar,
-                  destino,
-                  web,
-                  turno,
-                )));
+            : naConsulta
+              ? await this.passoConsulta(sessaoRef, atual, fixo, web)
+              : noEncaminhamento
+                ? this.passoEncaminhamento(atual, fixo)
+                : await this.conduzir(
+                    sessaoRef,
+                    atual,
+                    entrada,
+                    duvida,
+                    orquestrar,
+                    destino,
+                    web,
+                    turno,
+                  )));
       // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
       if (!urgente && !gravado)
         ({ conversa, resposta } = (await this.jaRegistrado(
@@ -509,15 +527,30 @@ export class ConversaService {
     return protocolo;
   }
 
-  /** O repositório projeta somente campos autorizados para este canal. */
-  async consultar(sessaoRef: string, protocolo: string, web = false) {
+  /**
+   * O repositório projeta somente campos autorizados para este canal. Processo identificado exige o CPF do
+   * titular (comparado pelo hash); processo antigo, sem titular, segue só pelo protocolo. Protocolo
+   * inexistente, CPF errado e CPF ausente dão a mesma resposta e contam como tentativa errada.
+   */
+  async consultar(
+    sessaoRef: string,
+    protocolo: string,
+    web = false,
+    cpf?: string,
+  ) {
+    const chave = chaveDaConsulta(sessaoRef, protocolo);
+    const erradas = Number((await this.redis.client.get(chave)) ?? 0);
+    if (erradas >= TENTATIVAS_CONSULTA) return CONSULTA_BLOQUEADA;
+    const titular = cpf ? await this.titulares?.buscarPorCpf(cpf) : null;
     const item = /^MT-[0-9A-Z]{1,40}$/.test(protocolo)
-      ? await this.itens.consultar(protocolo, sessaoRef, web)
+      ? await this.itens.consultar(protocolo, sessaoRef, web, titular?.ref)
       : null;
-    if (!item)
-      return web
-        ? CONSULTA_NAO_ENCONTRADA
-        : 'Não encontrei um registro com esse protocolo para este número.';
+    if (!item) {
+      const total = await this.redis.client.incr(chave);
+      if (total === 1)
+        await this.redis.client.expire(chave, BLOQUEIO_CONSULTA_SEGUNDOS);
+      return CONSULTA_NAO_ENCONTRADA;
+    }
     const data = item.atualizadoEm.toLocaleString('pt-BR', {
       timeZone: 'America/Cuiaba',
       dateStyle: 'short',
@@ -549,11 +582,7 @@ export class ConversaService {
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
     const consulta = /^consultar\s+(MT-\S*)$/i.exec(texto?.trim() ?? '');
     if (consulta) {
-      const resposta = await this.consultar(
-        sessaoRef,
-        consulta[1].toUpperCase(),
-        web,
-      ).catch(() => 'Não consegui consultar agora. Tente novamente.');
+      // O CPF é pedido por regra fixa no passo seguinte (F-104); nada é consultado sem ele.
       turno?.add({
         no: 'CS.CONSULTA_PROTOCOLO',
         macroetapa: 'CONSULTA_ACERVO',
@@ -561,7 +590,14 @@ export class ConversaService {
         desfecho: 'CONSULTADO',
         decisao: 'CONSULTAR_PROTOCOLO',
       });
-      return { conversa: atual, resposta };
+      return {
+        conversa: {
+          passo: 'consulta_cpf',
+          protocoloConsulta: consulta[1].toUpperCase().slice(0, 60),
+          atualizadoEm: Date.now(),
+        },
+        resposta: PEDIDO_CPF_CONSULTA,
+      };
     }
     // Complementos nunca seguem ao modelo ou a um fluxo de classificação.
     if (texto && /^complementar\b/i.test(texto.trim())) {
@@ -695,6 +731,41 @@ export class ConversaService {
     }
   }
 
+  /**
+   * Etapas do protocolo e do CPF da consulta: regra fixa no backend, nada vai ao n8n, à OpenAI nem ao RAG.
+   * O CPF existe só aqui, em memória, e só é comparado pelo hash do titular.
+   */
+  private async passoConsulta(
+    sessaoRef: string,
+    atual: Conversa | null,
+    fixo: Passo | null,
+    web: boolean,
+  ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    if (!fixo) return { conversa: atual, resposta: avisoSomenteTexto(atual) };
+    if (fixo.acao === 'responder')
+      return { conversa: fixo.conversa, resposta: fixo.resposta };
+    if (fixo.acao !== 'consultar')
+      return { conversa: atual, resposta: CONTINGENCIA };
+    try {
+      return {
+        conversa: fixo.conversa,
+        resposta: await this.consultar(
+          sessaoRef,
+          fixo.protocolo,
+          web,
+          fixo.cpf,
+        ),
+      };
+    } catch (erro) {
+      this.registrarFalha('consultar', erro);
+      return {
+        conversa: atual,
+        resposta:
+          'Não consegui consultar agora. Envie o CPF de novo ou "cancelar".',
+      };
+    }
+  }
+
   /** Há arquivo de encaminhamento (imagem) guardado nesta coleta, ainda sem processo? */
   private temEncaminhamento(sessaoRef: string): Promise<boolean> {
     return this.anexos
@@ -758,21 +829,8 @@ export class ConversaService {
     if (passo.acao === 'cpf') return this.passoCpf(passo.conversa, passo);
     if (passo.acao === 'registrar')
       return this.registrar(sessaoRef, passo, destino, turno);
-    if (passo.acao === 'consultar') {
-      try {
-        return {
-          conversa: passo.conversa,
-          resposta: await this.consultar(sessaoRef, passo.protocolo, web),
-        };
-      } catch (erro) {
-        this.registrarFalha('consultar', erro);
-        return {
-          conversa: { passo: 'protocolo', atualizadoEm: Date.now() },
-          resposta:
-            'Não consegui consultar agora. Envie o protocolo de novo ou "cancelar".',
-        };
-      }
-    }
+    if (passo.acao === 'consultar')
+      return this.passoConsulta(sessaoRef, atual, passo, web);
     return { conversa: passo.conversa, resposta: passo.resposta };
   }
 
@@ -1024,6 +1082,7 @@ export class ConversaService {
     if (
       conversa &&
       conversa.passo !== 'cpf' &&
+      conversa.passo !== 'consulta_cpf' &&
       conversa.passo !== 'encaminhamento'
     ) {
       turno.add({

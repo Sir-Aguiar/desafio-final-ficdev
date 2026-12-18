@@ -50,7 +50,7 @@ test('três inválidos oferecem seguir sem CPF; 1 recusa; 2 volta ao menu; sem f
   assert.equal(regras({ ...soli, cpfTentativas: 3 }, 'qualquer coisa').conversa.passo, 'cpf');
 });
 
-for (const frase of ['prefiro não informar', 'Não quero informar', 'recuso', 'sem cpf', 'pular', 'prefiro nao']) {
+for (const frase of ['prefiro não informar', 'Não quero informar', 'recuso', 'sem cpf', 'pular', 'prefiro nao', 'Prefiro não informar.', 'Prefiro não informar!', 'pular.']) {
   test(`recusa "${frase}" vira RECUSADO, só informativo`, () => {
     const saida = regras({ passo: 'cpf', fluxo: 'manifestacao', tipo: 'Reclamação' }, frase);
     assert.deepEqual(saida.conversa, { passo: 'menu', cpfStatus: 'RECUSADO' });
@@ -144,5 +144,38 @@ test('api_outbox e envelopes do chatbot_hml recusam CPF (schema idempotente)', (
     assert.match(sql, new RegExp(`\\('${t}', '\\w+'\\)`), t);
   assert.match(sql, /IF NOT EXISTS \(\s*SELECT FROM pg_constraint/);
   assert.match(sql, /NOT VALID/);
+  // QA-CPF-03: só a chave cpf e ddd.ddd.ddd-dd; número de 11 dígitos (telefone) não é CPF.
+  assert.doesNotMatch(sql, /IN \('string', 'number'\)/);
+  assert.match(sql, /\\d\{3\}\\\.\\d\{3\}\\\.\\d\{3\}-\\d\{2\}/);
+  // QA-CPF-03: só a chave cpf e ddd.ddd.ddd-dd; número de 11 dígitos (telefone) não é CPF.
+  assert.doesNotMatch(sql, /IN \('string', 'number'\)/);
+  assert.match(sql, /\\d\{3\}\\\.\\d\{3\}\\\.\\d\{3\}-\\d\{2\}/);
   for (const [nome, w] of Object.entries(workflows)) assert.ok(!/"cpf"|\bcpf\s*:/i.test(JSON.stringify(w).replace(/cpf[A-Za-z]+|[A-Za-z_]+cpf/gi, '')) || nome === 'WF-06', nome);
+});
+
+// QA-CPF-01: a mesma tabela do backend (cpf-casos.json) vale para o mascaramento do WF-06.
+test('mascaramento: variações de separador viram [CPF]; telefone, protocolo e data ficam', () => {
+  const fora = { passo: 'texto', fluxo: 'manifestacao', tipo: 'Elogio', municipio: 'Sinop' };
+  for (const caso of casos.mascaramento.casos) {
+    const saida = regras(fora, `veja ${caso} ok`);
+    assert.ok(!/\d/.test(saida.conversa.texto), caso);
+    assert.match(saida.conversa.texto, /\[CPF\]/, caso);
+  }
+  for (const caso of casos.preservar.casos)
+    assert.equal(regras(fora, caso).conversa.texto, caso, caso);
+});
+
+// QA-CPF-02 (F-104, CA-CR-10): o n8n nunca consulta sozinho; pede o CPF e deixa a regra fixa ao NestJS.
+test('consulta de protocolo pede o CPF e não chama ferramenta nem IA', () => {
+  for (const [passo, texto] of [['protocolo', 'MT-ABC123'], ['menu', 'quero consultar MT-ABC123']]) {
+    const saida = regras({ passo }, texto);
+    assert.equal(saida.ferramenta, undefined, texto);
+    assert.equal(saida.conversa.passo, 'consulta_cpf', texto);
+    assert.equal(saida.conversa.protocoloConsulta, 'MT-ABC123', texto);
+    assert.match(saida.resposta, /CPF do titular/);
+  }
+  const defesa = regras({ passo: 'consulta_cpf', protocoloConsulta: 'MT-ABC123' }, '529.982.247-25');
+  assert.equal(defesa.ferramenta, undefined);
+  assert.equal(defesa.conversa.passo, 'consulta_cpf');
+  assert.ok(!JSON.stringify(defesa).includes('52998224725'));
 });

@@ -6,6 +6,8 @@ const casos = JSON.parse(
 ) as {
   validos: { entrada: string; digitos: string }[];
   invalidos: { entrada: string; motivo: string }[];
+  mascaramento: { casos: string[] };
+  preservar: { casos: string[] };
 };
 
 describe('CPF (F-101)', () => {

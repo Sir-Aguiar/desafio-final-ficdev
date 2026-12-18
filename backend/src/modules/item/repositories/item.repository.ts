@@ -30,6 +30,8 @@ export abstract class ItemRepository {
     protocolo: string,
     sessaoRef: string,
     web?: boolean,
+    /** Titular achado pelo CPF digitado. Processo com titular só abre para ele. */
+    titularRef?: string,
   ): Promise<ConsultaPublica | null>;
   abstract pedirComplemento(
     id: string,

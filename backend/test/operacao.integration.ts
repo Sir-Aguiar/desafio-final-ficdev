@@ -1297,13 +1297,18 @@ describe('Operação no PostgreSQL', () => {
           undefined,
           { web },
         );
+      // F-104: a consulta pede o CPF; processo antigo (sem titular) segue só pelo protocolo ("não tenho").
+      const consulta = async (sessao = dados.sessaoRef) => {
+        expect(await enviar(consultar, sessao)).toContain('CPF do titular');
+        return enviar('não tenho', sessao);
+      };
       await itens.pedirComplemento(
         id,
         1,
         'Indique o documento faltante',
         autor,
       );
-      const aviso = await enviar(consultar);
+      const aviso = await consulta();
       const comando = aviso.match(/complementar MT-\w+ \d+/)?.[0];
       expect(comando).toBeTruthy();
       expect(await enviar(comando + ' Dado reservado', randomUUID())).toContain(
@@ -1318,7 +1323,7 @@ describe('Operação no PostgreSQL', () => {
         'PUBLICO-V1',
         autor,
       );
-      expect(await enviar(consultar)).not.toContain('PUBLICO-V1');
+      expect(await consulta()).not.toContain('PUBLICO-V1');
       await confirmar(id, autor, 'VIAVEL');
       const aprovado = await itens.decidir(
         id,
@@ -1331,22 +1336,20 @@ describe('Operação no PostgreSQL', () => {
         },
         autor,
       );
-      const retorno = await enviar(consultar);
+      const retorno = await consulta();
       expect(retorno).toContain('Último andamento');
       expect(retorno).toContain('PUBLICO-V1');
       expect(retorno).not.toMatch(
         /PRIVADO|Dado reservado|Sinop|Pessoa Fictícia|Relato sintético/,
       );
-      expect(
-        (await enviar(consultar, randomUUID())).includes('PUBLICO-V1'),
-      ).toBe(web);
+      expect((await consulta(randomUUID())).includes('PUBLICO-V1')).toBe(web);
       const editado = await itens.salvarTexto(
         id,
         aprovado.versao,
         'PUBLICO-V2',
         autor,
       );
-      const suspenso = await enviar(consultar);
+      const suspenso = await consulta();
       expect(suspenso).toContain('Em análise');
       expect(suspenso).not.toContain('PUBLICO');
       await itens.decidir(
@@ -1359,7 +1362,7 @@ describe('Operação no PostgreSQL', () => {
         },
         autor,
       );
-      expect(await enviar(consultar)).toContain('PUBLICO-V2');
+      expect(await consulta()).toContain('PUBLICO-V2');
     },
   );
 

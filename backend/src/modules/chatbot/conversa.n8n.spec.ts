@@ -89,6 +89,10 @@ function montar(
         ref: TITULAR_REF,
         mascara: '***.***.***-25',
       }),
+      buscarPorCpf: async () => ({
+        ref: TITULAR_REF,
+        mascara: '***.***.***-25',
+      }),
     } as unknown as TitularService,
   );
   const duvida = vi.fn<Duvida>(async () => 'resposta do acervo');
@@ -364,12 +368,31 @@ describe('conversa sem menu (WF-06)', () => {
     expect(itens.registrar).not.toHaveBeenCalled();
   });
 
-  it('consulta por protocolo só do próprio número', async () => {
+  it('consulta por protocolo pede o CPF do titular e só então consulta (F-104)', async () => {
     const { conversar, itens } = montar();
     await expect(conversar('quero consultar', 'mt-xyz')).resolves.toContain(
-      'Em análise',
+      'CPF do titular',
     );
-    expect(itens.consultar).toHaveBeenCalledWith('MT-XYZ', 'a', false);
+    expect(itens.consultar).not.toHaveBeenCalled();
+    await expect(conversar('529.982.247-25')).resolves.toContain('Em análise');
+    expect(itens.consultar).toHaveBeenCalledWith(
+      'MT-XYZ',
+      'a',
+      false,
+      TITULAR_REF,
+    );
+  });
+
+  it('consulta de protocolo antigo: "não tenho" consulta só pelo protocolo', async () => {
+    const { conversar, itens } = montar();
+    await conversar('quero consultar', 'mt-xyz');
+    await expect(conversar('não tenho')).resolves.toContain('Em análise');
+    expect(itens.consultar).toHaveBeenCalledWith(
+      'MT-XYZ',
+      'a',
+      false,
+      undefined,
+    );
   });
 
   it('encaminha a dúvida, mas nunca o texto de uma coleta', async () => {
