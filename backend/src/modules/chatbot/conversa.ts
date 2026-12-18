@@ -45,7 +45,10 @@ export type Conversa = {
     | 'resumo'
     | 'protocolo'
     // Consulta de protocolo: pede o CPF do titular por regra fixa (F-104, CA-CR-10).
-    | 'consulta_cpf';
+    | 'consulta_cpf'
+    // Documento de apoio depois do registro: CPF do titular e, depois, a imagem (por regra fixa).
+    | 'complemento_cpf'
+    | 'complemento_anexo';
   fluxo?: Fluxo;
   /** Ausente vale medicamento. Em outros cenários, `tipo` é a indicação médica. */
   cenario?: Cenario;
@@ -63,6 +66,8 @@ export type Conversa = {
   cpfStatus?: CpfStatusConversa;
   /** Protocolo digitado na consulta, à espera do CPF. Nunca o CPF. */
   protocoloConsulta?: string;
+  /** Processo já conferido pelo titular, à espera da imagem do documento de apoio. */
+  processoComplemento?: string;
   /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
   cpfTentativas?: number;
   /**
@@ -93,6 +98,8 @@ export type Passo = { conversa: Conversa } & (
   | { acao: 'registrar' }
   /** `cpf` só existe aqui, em memória: o serviço compara pelo hash do titular e descarta. */
   | { acao: 'consultar'; protocolo: string; cpf?: string }
+  /** Complemento com documento de apoio: mesma conferência do titular que a consulta. */
+  | { acao: 'documento'; protocolo: string; cpf?: string }
 );
 
 export const MENU = `Como posso ajudar? Responda com o número.
@@ -115,10 +122,10 @@ const ENCAMINHAMENTO_NAO_RECEBIDO =
   'Ainda não recebi o arquivo do documento. Escrever que tem o documento não vale: envie a foto ou responda "pular" ou "não tenho".';
 /** Demais cenários: o documento é de apoio, não bloqueia. */
 const SEM_DOCUMENTO_DE_APOIO =
-  'Certo, seguimos sem o documento de apoio. Você pode enviá-lo depois pelo complemento, com o protocolo e o CPF.';
+  'Certo, seguimos sem o documento de apoio. Depois de registrar, você pode enviá-lo: envie "complementar" e o protocolo (por exemplo, complementar MT-2026-0000001), informe o CPF do titular e mande a foto do documento.';
 /** RF-CR-13: explica a necessidade e o caminho do complemento; não inventa veredito. */
 const SEM_ENCAMINHAMENTO =
-  'Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois, pelo complemento com o protocolo e o CPF.';
+  'Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois: envie "complementar" e o protocolo (por exemplo, complementar MT-2026-0000001), informe o CPF do titular e mande a foto do documento.';
 const SEM_DOCUMENTO =
   /^(nao tenho|nao tenho agora|nao|sem documento|sem encaminhamento|depois|pular)$/;
 
@@ -130,6 +137,10 @@ const CPF_ESGOTADO = `Não consegui conferir o CPF em ${TENTATIVAS_CPF} tentativ
 2. Voltar ao menu`;
 export const PEDIDO_CPF_CONSULTA =
   'Para consultar, informe também o CPF do titular do pedido, só números. Ele não é repetido na conversa. Se o pedido for anterior à coleta do CPF e você não tem como informar, responda "não tenho". Para desistir, envie "cancelar".';
+export const PEDIDO_CPF_COMPLEMENTO =
+  'Para enviar o documento de apoio, informe o CPF do titular do pedido, só números. Ele não é repetido na conversa. Se o pedido for anterior à coleta do CPF e você não tem como informar, responda "não tenho". Para desistir, envie "cancelar".';
+export const PEDIDO_DOCUMENTO_COMPLEMENTO =
+  'Envie agora a foto do documento de apoio (só imagem; PDF não é aceito). Para desistir, envie "cancelar".';
 const RECUSA_CPF =
   /^(prefiro nao( informar)?|nao (quero|vou|desejo|prefiro)( informar)?|nao informar|recuso|nao tenho|sem cpf|pular)$/;
 const SEM_CPF =
@@ -269,6 +280,10 @@ ${solicitacao ? `${cenario.detalhe}: ${conversa.medicamento}\nMotivo` : 'Relato'
       return 'Informe o protocolo (começa com MT-).';
     case 'consulta_cpf':
       return PEDIDO_CPF_CONSULTA;
+    case 'complemento_cpf':
+      return PEDIDO_CPF_COMPLEMENTO;
+    case 'complemento_anexo':
+      return PEDIDO_DOCUMENTO_COMPLEMENTO;
     default:
       return MENU;
   }
@@ -288,7 +303,9 @@ export function avancar(
   // Fora da etapa do CPF, qualquer CPF digitado vira [CPF] antes de ir ao estado ou adiante.
   // Na consulta o CPF também é lido aqui, por regra fixa (F-104).
   const texto =
-    conversa.passo === 'cpf' || conversa.passo === 'consulta_cpf'
+    conversa.passo === 'cpf' ||
+    conversa.passo === 'consulta_cpf' ||
+    conversa.passo === 'complemento_cpf'
       ? bruto
       : mascararCpf(bruto);
   const comando = normalizar(texto);
@@ -326,7 +343,9 @@ export function avancar(
     const interrompida =
       coletando &&
       conversa.passo !== 'protocolo' &&
-      conversa.passo !== 'consulta_cpf';
+      conversa.passo !== 'consulta_cpf' &&
+      conversa.passo !== 'complemento_cpf' &&
+      conversa.passo !== 'complemento_anexo';
     return {
       conversa: vazia,
       acao: 'responder',
@@ -502,7 +521,8 @@ export function avancar(
           encaminhamento: 'anexado',
           operacaoId: randomUUID(),
         });
-      if (SEM_DOCUMENTO.test(comando))
+      // QA-CPF2-03: "pular." e "não tenho!" valem como "pular" e "não tenho".
+      if (SEM_DOCUMENTO.test(semPontuacao))
         return ir(
           {
             passo: 'resumo',
@@ -534,6 +554,20 @@ export function avancar(
         'Não consegui conferir esse CPF. Envie os 11 números do CPF ou "não tenho".\n\n',
       );
     }
+    case 'complemento_cpf': {
+      const protocolo = conversa.protocoloConsulta ?? '';
+      if (RECUSA_CPF.test(semPontuacao))
+        return { conversa: vazia, acao: 'documento', protocolo };
+      const cpf = normalizarCpf(bruto);
+      if (cpf) return { conversa: vazia, acao: 'documento', protocolo, cpf };
+      return ir(
+        {},
+        'Não consegui conferir esse CPF. Envie os 11 números do CPF ou "não tenho".\n\n',
+      );
+    }
+    case 'complemento_anexo':
+      // Só vale a imagem recebida: texto repete o pedido.
+      return ir({}, 'Ainda não recebi a imagem do documento.\n\n');
   }
 }
 

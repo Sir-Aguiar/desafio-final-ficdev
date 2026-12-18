@@ -71,6 +71,8 @@ export const PASSOS_CONVERSA = [
   'resumo',
   'protocolo',
   'consulta_cpf',
+  'complemento_cpf',
+  'complemento_anexo',
 ] as const;
 
 export type Canal = (typeof CANAIS)[number];

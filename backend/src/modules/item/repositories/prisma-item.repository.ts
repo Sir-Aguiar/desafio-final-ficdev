@@ -126,6 +126,14 @@ async function registrarErro(tx: Prisma.TransactionClient, item: Registro) {
   });
 }
 
+const SITUACOES_ABERTAS: readonly string[] = [
+  'RECEBIDO',
+  'EM_TRIAGEM',
+  'EM_ANALISE',
+  'EM_REVISAO',
+  'EM_CORRECAO',
+];
+
 function resumir(registro: Registro): ItemResumo {
   const { processo, tipo, municipio, processoId, textoResposta } = registro;
   let situacao = situacaoDoItem(
@@ -238,6 +246,24 @@ async function documentoDeApoioAnexado(
       where: { processoId, excluidoEm: null, tipo: 'IMAGEM' },
     })) > 0
   );
+}
+
+/**
+ * F-104 (CA-CR-10): processo identificado só abre para o titular; o antigo (sem titular) segue como antes
+ * (WhatsApp: só da própria conversa; web: qualquer sessão). Anônimo nunca abre.
+ */
+function podeAbrir(
+  item: {
+    sessaoRef: string | null;
+    processo: { modalidade: string | null; titularRef: string | null };
+  },
+  sessaoRef: string,
+  web: boolean,
+  titularRef?: string,
+): boolean {
+  if (item.processo.modalidade === 'ANONIMA') return false;
+  if (item.processo.titularRef) return item.processo.titularRef === titularRef;
+  return web || item.sessaoRef === sessaoRef;
 }
 
 @Injectable()
@@ -396,11 +422,7 @@ export class PrismaItemRepository implements ItemRepository {
         { isolationLevel: 'RepeatableRead' },
       ),
     );
-    if (!item || item.processo.modalidade === 'ANONIMA') return null;
-    // F-104 (CA-CR-10): processo identificado só abre para o titular; o antigo (sem titular) segue como antes.
-    if (item.processo.titularRef) {
-      if (item.processo.titularRef !== titularRef) return null;
-    } else if (!web && item.sessaoRef !== sessaoRef) return null;
+    if (!item || !podeAbrir(item, sessaoRef, web, titularRef)) return null;
     const p = item.processo;
     const publicada =
       resumir(item).situacao === situacoes.APROVADO
@@ -445,6 +467,103 @@ export class PrismaItemRepository implements ItemRepository {
       pendencias,
       minuta_resposta: liberada ? minutaParaWhatsapp(publicada.conteudo) : null,
     };
+  }
+
+  async localizarParaDocumento(
+    protocolo: string,
+    sessaoRef: string,
+    web = false,
+    titularRef?: string,
+  ) {
+    if (!sessaoRef || !protocolo) return null;
+    const item = await persistir(() =>
+      this.prisma.conteudoProcesso.findFirst({
+        where: { processo: { protocolo } },
+        select: {
+          sessaoRef: true,
+          tipo: true,
+          processoId: true,
+          processo: {
+            select: {
+              modalidade: true,
+              titularRef: true,
+              situacao: true,
+              servicoCategoria: {
+                select: {
+                  categoriaCodigo: true,
+                  servico: { select: { codigo: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    if (!item || !podeAbrir(item, sessaoRef, web, titularRef)) return null;
+    const p = item.processo;
+    return {
+      processoId: item.processoId,
+      aceitaDocumento:
+        p.servicoCategoria.categoriaCodigo === 'SOLICITACOES' &&
+        !!cenarioDoServico(p.servicoCategoria.servico.codigo),
+      aberto: SITUACOES_ABERTAS.includes(p.situacao),
+    };
+  }
+
+  /**
+   * Documento de apoio enviado depois do registro: o pré-veredito é refeito sem o motivo h (SES04: sai de
+   * retido). O que já foi gerado é descartado e o relógio (ou `gerar`) o refaz com o anexo. Auditado.
+   */
+  async documentoDeApoioRecebido(
+    id: string,
+    anexoIds: string[],
+    executorRef: string,
+  ) {
+    await persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUnique({
+          where: { processoId: id },
+          include: incluirAtual,
+        });
+        const ultima = item?.processo.versoesResposta[0];
+        if (!item || !ultima) return;
+        const d =
+          ultima.dicionario != null ? lerDicionario(item, ultima) : null;
+        const refeito = !!d?.pre_veredito;
+        if (d?.pre_veredito) {
+          const { pre_veredito: _anterior, ...resto } = d;
+          await tx.versaoRespostaProcesso.update({
+            where: { id: ultima.id },
+            data: { dicionario: resto },
+          });
+          await tx.conteudoProcesso.update({
+            where: { processoId: id },
+            data: {
+              preVereditoTentativas: 0,
+              preVereditoErro: null,
+              preVereditoProximaEm: null,
+            },
+          });
+        }
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: `documento-apoio:${id}:${anexoIds.join(',')}`,
+            referenciaId: id,
+            referenciaTipo: 'SOLICITACAO',
+            etapa: 'RECEPCAO',
+            executorTipo: 'SISTEMA',
+            resultado: 'CONCLUIDA',
+            decisao: 'DOCUMENTO_DE_APOIO_ANEXADO',
+            detalhe: {
+              origem: executorRef,
+              anexos: anexoIds.length,
+              preVereditoRefeito: refeito,
+            },
+          },
+        });
+      }),
+    );
   }
 
   async fontes(id: string, busca: string) {
@@ -972,6 +1091,8 @@ export class PrismaItemRepository implements ItemRepository {
         const atual = texto ? { ...ultima, conteudo: texto } : ultima;
         const base =
           ultima.dicionario != null ? lerDicionario(item, ultima) : null;
+        // Outro processo já gerou um pré-veredito concluído enquanto este esperava a trava: não sobrescreve.
+        if (base?.pre_veredito && base.pre_veredito.sugestao !== null) return;
         const completo = dicionarioSchema.safeParse(
           base
             ? {
@@ -1011,16 +1132,21 @@ export class PrismaItemRepository implements ItemRepository {
               }
             : { preVereditoErro: null, preVereditoProximaEm: null },
         });
+        const chaveOk = `previeredito:${id}:${ultima.numero}:${tentativas}:ok`;
         await tx.eventoAuditoria.create({
           data: {
             // Retido (sem veredito e sem falha): a chave leva a hora, porque o item é refeito quando o anexo chega.
-            chave: `previeredito:${id}:${ultima.numero}:${tentativas}:${
-              falha
-                ? 'f'
-                : pre.sugestao === null
-                  ? `ret${agora.getTime()}`
-                  : 'ok'
-            }`,
+            // Refeito depois do documento de apoio (complemento): o `ok` anterior existe, então também leva a hora.
+            chave: falha
+              ? `previeredito:${id}:${ultima.numero}:${tentativas}:f`
+              : pre.sugestao === null
+                ? `previeredito:${id}:${ultima.numero}:${tentativas}:ret${agora.getTime()}`
+                : (await tx.eventoAuditoria.findUnique({
+                      where: { chave: chaveOk },
+                      select: { id: true },
+                    }))
+                  ? `${chaveOk}${agora.getTime()}`
+                  : chaveOk,
             referenciaId: id,
             referenciaTipo:
               item.processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES'

@@ -5,6 +5,8 @@ export const AVISOS_ANEXO = {
   sem_coleta:
     'Só recebo arquivos durante uma solicitação ou manifestação. Envie "menu" para começar uma.',
   responder_antes: 'Responda a pergunta atual e depois envie o arquivo.',
+  so_imagem:
+    'Para o documento de apoio só aceito imagem (foto). PDF, vídeo e áudio não valem. Envie a foto ou "cancelar".',
   denuncia:
     'Fotos e vídeos não são aceitos em denúncia por enquanto. Descreva em texto ou envie um áudio.',
   DOWNLOAD:

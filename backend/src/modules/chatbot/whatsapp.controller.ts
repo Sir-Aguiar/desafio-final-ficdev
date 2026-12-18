@@ -69,6 +69,10 @@ const mensagens = z.object({
 const AVISO_ESPERA_MS = 7_000;
 const AVISO_ESPERA = 'Recebi sua mensagem. Já respondo.';
 
+/** PDF e outros arquivos: só vale foto (imagem). */
+const AVISO_DOCUMENTO =
+  'Só aceito imagem como documento. Não consigo ler PDF nem outros arquivos: envie uma foto do documento.';
+
 const midias = new Set([
   'audio',
   'voice',
@@ -161,7 +165,10 @@ export class WhatsappController {
     midia: NonNullable<ReturnType<typeof midiaAnexavel>>,
     canal: { versao: string; token: string },
   ) {
-    const situacao = await this.conversa.situacaoParaAnexo(sessaoRef);
+    const situacao = await this.conversa.situacaoParaAnexo(
+      sessaoRef,
+      midia.categoria,
+    );
     if (situacao !== 'ok') return AVISOS_ANEXO[situacao];
     const inicio = Date.now();
     const resultado = await this.anexos.receberDaMeta({
@@ -171,8 +178,10 @@ export class WhatsappController {
       mediaId: midia.mediaId,
       canal,
     });
-    if (resultado.ok) await this.conversa.conciliarAnexo(sessaoRef, inicio);
-    return resultado.ok ? ANEXO_RECEBIDO : AVISOS_ANEXO[resultado.motivo];
+    if (!resultado.ok) return AVISOS_ANEXO[resultado.motivo];
+    return (
+      (await this.conversa.conciliarAnexo(sessaoRef, inicio)) ?? ANEXO_RECEBIDO
+    );
   }
 
   /** Áudio do cidadão: baixa, transcreve e responde como se fosse texto. */
@@ -320,19 +329,21 @@ export class WhatsappController {
                   { versao, token: acesso },
                   hmlKey,
                 )
-              : anexavel && !legendaUrgente
-                ? await this.receberAnexo(sessionId, messageId, anexavel, {
-                    versao,
-                    token: acesso,
-                  })
-                : await this.conversa.responder(
-                    sessionId,
-                    messageId,
-                    texto ?? null,
-                    duvida,
-                    orquestrar,
-                    msg.from,
-                  );
+              : msg.type === 'document' && texto === undefined
+                ? await this.conversa.avisarAudio(sessionId, AVISO_DOCUMENTO)
+                : anexavel && !legendaUrgente
+                  ? await this.receberAnexo(sessionId, messageId, anexavel, {
+                      versao,
+                      token: acesso,
+                    })
+                  : await this.conversa.responder(
+                      sessionId,
+                      messageId,
+                      texto ?? null,
+                      duvida,
+                      orquestrar,
+                      msg.from,
+                    );
           } catch {
             await redis.del(chave);
             throw new BadGatewayException('Falha no workflow de atendimento.');

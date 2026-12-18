@@ -33,6 +33,22 @@ export abstract class ItemRepository {
     /** Titular achado pelo CPF digitado. Processo com titular só abre para ele. */
     titularRef?: string,
   ): Promise<ConsultaPublica | null>;
+  /** Complemento com documento de apoio: acha o processo com a mesma regra de titular da consulta. */
+  abstract localizarParaDocumento(
+    protocolo: string,
+    sessaoRef: string,
+    web?: boolean,
+    titularRef?: string,
+  ): Promise<{
+    processoId: string;
+    aceitaDocumento: boolean;
+    aberto: boolean;
+  } | null>;
+  abstract documentoDeApoioRecebido(
+    id: string,
+    anexoIds: string[],
+    executorRef: string,
+  ): Promise<void>;
   abstract pedirComplemento(
     id: string,
     versao: number,

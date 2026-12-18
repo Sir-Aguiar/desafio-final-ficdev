@@ -131,7 +131,7 @@ describe.each(['whatsapp', 'web'] as const)(
       const { conversar, enviar, itens, servico } = montar(canal);
       await conversar(...ATE_O_TELEFONE);
       const resposta = await enviar('não tenho');
-      expect(resposta).toContain('complemento com o protocolo e o CPF');
+      expect(resposta).toContain('informe o CPF do titular e mande a foto do documento');
       expect(resposta).toContain('Encaminhamento anexado: pendente');
       expect(resposta).not.toContain('Tem encaminhamento');
       await expect(enviar('1')).resolves.toContain('MT-ABC123');

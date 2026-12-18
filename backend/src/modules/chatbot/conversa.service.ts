@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
+import { PreVereditoService } from '../item/pre-veredito.service.js';
 import {
   cenarios,
   exigeEncaminhamento,
@@ -34,6 +35,8 @@ import {
   AVISO_TRIAGEM,
   avisoSomenteTexto,
   PEDIDO_CPF_CONSULTA,
+  PEDIDO_CPF_COMPLEMENTO,
+  PEDIDO_DOCUMENTO_COMPLEMENTO,
   emColeta,
   MENU,
   normalizar,
@@ -173,6 +176,9 @@ export class ConversaService {
     @Optional()
     @Inject(TitularService)
     private readonly titulares?: TitularService,
+    @Optional()
+    @Inject(PreVereditoService)
+    private readonly pre?: PreVereditoService,
   ) {}
 
   /**
@@ -291,7 +297,10 @@ export class ConversaService {
       const naConsulta =
         !urgente &&
         !gravado &&
-        (atual?.passo === 'protocolo' || atual?.passo === 'consulta_cpf');
+        (atual?.passo === 'protocolo' ||
+          atual?.passo === 'consulta_cpf' ||
+          atual?.passo === 'complemento_cpf' ||
+          atual?.passo === 'complemento_anexo');
       // Fora da etapa, o CPF digitado vira [CPF] antes de seguir ao n8n, ao banco ou ao log.
       const entrada =
         texto === null || noCpf || naConsulta ? texto : mascararCpf(texto);
@@ -410,7 +419,10 @@ export class ConversaService {
    */
   async situacaoParaAnexo(
     sessaoRef: string,
-  ): Promise<'ok' | 'sem_coleta' | 'responder_antes' | 'denuncia'> {
+    categoria?: string,
+  ): Promise<
+    'ok' | 'sem_coleta' | 'responder_antes' | 'denuncia' | 'so_imagem'
+  > {
     const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
     const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
     const conversa = estado?.conversa ?? null;
@@ -421,8 +433,14 @@ export class ConversaService {
       (!!estado?.expiraEm && Date.now() > estado.expiraEm)
     )
       return 'sem_coleta';
+    if (conversa.passo === 'complemento_anexo')
+      return categoria === undefined || categoria === 'IMAGEM'
+        ? 'ok'
+        : 'so_imagem';
     if (conversa.tipo === TIPO_DENUNCIA) return 'denuncia';
-    return ['cenario', 'ciencia', 'cpf', 'tipo'].includes(conversa.passo)
+    return ['cenario', 'ciencia', 'cpf', 'tipo', 'complemento_cpf'].includes(
+      conversa.passo,
+    )
       ? 'responder_antes'
       : 'ok';
   }
@@ -462,9 +480,13 @@ export class ConversaService {
    * interrompido. Se a coleta acabou nesse meio tempo, o anexo recém-gravado é
    * ligado ao item registrado depois do início do download, ou descartado.
    */
-  async conciliarAnexo(sessaoRef: string, inicio: number) {
-    await this.comTrava(sessaoRef, async () => {
-      if ((await this.situacaoParaAnexo(sessaoRef)) !== 'sem_coleta') return;
+  async conciliarAnexo(
+    sessaoRef: string,
+    inicio: number,
+  ): Promise<string | undefined> {
+    return this.comTrava(sessaoRef, async () => {
+      const situacao = await this.situacaoParaAnexo(sessaoRef);
+      if (situacao !== 'sem_coleta') return this.concluirDocumento(sessaoRef);
       const salvo = await this.redis.client.get(chaveDoRegistrado(sessaoRef));
       const feito = salvo
         ? (JSON.parse(salvo) as { operacaoId: string; em?: number })
@@ -477,6 +499,55 @@ export class ConversaService {
           );
       else await this.descartarAnexos(sessaoRef);
     });
+  }
+
+  /**
+   * Complemento com documento de apoio: a imagem chegou com a conversa em `complemento_anexo`. Liga-a ao
+   * processo, refaz o pré-veredito (SES04: sai de retido; demais: some o motivo h), audita e responde.
+   * Nada vai à IA nem ao n8n nesta etapa.
+   */
+  private async concluirDocumento(sessaoRef: string) {
+    const chave = chaveDoEstado(sessaoRef);
+    const salvo = await this.redis.client.get(chave);
+    const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
+    const conversa = estado?.conversa;
+    if (
+      conversa?.passo !== 'complemento_anexo' ||
+      !conversa.processoComplemento ||
+      !this.anexos
+    )
+      return undefined;
+    try {
+      const ids = await this.anexos.vincularDocumento(
+        sessaoRef,
+        conversa.processoComplemento,
+      );
+      if (!ids.length) return undefined;
+      await this.itens.documentoDeApoioRecebido(
+        conversa.processoComplemento,
+        ids,
+        'complemento_cidadao',
+      );
+      // O relógio refaz de qualquer modo; aqui o resultado já fica pronto para o painel.
+      await this.pre
+        ?.gerar(conversa.processoComplemento)
+        .catch((erro: unknown) =>
+          this.registrarFalha('refazer o pré-veredito d', erro),
+        );
+    } catch (erro) {
+      this.registrarFalha('juntar o documento d', erro);
+      return 'Não consegui juntar o documento agora. Envie a imagem de novo ou "cancelar".';
+    }
+    await this.redis.client.set(
+      chave,
+      JSON.stringify({
+        conversa: { passo: 'livre', atualizadoEm: Date.now() },
+      } satisfies Estado),
+      'EX',
+      VALIDADE_SEGUNDOS,
+    );
+    await this.redis.client.zrem(PRAZOS, sessaoRef);
+    return `Recebi o documento de apoio e juntei ao protocolo ${conversa.protocoloConsulta ?? ''}. A análise do pedido foi atualizada e um servidor vai avaliar.`;
   }
 
   /** Web: "Apagar esta conversa" (RN-67). Descarta coleta e anexos não confirmados. */
@@ -595,6 +666,26 @@ export class ConversaService {
           atualizadoEm: Date.now(),
         },
         resposta: PEDIDO_CPF_CONSULTA,
+      };
+    }
+    // Documento de apoio depois do registro: "complementar MT-..." (sem número de pendência) pede o CPF do titular.
+    const documento =
+      /^complementar\s+(MT-[A-Z0-9-]{1,40})(?:\s+documento)?$/i.exec(
+        texto?.trim() ?? '',
+      );
+    if (documento) {
+      turno?.add({
+        no: 'CS.COMPLEMENTO',
+        macroetapa: 'REGISTRO_PROTOCOLO',
+        decisao: 'COMPLEMENTAR',
+      });
+      return {
+        conversa: {
+          passo: 'complemento_cpf',
+          protocoloConsulta: documento[1].toUpperCase().slice(0, 60),
+          atualizadoEm: Date.now(),
+        },
+        resposta: PEDIDO_CPF_COMPLEMENTO,
       };
     }
     // Complementos nunca seguem ao modelo ou a um fluxo de classificação.
@@ -742,6 +833,8 @@ export class ConversaService {
     if (!fixo) return { conversa: atual, resposta: avisoSomenteTexto(atual) };
     if (fixo.acao === 'responder')
       return { conversa: fixo.conversa, resposta: fixo.resposta };
+    if (fixo.acao === 'documento')
+      return this.passoDocumento(sessaoRef, atual, fixo, web);
     if (fixo.acao !== 'consultar')
       return { conversa: atual, resposta: CONTINGENCIA };
     try {
@@ -760,6 +853,71 @@ export class ConversaService {
         conversa: atual,
         resposta:
           'Não consegui consultar agora. Envie o CPF de novo ou "cancelar".',
+      };
+    }
+  }
+
+  /**
+   * Complemento com documento de apoio: mesma conferência da consulta (hash do titular, resposta única,
+   * bloqueio de 5 erros por sessão e protocolo). Passando, a conversa espera a imagem.
+   */
+  private async passoDocumento(
+    sessaoRef: string,
+    atual: Conversa | null,
+    fixo: Extract<Passo, { acao: 'documento' }>,
+    web: boolean,
+  ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    const { protocolo } = fixo;
+    const chave = chaveDaConsulta(sessaoRef, protocolo);
+    try {
+      if (
+        Number((await this.redis.client.get(chave)) ?? 0) >= TENTATIVAS_CONSULTA
+      )
+        return { conversa: fixo.conversa, resposta: CONSULTA_BLOQUEADA };
+      const titular = fixo.cpf
+        ? await this.titulares?.buscarPorCpf(fixo.cpf)
+        : null;
+      const achado = /^MT-[0-9A-Z]{1,40}$/.test(protocolo)
+        ? await this.itens.localizarParaDocumento(
+            protocolo,
+            sessaoRef,
+            web,
+            titular?.ref,
+          )
+        : null;
+      if (!achado) {
+        const total = await this.redis.client.incr(chave);
+        if (total === 1)
+          await this.redis.client.expire(chave, BLOQUEIO_CONSULTA_SEGUNDOS);
+        return { conversa: fixo.conversa, resposta: CONSULTA_NAO_ENCONTRADA };
+      }
+      if (!achado.aceitaDocumento)
+        return {
+          conversa: fixo.conversa,
+          resposta:
+            'Só solicitações aceitam documento de apoio. Envie "menu" para outras opções.',
+        };
+      if (!achado.aberto)
+        return {
+          conversa: fixo.conversa,
+          resposta:
+            'Este pedido já foi decidido ou encerrado e não recebe mais documentos. Envie "menu" para outras opções.',
+        };
+      return {
+        conversa: {
+          passo: 'complemento_anexo',
+          processoComplemento: achado.processoId,
+          protocoloConsulta: protocolo,
+          atualizadoEm: Date.now(),
+        },
+        resposta: `Certo. ${PEDIDO_DOCUMENTO_COMPLEMENTO}`,
+      };
+    } catch (erro) {
+      this.registrarFalha('conferir o titular d', erro);
+      return {
+        conversa: atual,
+        resposta:
+          'Não consegui conferir agora. Envie o CPF de novo ou "cancelar".',
       };
     }
   }
@@ -827,7 +985,7 @@ export class ConversaService {
     if (passo.acao === 'cpf') return this.passoCpf(passo.conversa, passo);
     if (passo.acao === 'registrar')
       return this.registrar(sessaoRef, passo, destino, turno);
-    if (passo.acao === 'consultar')
+    if (passo.acao === 'consultar' || passo.acao === 'documento')
       return this.passoConsulta(sessaoRef, atual, passo, web);
     return { conversa: passo.conversa, resposta: passo.resposta };
   }
@@ -1079,6 +1237,8 @@ export class ConversaService {
       conversa &&
       conversa.passo !== 'cpf' &&
       conversa.passo !== 'consulta_cpf' &&
+      conversa.passo !== 'complemento_cpf' &&
+      conversa.passo !== 'complemento_anexo' &&
       conversa.passo !== 'encaminhamento'
     ) {
       turno.add({

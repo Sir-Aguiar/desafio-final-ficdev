@@ -14,9 +14,9 @@ EXTENSOES = ["jpg", "jpeg", "png", "webp", "mp3", "wav", "ogg", "m4a", "mp4", "w
 
 
 # Mesmo algoritmo de backend/src/modules/ia/mascarar.ts e do WF-06 (tabela: backend/src/modules/titular/cpf-casos.json):
-# grupos de dígitos vizinhos, ligados por 1 a 4 separadores (espaço, ponto, vírgula, barra, hífen, travessão,
-# sublinhado, quebra de linha), que somam 11 dígitos. Protocolo MT- e telefone (2+5+4, 2+4+5, 2+9) não são CPF.
-_SEPARADOR_CPF = re.compile(r"[\s.,/\\_\-\u2010-\u2015\u2212]{1,4}")
+# grupos de dígitos vizinhos, ligados por 1 a 4 separadores (espaço, ponto, vírgula, ponto e vírgula, barra, barra
+# vertical, +, hífen, travessão, sublinhado, quebra de linha), que somam 11 dígitos. Protocolo MT- e telefone (2+5+4, 2+4+5, 2+9) não são CPF.
+_SEPARADOR_CPF = re.compile(r"[\s.,;|+/\\_\-\u2010-\u2015\u2212]{1,4}")
 _FORMA_TELEFONE = [[2, 5, 4], [2, 4, 5], [2, 9]]
 _PROTOCOLO_ANTES = re.compile(r"\bMT-$", re.IGNORECASE)
 _FORMATO_CPF = re.compile(r"[0-9]{3}[.\s-]?[0-9]{3}[.\s-]?[0-9]{3}[.\s-]?[0-9]{2}")
@@ -48,8 +48,15 @@ def _correntes(texto: str) -> list[list[re.Match]]:
     return resultado
 
 
-def mascarar_cpf(texto: str) -> str:
+def _para_ascii(texto: str) -> str:
+    """Largura total vira ASCII e largura zero vira espaço, no mesmo tamanho (os índices valem nos dois textos)."""
+    texto = "".join(chr(ord(c) - 0xFEE0) if "\uff01" <= c <= "\uff5e" else c for c in texto)
+    return re.sub("[\u200b-\u200d\u2060\ufeff]", " ", texto)
+
+
+def mascarar_cpf(original: str) -> str:
     """CPF válido vira ***.***.***-NN; na dúvida (3+3+3+2 ou 11 dígitos que não fecham) vira [CPF]."""
+    texto = _para_ascii(original)
     trocas: list[tuple[int, int, str]] = []
     for corrente in _correntes(texto):
         if _PROTOCOLO_ANTES.search(texto[: corrente[0].start()]):
@@ -80,8 +87,8 @@ def mascarar_cpf(texto: str) -> str:
             else:
                 i += 1
     for inicio, fim, troca in reversed(trocas):
-        texto = texto[:inicio] + troca + texto[fim:]
-    return texto
+        original = original[:inicio] + troca + original[fim:]
+    return original
 
 
 def nova_sessao() -> str:

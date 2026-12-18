@@ -292,6 +292,28 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Complemento com documento de apoio: liga ao processo as imagens soltas desta sessão e devolve os ids.
+   * Só imagem (tipo conferido pelo conteúdo no recebimento).
+   */
+  async vincularDocumento(sessaoRef: string, processoId: string) {
+    const soltos = await this.prisma.anexo.findMany({
+      where: {
+        sessaoRef,
+        processoId: null,
+        excluidoEm: null,
+        tipo: 'IMAGEM',
+      },
+      select: { id: true },
+    });
+    if (!soltos.length) return [];
+    await this.prisma.anexo.updateMany({
+      where: { id: { in: soltos.map((a) => a.id) } },
+      data: { processoId },
+    });
+    return soltos.map((a) => a.id);
+  }
+
   /** SES04: há imagem de encaminhamento guardada nesta coleta (ainda sem item)? */
   async temEncaminhamentoDaColeta(sessaoRef: string) {
     return (

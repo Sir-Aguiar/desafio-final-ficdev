@@ -24,6 +24,8 @@ const conversa = z.object({
     'resumo',
     'protocolo',
     'consulta_cpf',
+    'complemento_cpf',
+    'complemento_anexo',
     'mais',
   ]),
   fluxo: z.enum(['solicitacao', 'manifestacao']).optional(),
@@ -40,6 +42,7 @@ const conversa = z.object({
   recusouNumero: z.boolean().optional(),
   // Consulta: só o protocolo digitado, à espera do CPF (nunca o CPF).
   protocoloConsulta: z.string().max(60).optional(),
+  processoComplemento: z.uuid().optional(),
   // CPF: só referência e máscara. O número nunca viaja no estado da conversa.
   titularRef: z.uuid().optional(),
   cpfMascara: z

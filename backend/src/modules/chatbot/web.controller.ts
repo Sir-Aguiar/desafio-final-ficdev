@@ -204,7 +204,10 @@ export class WebController {
     const recusa = (resposta: string) => ({ resposta, aceito: false });
     if (Number(req.headers['content-length'] ?? 0) > TETO_ANEXO_BYTES)
       return recusa(AVISO_GRANDE);
-    const situacao = await this.conversa.situacaoParaAnexo(dados.sessao);
+    const situacao = await this.conversa.situacaoParaAnexo(
+      dados.sessao,
+      dados.tipo,
+    );
     if (situacao !== 'ok') return recusa(AVISOS_ANEXO[situacao]);
     const inicio = Date.now();
     let resultado;
@@ -227,8 +230,8 @@ export class WebController {
           ? AVISO_GRANDE
           : AVISOS_ANEXO[resultado.motivo],
       );
-    await this.conversa.conciliarAnexo(dados.sessao, inicio);
-    return { resposta: ANEXO_RECEBIDO, aceito: true };
+    const final = await this.conversa.conciliarAnexo(dados.sessao, inicio);
+    return { resposta: final ?? ANEXO_RECEBIDO, aceito: true };
   }
 
   /** A coleta ainda vale? Depois de 10 minutos sem mensagem, não. */

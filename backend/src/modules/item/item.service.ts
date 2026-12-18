@@ -38,6 +38,22 @@ export class ItemService {
   ) {
     return this.itens.consultar(protocolo, sessao, web, titularRef);
   }
+  localizarParaDocumento(
+    protocolo: string,
+    sessao: string,
+    web = false,
+    titularRef?: string,
+  ) {
+    return this.itens.localizarParaDocumento(
+      protocolo,
+      sessao,
+      web,
+      titularRef,
+    );
+  }
+  documentoDeApoioRecebido(id: string, anexoIds: string[], origem: string) {
+    return this.itens.documentoDeApoioRecebido(id, anexoIds, origem);
+  }
   fontes(id: string, busca: string) {
     return this.itens.fontes(id, busca);
   }

@@ -34,7 +34,9 @@ function montar() {
   );
   const situacao = vi.fn(async () => 'ok');
   const receberDaMeta = vi.fn(async () => ({ ok: true, duplicado: false }));
-  const conciliarAnexo = vi.fn(async () => {});
+  const conciliarAnexo = vi.fn(
+    async (): Promise<string | undefined> => undefined,
+  );
   const baixarDaMeta = vi.fn(
     async () => ({ ok: true, temporario: '/tmp/a' }) as unknown,
   );
@@ -180,6 +182,27 @@ describe('webhook do WhatsApp', () => {
       } as never);
       await receber(controller, [imagem()]);
       expect(respostas()).toContain('Não consegui ler esse arquivo');
+    });
+
+    it('QA-CPF2-08: PDF recebe aviso claro de que só imagem vale, sem passar pelo workflow nem baixar', async () => {
+      const { controller, responder, receberDaMeta, baixarDaMeta } = montar();
+      await receber(controller, [
+        { id: 'p1', from: '5565911111111', type: 'document' },
+      ]);
+      expect(respostas()).toContain('Só aceito imagem como documento');
+      expect(receberDaMeta).not.toHaveBeenCalled();
+      expect(baixarDaMeta).not.toHaveBeenCalled();
+      expect(responder).not.toHaveBeenCalled();
+    });
+
+    it('complemento com documento: a resposta do serviço substitui o aviso genérico', async () => {
+      const { controller, conciliarAnexo } = montar();
+      conciliarAnexo.mockResolvedValueOnce(
+        'Recebi o documento de apoio' as never,
+      );
+      await receber(controller, [imagem()]);
+      expect(respostas()).toContain('Recebi o documento de apoio');
+      expect(respostas()).not.toContain('Recebi seu arquivo');
     });
 
     it('trata urgência na legenda como mensagem de texto', async () => {
