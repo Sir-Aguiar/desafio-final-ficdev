@@ -280,16 +280,75 @@ describe('AudioService', () => {
       expect(anexos.guardar).toHaveBeenCalledOnce();
     });
 
-    it('motor OpenAI nunca guarda o áudio, mesmo que a conversa vire denúncia', async () => {
-      const { servico, anexos, conversa } = montar({
+    it('dúvida comum: lê local primeiro e depois a OpenAI transcreve', async () => {
+      const { servico, anexos, conversa, openai, fetchMock } = montar({
         status: 200,
-        corpo: { segundos: 3 },
+        corpo: { texto: 'como funciona o encaminhamento', segundos: 3 },
       });
       conversa.motorDeAudio.mockResolvedValue('OPENAI');
-      conversa.situacaoParaAnexo.mockResolvedValue('denuncia');
-      await servico.atender(entrada(await arquivo(ogg)));
+      const responder = vi.fn(async () => 'R');
+      const saida = await servico.atender(
+        entrada(await arquivo(ogg), responder),
+      );
+      expect((fetchMock.mock.calls[0] as [string])[0]).toContain(
+        '/transcrever',
+      );
+      expect(openai.transcrever).toHaveBeenCalledOnce();
+      expect(responder).toHaveBeenCalledWith('quero marcar uma consulta');
+      expect(saida.transcricao).toBe('quero marcar uma consulta');
       expect(anexos.guardar).not.toHaveBeenCalled();
     });
+
+    it('dúvida: se a OpenAI falhar vale o texto local', async () => {
+      const { servico, conversa, openai } = montar({
+        status: 200,
+        corpo: { texto: 'como funciona o encaminhamento', segundos: 3 },
+      });
+      conversa.motorDeAudio.mockResolvedValue('OPENAI');
+      openai.transcrever.mockRejectedValue(new TranscricaoOpenAiErro('FALHOU'));
+      const responder = vi.fn(async () => 'R');
+      await servico.atender(entrada(await arquivo(ogg), responder));
+      expect(responder).toHaveBeenCalledWith('como funciona o encaminhamento');
+    });
+
+    it('denúncia falada no passo de dúvida nunca vai à OpenAI e fica como evidência', async () => {
+      const { servico, anexos, conversa, openai } = montar({
+        status: 200,
+        corpo: { texto: 'o servidor fulano cobra propina no posto' },
+      });
+      conversa.motorDeAudio.mockResolvedValue('OPENAI');
+      conversa.situacaoParaAnexo
+        .mockResolvedValueOnce('sem_coleta')
+        .mockResolvedValueOnce('denuncia');
+      await servico.atender(entrada(await arquivo(ogg)));
+      expect(openai.transcrever).not.toHaveBeenCalled();
+      expect(anexos.guardar).toHaveBeenCalledOnce();
+    });
+
+    it('pedido curto de denúncia: segue com o texto local, abre a coleta e não vira evidência', async () => {
+      const { servico, anexos, conversa, openai } = montar({
+        status: 200,
+        corpo: { texto: 'Quero fazer uma denúncia.' },
+      });
+      conversa.motorDeAudio.mockResolvedValue('OPENAI');
+      conversa.situacaoParaAnexo
+        .mockResolvedValueOnce('sem_coleta')
+        .mockResolvedValueOnce('denuncia');
+      const responder = vi.fn(async () => 'R');
+      await servico.atender(entrada(await arquivo(ogg), responder));
+      expect(responder).toHaveBeenCalledWith('Quero fazer uma denúncia.');
+      expect(openai.transcrever).not.toHaveBeenCalled();
+      expect(anexos.guardar).not.toHaveBeenCalled();
+    });
+
+    it.each(['menu', 'protocolo', 'coleta'])(
+      '%s: motor local, sem OpenAI',
+      async () => {
+        const { servico, openai } = montar();
+        await servico.atender(entrada(await arquivo(ogg)));
+        expect(openai.transcrever).not.toHaveBeenCalled();
+      },
+    );
 
     it('denúncia nunca usa a OpenAI', async () => {
       const { servico, conversa, openai, fetchMock } = montar();

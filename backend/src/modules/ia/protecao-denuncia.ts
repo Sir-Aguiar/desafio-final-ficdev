@@ -72,6 +72,20 @@ export function pareceDenuncia(texto: string): boolean {
   return PARECE_DENUNCIA.test(normalizar(texto));
 }
 
+const PEDIDO_DE_DENUNCIA =
+  /\b(?:quero|queria|gostaria de|preciso|vou|desejo|posso|como)\b(?:\s+\w+){0,3}\s+(?:fazer|registrar|abrir|dar|realizar|formalizar|prestar)\s+(?:uma|a)\s+denuncia\b|^(?:quero|queria|gostaria de|preciso|vou)\s+denunciar$/;
+
+/**
+ * Frase curta que só PEDE para fazer uma denúncia ("quero fazer uma denúncia"), sem relato:
+ * não há conteúdo a proteger. Qualquer outro termo de denúncia ou frase longa não vale.
+ */
+export function pedidoDeDenuncia(texto: string): boolean {
+  const limpo = normalizar(texto);
+  if (limpo.split(' ').length > 9 || !PEDIDO_DE_DENUNCIA.test(limpo))
+    return false;
+  return !pareceDenuncia(limpo.replace(/\bdenunc\w*/g, ''));
+}
+
 /** Relatos livres e textos ambíguos seguem no menu local. */
 export function consultaAdministrativa(texto: string): boolean {
   if (pareceDenuncia(texto) || /[\r\n;:]|[.!?]\s+\S/.test(texto)) return false;

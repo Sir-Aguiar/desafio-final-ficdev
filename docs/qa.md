@@ -1001,3 +1001,55 @@ Legenda de evidência: AUTO = suíte automática que passou; LEI = li o código;
 ## Para aprovar
 
 Corrigir ou aceitar formalmente (com decisão em `docs/decisoes.md`) o QA-P8-01. Recomendado também QA-P8-02 e a nota de proxy do QA-P7-01. Depois disso, repetir apenas os specs de áudio e rodar a F-52 em navegador real.
+
+
+---
+
+# Parte 7 e 8: revalidação, ciclo 2 de 2 (17/12/2026, branch feat/chat-streamlit, be9962b)
+
+## Parecer: APROVADO (com ressalvas e validação em ambiente real pendente)
+
+Nenhum Crítico ou Alto aberto. Todos os comandos automáticos passam. A aprovação cobre o que o código e as suítes provam. O que só se valida em ambiente real está listado abaixo e continua condição para publicação.
+
+## Comandos executados (resultado real)
+
+| Comando | Resultado |
+|---|---|
+| `backend`: `npx tsc --noEmit` | exit 0 |
+| `backend`: `npm run lint` | exit 0 |
+| `backend`: `npm test` | 39 arquivos, 463 passaram, 2 expected fail |
+| `backend`: `npm run test:e2e` | 3 arquivos, 61 passaram |
+| `backend`: integração `operacao`, `rag`, `seed` (PostgreSQL 17 + pgvector 0.8.2 com o init do Compose e Redis 7, descartáveis) | 3 arquivos, 50 passaram. Contêineres `qa2-pg` e `qa2-redis` removidos. Nenhuma imagem baixada (usei imagens locais já existentes). `recuperacao-senha` não rodou (exige SMTP). |
+| `frontend`: `tsc --noEmit`, `eslint`, `npm run build` | exit 0, exit 0, build passou |
+| `frontend`: `npm test` | NÃO VERIFICADO (Node do ambiente sem suporte a TypeScript, como antes) |
+| `backend-python`: `pytest` (venv fora do repositório) | 59 passaram (o xfail do QA-P8-02 virou passe) |
+| `chat-streamlit`: `pytest tests` | 31 passaram |
+
+Árvore de trabalho limpa após os testes (`git status` só mostra `.claude/`). Não toquei em `chat-medicao` nem em `ficdev-rf05-qa-redis-1`.
+
+## Revalidação dos achados
+
+| Achado | Verificação | Resultado |
+|---|---|---|
+| QA-P8-01 (Alto) | LEI `conversa.service.ts` `motorDeAudio`: OPENAI só se há conversa, tipo não é denúncia, fluxo não é solicitação e passo é `duvida`. Menu, protocolo, coleta, primeira mensagem e "algo mais" vão ao Whisper local. AUTO `conversa.service.spec.ts` (+24 linhas) passou. `docs/audio.md` e `docs/decisoes.md` atualizados. | Corrigido |
+| QA-P8-02 (Médio) | LEI `audio.py`: `segundos is None` com áudio exigido gera `ARQUIVO_INVALIDO`. `anexo.service.ts`: vídeo com duração `undefined` (ffprobe N/A, sem token ou Python fora do ar) é recusado. AUTO `test_qa_parte78.py` e `anexo.service.spec.ts` passaram. | Corrigido. `ffprobe` real: NV |
+| QA-P7-01 (Médio) | LEI `ip-cidadao.ts`: aviso `Logger.warn` uma vez por processo quando falta `X-Cidadao-IP` (visto nos logs dos testes). `docs/deploy-vps.md` diz para sobrescrever `X-Real-IP` e não acrescentar a `X-Forwarded-For`. O aviso não impede nada: só informa. | Mitigado por aviso e documentação. Proxy real: NV |
+| QA-P8-03 (Baixo) | LEI `app.py:171-178`: uma tentativa por `file_id`, mensagem "Não foi enviado" na falha. AUTO `test_app.py` (+11 linhas) passou. | Corrigido |
+| QA-P8-04 (Baixo) | `geracao.service.ts` alterado (1 linha, tokens). Chamada real: NV | Aceito, NV com OpenAI real |
+| QA-P7-03 (Baixo) | 10 `.pyc` removidos do índice, `.gitignore` atualizado; `pytest` não sujou a árvore | Corrigido |
+| QA-P7-02, QA-P7-04 (Baixo) | Sem mudança (comportamento de projeto) | Abertos, aceitos |
+
+## Resíduo aceito: denúncia falada já no passo de dúvida
+
+Avaliação: aceitável, classificado como **Baixo/Médio-baixo, não bloqueia**. Motivos: (1) o cidadão já escolheu "tirar uma dúvida", então o contexto declarado não é denúncia; (2) nesse passo não se pede nome nem telefone; (3) o texto transcrito passa pelo fluxo normal, que detecta a denúncia e a trata como tal, e o áudio é apagado depois; (4) o aviso na tela do chat diz que "nos outros assuntos" o áudio vai à OpenAI; (5) a decisão está registrada em `docs/audio.md`. Ressalva: o vazamento é possível e a decisão cabe ao PO e ao usuário, que a aceitaram. Melhoria opcional: aviso mais explícito no passo dúvida ("não relate denúncia por áudio aqui"). Achado novo: **QA-P8-05 (Baixo)**, o aviso do chat web não diz que o mesmo vale se a pessoa relatar uma denúncia por engano no passo de dúvida.
+
+## Regressões
+
+Nenhuma encontrada. Contagens subiram (456 para 463 e 58 para 59) sem queda. O lado WhatsApp usa o mesmo `motorDeAudio`; a revisão do n8n (WF-01/02/06) não mudou neste commit.
+
+## Só pode ser validado em ambiente real (continua pendente)
+
+- F-52: navegador real (desktop e 375 px), teclado, foco, leitor de tela, `st.audio_input` com microfone.
+- Proxy real: websocket de 10 min, `X-Real-IP` sobrescrito, `frame-ancestors` contra outra origem, limite de 55 MB; confirmação de que o aviso `IpCidadao` não aparece em produção.
+- Homologação com OpenAI real e WhatsApp de teste: transcrição, linha nova em `UsoOpenAi`, acento ("terapêutica") e fonte com página no n8n reimportado, truncamento do JSON (QA-P8-04).
+- `ffprobe` e Whisper reais; medição de RAM no contêiner; `npm test` do frontend; integração `recuperacao-senha`.

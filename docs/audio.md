@@ -9,6 +9,9 @@ O áudio vira mensagem de texto e segue o mesmo fluxo do texto digitado. A respo
 - Teto de 25 MB no caminho da OpenAI (limite do provedor): acima disso o aviso pede um áudio menor.
 - No máximo 4 transcrições simultâneas no backend e 4 no Python; acima disso: "Estou com muitos áudios agora".
 
+## Triagem local primeiro
+Todo áudio é transcrito antes pelo Whisper local. Com o texto: (a) relato de denúncia (`pareceDenuncia`) fica local, vira evidência e nunca vai à OpenAI, em qualquer passo; (b) pedido curto de denúncia ("quero fazer uma denúncia", `pedidoDeDenuncia`) segue com o texto local, abre a coleta e não vira evidência (a OpenAI poderia ouvi-lo, mas o texto local já basta, então ninguém é enviado); os áudios seguintes já seguem as regras de denúncia; (c) demais: tabela abaixo. O segundo passo (OpenAI) só existe no passo de dúvida, para melhorar acentos e termos; se falhar, vale o texto local. Custo: transcrever duas vezes só nesse caso.
+
 ## Qual motor transcreve
 | Contexto da conversa | Motor | O áudio sai da infraestrutura? |
 | --- | --- | --- |
@@ -16,7 +19,7 @@ O áudio vira mensagem de texto e segue o mesmo fluxo do texto digitado. A respo
 | Qualquer passo que não seja o de dúvida (menu, protocolo, coleta, primeira mensagem, "algo mais") | Whisper local | Não. Apagado depois de lido, salvo denúncia. |
 | Passo de dúvida (assunto já escolhido, fora de denúncia e de solicitação) | OpenAI (`OPENAI_TRANSCRICAO_MODELO`) | Sim, só o áudio, para transcrever. Apagado depois. |
 
-Menu, protocolo, coleta de nome e telefone e qualquer outro passo usam o Whisper local, porque o áudio ainda não passou por filtro de denúncia ou de dado pessoal (QA-P8-01). Resíduo aceito: quem fala uma denúncia já no passo de dúvida tem o áudio enviado à OpenAI; o texto transcrito segue o fluxo normal, que detecta a denúncia.
+Menu, protocolo, coleta de nome e telefone e qualquer outro passo usam o Whisper local, porque o áudio ainda não passou por filtro de denúncia ou de dado pessoal (QA-P8-01). Denúncia falada no passo de dúvida não vai à OpenAI: a triagem local a retém (QA-P8-05).
 
 Decisão em `motorDeAudio` (`conversa.service.ts`). Nunca nome, telefone ou protocolo vão junto.
 

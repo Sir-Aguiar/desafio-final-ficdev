@@ -285,7 +285,8 @@ export class ConversaService {
   }
 
   /**
-   * Motor da transcrição de um áudio. A OpenAI só entra no passo de dúvida (assunto
+   * Motor da transcrição de um áudio (depois da triagem local, que lê todo áudio e
+   * barra relato de denúncia). A OpenAI só entra no passo de dúvida (assunto
    * já escolhido, texto sem dados pessoais). Em todos os outros passos (menu,
    * protocolo, coleta de nome e telefone, denúncia, primeira mensagem) o áudio
    * ainda não passou por filtro nenhum e fica no Whisper local.

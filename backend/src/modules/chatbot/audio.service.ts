@@ -9,6 +9,10 @@ import {
 } from '../../infra/openai/transcricao.service.js';
 import { AnexoService } from '../anexo/anexo.service.js';
 import { compativel, tipoReal } from '../anexo/tipo-real.js';
+import {
+  pareceDenuncia,
+  pedidoDeDenuncia,
+} from '../ia/protecao-denuncia.js';
 import { ConversaService } from './conversa.service.js';
 
 /** Limites do áudio de conversa (decisão do usuário). A duração é conferida pelo backend-python. */
@@ -223,24 +227,39 @@ export class AudioService {
     const { sessaoRef, origemId, canal, temporario } = entrada;
     let guardado = false;
     try {
-      const motor = await this.conversa.motorDeAudio(sessaoRef);
-      const lido = await this.transcrever(temporario, motor, canal);
-      if (!lido.ok)
+      // Triagem: todo áudio é lido primeiro pelo Whisper local, nada sai da infraestrutura.
+      const local = await this.transcrever(temporario, 'LOCAL', canal);
+      if (!local.ok)
         return {
           resposta: await this.conversa.avisarAudio(
             sessaoRef,
-            AVISOS_AUDIO[lido.motivo],
+            AVISOS_AUDIO[local.motivo],
           ),
         };
+      const pedido = pedidoDeDenuncia(local.texto);
+      // Relato de denúncia (dito em qualquer passo) nunca vai à OpenAI. Um simples
+      // pedido de denúncia não tem conteúdo a proteger.
+      const relato = pareceDenuncia(local.texto) && !pedido;
+      let lido = local;
+      // Segundo passo só no passo de dúvida: a OpenAI transcreve melhor termos e acentos
+      // das perguntas sobre serviços. Se falhar, vale o texto local.
+      if (
+        !relato &&
+        !pedido &&
+        (await this.conversa.motorDeAudio(sessaoRef)) === 'OPENAI'
+      ) {
+        const nuvem = await this.transcrever(temporario, 'OPENAI', canal);
+        if (nuvem.ok) lido = nuvem;
+      }
       const inicio = Date.now();
       const antes = await this.conversa.situacaoParaAnexo(sessaoRef);
       const resposta = await entrada.responder(lido.texto);
       const depois = await this.conversa.situacaoParaAnexo(sessaoRef);
-      // Denúncia: o áudio é evidência. Só o motor local chega aqui com a garantia
-      // de que o arquivo não saiu da infraestrutura.
+      // Denúncia: o áudio é evidência. Só o texto local chega aqui (a OpenAI não ouviu
+      // relato). O pedido curto de denúncia não é evidência.
       if (
-        motor === 'LOCAL' &&
-        (antes === 'denuncia' || depois === 'denuncia')
+        lido === local &&
+        (antes === 'denuncia' || (depois === 'denuncia' && !pedido))
       ) {
         try {
           const feito = await this.anexos.guardar(

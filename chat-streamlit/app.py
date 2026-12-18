@@ -14,8 +14,9 @@ AVISO_INICIAL = (
     "ligue 192 (saúde) ou 190 (polícia). Envie \"menu\" para ver as opções."
 )
 AVISO_AUDIO = (
-    "Áudio (até 5 minutos): em denúncia, um programa local lê a fala, o arquivo fica guardado como evidência e "
-    "nunca vai à OpenAI. Nos outros assuntos, o áudio é enviado à OpenAI para virar texto e depois é apagado."
+    "Áudio (até 5 minutos): um programa local o lê primeiro. Relato de denúncia, em qualquer momento da conversa, "
+    "fica guardado como evidência e nunca vai à OpenAI. Só uma pergunta sobre serviços pode ter o áudio enviado "
+    "à OpenAI para virar texto, e ele é apagado depois."
 )
 AVISO_GUARDA = (
     "A conversa fica guardada neste navegador por até 15 minutos depois que você fechar a aba. "

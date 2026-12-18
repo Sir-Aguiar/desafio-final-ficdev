@@ -84,6 +84,7 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 
 - Denúncia e contexto incerto: transcrição local (Whisper do backend-python); o áudio fica na infraestrutura e, em denúncia, é evidência. Nada vai à OpenAI.
 - Só o passo de dúvida (QA-P8-01; menu, protocolo e coleta ficam locais): transcrição pela OpenAI (`OPENAI_TRANSCRICAO_*`), registrada em `UsoOpenAi` sem conteúdo; o áudio é apagado depois.
+- Triagem local primeiro (usuário, 17/12): todo áudio é lido pelo Whisper local; relato de denúncia fica local em qualquer passo; pedido curto de denúncia segue com o texto local; só no passo de dúvida, e fora de denúncia, a OpenAI refaz a transcrição. Fecha o resíduo da denúncia falada na dúvida.
 - Duração desconhecida é recusada (falha fechada).
 - Limites: 5 minutos, 50 MB (25 MB no caminho da OpenAI); ogg/opus, mp3, m4a, webm, wav. Duração conferida na entrada nos dois canais.
 - Aviso de privacidade atualizado (ciência, denúncia, tela do chat). Detalhes em `docs/audio.md`.
