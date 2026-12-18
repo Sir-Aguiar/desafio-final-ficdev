@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BotaoSair } from "./BotaoSair";
 
 // Itens da área do gestor. Quando a tela de um item existir, marque `pronto: true`
@@ -93,12 +93,14 @@ function ItemDoMenu({
  * Abaixo de `md`, os itens ficam num painel aberto pelo botão de menu.
  */
 export function MenuGestor({ ativo }: { ativo: ChaveDoMenu }) {
-  const [aberto, setAberto] = useState(false);
   const caminho = usePathname();
+  const [aberto, setAberto] = useState(false);
+  const [caminhoDoMenu, setCaminhoDoMenu] = useState(caminho);
 
-  useEffect(() => {
+  if (caminho !== caminhoDoMenu) {
+    setCaminhoDoMenu(caminho);
     setAberto(false);
-  }, [caminho]);
+  }
 
   function fechar() {
     setAberto(false);
