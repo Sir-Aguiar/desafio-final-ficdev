@@ -84,6 +84,15 @@ enum Evento {
   @@schema("operacao")
 }
 
+/// Situação da coleta do CPF no processo. Nunca guarda o número.
+enum CpfStatus {
+  INFORMADO
+  RECUSADO
+  NAO_SE_APLICA
+
+  @@schema("operacao")
+}
+
 enum Canal {
   PORTAL
   CHATBOT
@@ -167,6 +176,11 @@ model Processo {
   protocolo          String?                  @unique
   setorAtual         String?
   municipioIbge      String?                  @db.VarChar(7)
+  /// true quando o processo é identificado (atendimento não anônimo e não denúncia).
+  identificado       Boolean                  @default(false)
+  /// Referência ao titular (CPF). Anulável: processos antigos, anônimos e denúncias não têm.
+  titularRef         String?                  @db.Uuid
+  cpfStatus          CpfStatus                @default(NAO_SE_APLICA)
   abertoEm           DateTime                 @default(now()) @db.Timestamptz(3)
   encerradoEm        DateTime?                @db.Timestamptz(3)
   servicoCategoria   ServicoCategoria         @relation(fields: [servicoCategoriaId], references: [id], onDelete: Restrict)
@@ -176,6 +190,26 @@ model Processo {
   versoesResposta    VersaoRespostaProcesso[]
   conteudo           ConteudoProcesso?
   anexos             Anexo[]
+  titular            Titular?                 @relation(fields: [titularRef], references: [id], onDelete: SetNull)
+
+  @@index([titularRef])
+  @@schema("operacao")
+}
+
+/// Titular do atendimento identificado. O CPF só existe cifrado (AES-256-GCM, chave de ambiente);
+/// a busca usa o HMAC-SHA-256 do CPF normalizado, com pepper distinto da chave de cifra.
+/// Nenhuma coluna guarda o CPF em claro.
+model Titular {
+  id          String     @id @default(uuid()) @db.Uuid
+  /// iv (12 bytes) + tag (16 bytes) + texto cifrado, nesta ordem.
+  cpfCifrado  Bytes
+  /// Versão da chave de cifra usada, para permitir a troca de chave.
+  chaveVersao Int        @default(1)
+  /// HMAC-SHA-256 do CPF (11 dígitos), em hexadecimal minúsculo (64 caracteres).
+  cpfHash     String     @unique @db.Char(64)
+  criadoEm    DateTime   @default(now()) @db.Timestamptz(3)
+  atualizadoEm DateTime  @default(now()) @db.Timestamptz(3)
+  processos   Processo[]
 
   @@schema("operacao")
 }

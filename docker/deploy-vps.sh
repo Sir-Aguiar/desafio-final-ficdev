@@ -180,6 +180,8 @@ aplicar_migracao 20261224000000_entrega_whatsapp 'operacao."EntregaWhatsapp"'
 aplicar_migracao 20261227000000_trilha_atendimento 'operacao."PassoAtendimento"'
 aplicar_migracao 20261227010000_acesso_replay 'operacao."AcessoReplay"'
 aplicar_migracao 20261228000000_entrega_manifestacao 'operacao."EntregaWhatsapp"' evento
+# CPF cifrado do titular (hash HMAC para busca) e vínculo opcional do processo; idempotente.
+aplicar_migracao 20261229000000_titular_cpf 'operacao."Titular"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

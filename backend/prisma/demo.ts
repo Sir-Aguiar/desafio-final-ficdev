@@ -280,6 +280,9 @@ export function montarProcesso(
       modalidade === 'ANONIMA' || numero % 7 === 0
         ? null
         : municipios[(semana + posicao) % municipios.length],
+    identificado: false,
+    titularRef: null,
+    cpfStatus: 'NAO_SE_APLICA',
     abertoEm,
     encerradoEm: null,
   };
