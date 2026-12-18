@@ -154,3 +154,34 @@ O resumo do recebimento guarda `titular_ref`, `cpf_status` e `cpf_mascara` (nunc
 - Reaproveitar o CPF na mesma sessão (RF-CP-11) e a pergunta "o pedido é para você?" (RF-CP-07).
 - Confirmação "termina em NN" antes de gravar o titular (CB-CP-10): hoje o titular é gravado e o cidadão vê a máscara na resposta, com `cancelar` para recomeçar. Um titular digitado errado fica sem processo (a T4 deve tratar titular órfão).
 - Endpoint de limpeza do `chatbot_hml` (F-112/F-117, parte da limpeza) e rotação de chave.
+
+---
+
+# Contrato da T7 (SES04 com encaminhamento anexado, fatia 1B)
+
+Decisões e regras em `docs/decisoes.md` ("SES04 com encaminhamento anexado").
+
+## Estado da conversa
+
+| Campo | Tipo | Regra |
+| --- | --- | --- |
+| `passo` | novo valor `encaminhamento` | Só na SES04 (`cenario = consulta`), depois de `telefone` e antes de `resumo`. A mensagem é lida só por regra, no backend: não vai ao WF-06, ao WF-01, ao RAG nem à OpenAI. |
+| `encaminhamento` | `anexado` \| `pendente` | Como a etapa terminou. Ausente: etapa não feita. Só o fato, nunca conteúdo. |
+
+O arquivo não passa pelo estado: é um anexo da coleta (`Anexo.sessaoRef`, `processoId` nulo) e o backend consulta o banco a cada mensagem da etapa.
+
+## O que a T2 (n8n, WF-06) precisa fazer
+
+O backend já impõe tudo isto e não depende do WF-06 novo, mas o WF-06 de hoje ainda erra a SES04. Alinhar:
+
+1. Passo `tipo` da SES04: o WF-06 faz `if (conversa.cenario && conversa.cenario !== 'medicamento')` e cai na pergunta sim/não/não sei. Trocar a condição para "o cenário tem `perguntaIndicacao` não vazia" (SES05, SES06, SES08). Na SES04 (sem `perguntaIndicacao`) vale a lista `Inicial`/`Renovação` como no SES01. O backend manda `cenarios[*].indicacao` sempre preenchido (SES04: `Tipo`) e a SES04 SEM `perguntaIndicacao`.
+2. Depois de `telefone`, na SES04, o próximo passo é `encaminhamento` (não `resumo`). Se o WF-06 devolver `resumo` sem `conversa.encaminhamento`, o backend o troca por `encaminhamento` com a pergunta fixa (porta, como a do CPF). O WF-06 deve aceitar `encaminhamento` no enum de `passo` e preservar `conversa.encaminhamento`.
+3. No passo `encaminhamento` o WF-06 não é chamado (o backend responde). Só devolver a conversa inalterada se um dia for chamado.
+4. Resumo da SES04 no WF-06: `Tipo: ...` e `Encaminhamento anexado: sim|pendente` (nunca "Tem encaminhamento médico").
+5. Anexo: o canal já aceita arquivo depois do CPF. O WF-05/WF-06 não precisa transportar o arquivo; ele segue pelo canal de anexos do backend.
+6. Catálogo do Replay: `CS.PASSO.ENCAMINHAMENTO` não existe em `n8n/catalogo-nos.json` (nem na cópia `catalogo-nos.ts`). O backend não emite o nó (como no CPF); `passoAntes`/`passoDepois` aceitam `encaminhamento`. Adicionar o nó é pendência da T2.
+7. Canal web/Streamlit (T3): a SES04 pede o encaminhamento depois do telefone; o botão de anexo deve estar habilitado desde o passo `municipio` (o backend recusa antes do CPF, com "Responda a pergunta atual e depois envie o arquivo."). "Enviei" ou "não tenho" seguem como texto normal.
+
+## Detalhe do item (para o painel, T5)
+
+Dois campos novos no detalhe: `encaminhamentoAnexado: boolean | null` e `avisoSemEncaminhamento: string | null`. `motivosIncompletos` pode trazer `g`, com o texto "Encaminhamento ausente: aguardando documento de encaminhamento anexado." em `motivosIncompletosTexto`.

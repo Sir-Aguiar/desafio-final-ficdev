@@ -13,12 +13,18 @@ const item = {
   indicacao: 'Inicial',
 };
 
-function montar(opcoes: { ia?: boolean; denuncia?: boolean } = {}) {
+function montar(
+  opcoes: { ia?: boolean; denuncia?: boolean; encaminhamento?: boolean } = {},
+) {
   const gravados: { pre: PreVeredito; falha: boolean }[] = [];
   const repo = {
     dadosPreVeredito: vi.fn(async () => ({
       ...item,
       denuncia: !!opcoes.denuncia,
+      ...(opcoes.encaminhamento !== undefined && {
+        servicoCodigo: 'SES04',
+        encaminhamento: opcoes.encaminhamento,
+      }),
     })),
     documentosDoAcervo: vi.fn(async () => [
       { id: 'd1', tags: ['estadual'], autor: null },
@@ -107,6 +113,41 @@ describe('PreVereditoService', () => {
       sugestao: 'NAO_VIAVEL',
       motivos_incompletos: ['f'],
       origem: 'LOCAL',
+    });
+  });
+
+  it('SES04 sem encaminhamento: retido, sem busca nem IA e sem gastar tentativa (CA-CR-05)', async () => {
+    const { servico, gravados, rag, ia } = montar({
+      ia: true,
+      encaminhamento: false,
+    });
+    await servico.gerar('id');
+    expect(rag.buscar).not.toHaveBeenCalled();
+    expect(ia.preVeredito).not.toHaveBeenCalled();
+    expect(gravados[0]).toMatchObject({
+      // Não é falha: o repositório não conta tentativa nem agenda nova.
+      falha: false,
+      pre: {
+        sugestao: null,
+        informacoes_incompletas: true,
+        motivos_incompletos: ['g'],
+        origem: 'LOCAL',
+      },
+    });
+  });
+
+  it('SES04 com encaminhamento: gera, e a IA recebe o fato do anexo, nunca o conteúdo', async () => {
+    const { servico, gravados, ia } = montar({
+      ia: true,
+      encaminhamento: true,
+    });
+    await servico.gerar('id');
+    expect(gravados[0]).toMatchObject({
+      falha: false,
+      pre: { sugestao: 'VIAVEL', origem: 'OPENAI' },
+    });
+    expect(ia.preVeredito.mock.calls[0]![0]).toMatchObject({
+      indicacao: 'Encaminhamento médico anexado',
     });
   });
 });

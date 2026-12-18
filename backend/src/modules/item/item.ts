@@ -15,6 +15,19 @@ export const tiposDeManifestacao = [
 ] as const;
 export const TIPO_DENUNCIA = 'Denúncia';
 
+type DefinicaoDeCenario = {
+  codigo: string;
+  rotulo: string;
+  detalhe: string;
+  perguntaDetalhe: string;
+  /** Rótulo da resposta de indicação. Ausente: o cenário não pergunta indicação. */
+  indicacao?: string;
+  /** Pergunta sim/não/não sei. Vazia ou ausente: o `tipo` segue a lista Inicial/Renovação. */
+  perguntaIndicacao?: string;
+  /** SES04 (Parte 11): exige documento de encaminhamento ANEXADO antes do pré-veredito. */
+  exigeEncaminhamento?: true;
+};
+
 /** Cenários de solicitação (Parte 3). Reaproveitam a triagem do SES01. */
 export const cenarios = {
   medicamento: {
@@ -30,9 +43,8 @@ export const cenarios = {
     codigo: 'SES04',
     rotulo: 'Consulta especializada',
     detalhe: 'Especialidade',
-    indicacao: 'Tem encaminhamento médico',
     perguntaDetalhe: 'Qual especialidade? Se não souber, responda "não sei".',
-    perguntaIndicacao: 'Você tem encaminhamento médico? (sim, não ou não sei)',
+    exigeEncaminhamento: true,
   },
   exame: {
     codigo: 'SES05',
@@ -59,10 +71,31 @@ export const cenarios = {
     perguntaIndicacao:
       'Você já tem acompanhamento ou indicação médica? (sim, não ou não sei)',
   },
-} as const;
+} as const satisfies Record<string, DefinicaoDeCenario>;
 
 export type Cenario = keyof typeof cenarios;
 export const chavesDeCenario = Object.keys(cenarios) as [Cenario, ...Cenario[]];
+
+/** Rótulo da resposta de indicação do cenário (SES04 usa o tipo do pedido). */
+export const rotuloDaIndicacao = (cenario: Cenario): string =>
+  (cenarios[cenario] as DefinicaoDeCenario).indicacao ?? 'Tipo';
+
+/** Pergunta sim/não/não sei do cenário, ou vazio quando o cenário não a faz. */
+export const perguntaDaIndicacao = (cenario: Cenario): string =>
+  (cenarios[cenario] as DefinicaoDeCenario).perguntaIndicacao ?? '';
+
+/** Só a SES04 exige o encaminhamento anexado (Parte 11, RF-CR-10 a RF-CR-12). */
+export const exigeEncaminhamento = (cenario: Cenario): boolean =>
+  !!(cenarios[cenario] as DefinicaoDeCenario).exigeEncaminhamento;
+
+/** Contrato do WF-06: todo cenário leva `indicacao` (a SES04 usa "Tipo", sem pergunta sim/não). */
+export const cenariosDoWorkflow = () =>
+  Object.fromEntries(
+    chavesDeCenario.map((c) => [
+      c,
+      { ...cenarios[c], indicacao: rotuloDaIndicacao(c) },
+    ]),
+  );
 
 export const cenarioDoServico = (codigo: string): Cenario | undefined =>
   chavesDeCenario.find((chave) => cenarios[chave].codigo === codigo);
@@ -103,11 +136,17 @@ export function montarMinuta(dados: {
   municipio: string;
   medicamento?: string;
   descricao: string;
+  /** Só na SES04: derivado da existência do anexo, nunca de resposta do cidadão. */
+  encaminhamentoAnexado?: boolean;
 }) {
-  const cenario = cenarios[dados.cenario ?? 'medicamento'];
+  const chave = dados.cenario ?? 'medicamento';
+  const cenario = cenarios[chave];
+  const encaminhamento = exigeEncaminhamento(chave)
+    ? `\nEncaminhamento anexado: ${dados.encaminhamentoAnexado ? 'sim' : 'pendente'}`
+    : '';
   return [
     `Triagem de viabilidade: ${cenario.rotulo} (${cenario.codigo})`,
-    `${cenario.indicacao}: ${dados.tipo}\nMunicípio: ${dados.municipio}\n${cenario.detalhe}: ${dados.medicamento ?? 'não informado'}\nMotivo: ${dados.descricao}`,
+    `${rotuloDaIndicacao(chave)}: ${dados.tipo}${encaminhamento}\nMunicípio: ${dados.municipio}\n${cenario.detalhe}: ${dados.medicamento ?? 'não informado'}\nMotivo: ${dados.descricao}`,
     'Isto não é o pedido formal e não garante atendimento.',
   ].join('\n\n');
 }

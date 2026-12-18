@@ -20,6 +20,7 @@ const conversa = z.object({
     'texto',
     'nome',
     'telefone',
+    'encaminhamento',
     'resumo',
     'protocolo',
     'mais',
@@ -44,6 +45,8 @@ const conversa = z.object({
     .optional(),
   cpfStatus: z.enum(['INFORMADO', 'RECUSADO', 'NAO_SE_APLICA']).optional(),
   cpfTentativas: z.number().int().min(0).max(5).optional(),
+  // SES04: como terminou a etapa do encaminhamento (só o fato, nunca o conteúdo).
+  encaminhamento: z.enum(['anexado', 'pendente']).optional(),
   operacaoId: z.uuid().optional(),
   // Tentativas seguidas sem entender e pedido de resumo curto (menu na terceira ou depois do resumo).
   tentativas: z.number().int().min(0).max(5).optional(),

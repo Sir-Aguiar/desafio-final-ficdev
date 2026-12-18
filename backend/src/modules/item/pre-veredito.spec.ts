@@ -100,4 +100,66 @@ describe('pré-veredito local', () => {
       expect(naoSabe(v)).toBe(true);
     expect(naoSabe('Exemplol')).toBe(false);
   });
+
+  describe('SES04: encaminhamento anexado (Parte 11)', () => {
+    const ses04 = { ...base, indicacao: 'Inicial' };
+
+    it('sem anexo: retido (sem veredito), motivo g e flag, mesmo com acervo completo (CA-CR-05)', () => {
+      const entrada = { ...ses04, encaminhamento: false };
+      expect(motivosDoPreVeredito(entrada)).toEqual(['g']);
+      const r = motorLocal(entrada, agora);
+      expect(r).toMatchObject({
+        sugestao: null,
+        informacoes_incompletas: true,
+        motivos_incompletos: ['g'],
+      });
+      expect(r.analise).toContain('aguardando documento de encaminhamento');
+      expect(podeUsarIa(['g'])).toBe(false);
+    });
+
+    it('com anexo: gera o veredito; a resposta de indicação deixa de decidir (CA-CR-06)', () => {
+      const r = motorLocal(
+        { ...ses04, indicacao: 'Não sei', encaminhamento: true },
+        agora,
+      );
+      expect(r).toMatchObject({
+        sugestao: 'VIAVEL',
+        informacoes_incompletas: false,
+        motivos_incompletos: [],
+      });
+    });
+
+    it('com anexo, o resto continua valendo (sem fonte estadual, não viável com flag)', () => {
+      const r = motorLocal(
+        { ...ses04, fontes: [], encaminhamento: true },
+        agora,
+      );
+      expect(r.sugestao).toBe('NAO_VIAVEL');
+      expect(r.motivos_incompletos).toEqual(['a']);
+    });
+
+    it('outros cenários e manifestação não são retidos (null)', () => {
+      expect(motivosDoPreVeredito({ ...base, encaminhamento: null })).toEqual(
+        [],
+      );
+      expect(
+        motivosDoPreVeredito({
+          ...base,
+          solicitacao: false,
+          detalhe: null,
+          encaminhamento: false,
+        }),
+      ).toEqual([]);
+    });
+
+    it('denúncia mantém o motivo f', () => {
+      expect(
+        motivosDoPreVeredito({
+          ...ses04,
+          denuncia: true,
+          encaminhamento: false,
+        }),
+      ).toEqual(['f']);
+    });
+  });
 });

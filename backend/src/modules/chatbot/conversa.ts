@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   cenarios,
   chavesDeCenario,
+  exigeEncaminhamento,
+  perguntaDaIndicacao,
+  rotuloDaIndicacao,
   tiposDeManifestacao,
   tiposDeSolicitacao,
   TIPO_DENUNCIA,
@@ -36,6 +39,8 @@ export type Conversa = {
     | 'texto'
     | 'nome'
     | 'telefone'
+    // SES04: pede o documento de encaminhamento ANEXADO (Parte 11, RF-CR-10).
+    | 'encaminhamento'
     | 'resumo'
     | 'protocolo';
   fluxo?: Fluxo;
@@ -55,6 +60,12 @@ export type Conversa = {
   cpfStatus?: CpfStatusConversa;
   /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
   cpfTentativas?: number;
+  /**
+   * SES04: como a etapa do encaminhamento terminou. `anexado` (havia arquivo) ou
+   * `pendente` (cidadão sem o documento). Ausente: a etapa ainda não foi feita.
+   * Só o fato, nunca o conteúdo do documento.
+   */
+  encaminhamento?: 'anexado' | 'pendente';
   operacaoId?: string;
   /** Só o WF-06 usa: tentativas sem entender e pedido de resumo curto. */
   tentativas?: number;
@@ -93,6 +104,16 @@ ${TEXTO_ANEXOS}
 Você aceita?
 1. Concordo
 2. Não concordo`;
+
+const PEDIDO_ENCAMINHAMENTO =
+  'Agora envie o documento de encaminhamento médico, como foto ou imagem, de médico generalista ou de outro médico. Depois de enviar, responda "enviei". Se não tiver o documento agora, responda "não tenho".';
+const ENCAMINHAMENTO_NAO_RECEBIDO =
+  'Ainda não recebi o arquivo do encaminhamento. Escrever que tem o documento não vale: envie a foto ou responda "não tenho".';
+/** RF-CR-13: explica a necessidade e o caminho do complemento; não inventa veredito. */
+const SEM_ENCAMINHAMENTO =
+  'Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois, pelo complemento com o protocolo e o CPF.';
+const SEM_DOCUMENTO =
+  /^(nao tenho|nao tenho agora|nao|sem documento|sem encaminhamento|depois|pular)$/;
 
 const TENTATIVAS_CPF = 3;
 const PEDIDO_CPF = `Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Ele é guardado cifrado, não é repetido por inteiro nesta conversa e você pode pedir a exclusão dos seus dados a qualquer momento. Isto é um protótipo: use somente um CPF fictício.
@@ -173,6 +194,7 @@ const SEM_CPF_NO_ESTADO = {
   cpfMascara: undefined,
   cpfStatus: undefined,
   cpfTentativas: undefined,
+  encaminhamento: undefined,
 } as const;
 
 const lista = (opcoes: readonly string[]) =>
@@ -195,7 +217,8 @@ function pergunta(conversa: Conversa): string {
         ? CPF_ESGOTADO
         : PEDIDO_CPF;
     case 'tipo':
-      if (cenario.perguntaIndicacao) return cenario.perguntaIndicacao;
+      if (perguntaDaIndicacao(conversa.cenario ?? 'medicamento'))
+        return perguntaDaIndicacao(conversa.cenario ?? 'medicamento');
       return solicitacao
         ? `Qual é o tipo do pedido?\n${lista(tiposDeSolicitacao)}`
         : `Qual é o tipo de manifestação?\n${lista(tiposDeManifestacao)}`;
@@ -213,9 +236,15 @@ function pergunta(conversa: Conversa): string {
       return conversa.recusouNumero
         ? 'Informe o telefone com DDD, por exemplo: 65 99999-0000.'
         : 'Posso usar o número [[telefone]] para contato?\n1. Sim\n2. Não';
+    case 'encaminhamento':
+      return PEDIDO_ENCAMINHAMENTO;
     case 'resumo':
       return `Confira:
-${solicitacao ? cenario.indicacao : 'Tipo'}: ${tipo}
+${solicitacao ? rotuloDaIndicacao(conversa.cenario ?? 'medicamento') : 'Tipo'}: ${tipo}${
+        solicitacao && exigeEncaminhamento(conversa.cenario ?? 'medicamento')
+          ? `\nEncaminhamento anexado: ${conversa.encaminhamento === 'anexado' ? 'sim' : 'pendente'}`
+          : ''
+      }
 Município: ${municipio}
 ${solicitacao ? `${cenario.detalhe}: ${conversa.medicamento}\nMotivo` : 'Relato'}: ${texto}${
         solicitacao
@@ -236,6 +265,8 @@ export function avancar(
   atual: Conversa | null,
   entrada: string,
   agora = Date.now(),
+  /** Fatos do banco que a regra pura não vê (hoje: há anexo de encaminhamento na coleta?). */
+  contexto: { encaminhamentoAnexado?: boolean } = {},
 ): Passo {
   const vazia: Conversa = { passo: 'livre', atualizadoEm: agora };
   const conversa: Conversa = { ...(atual ?? vazia), atualizadoEm: agora };
@@ -344,7 +375,7 @@ export function avancar(
       if (comando === '2') return noMenu('Certo. Nada foi coletado.');
       return repetir();
     case 'tipo': {
-      if (conversa.cenario && conversa.cenario !== 'medicamento') {
+      if (perguntaDaIndicacao(conversa.cenario ?? 'medicamento')) {
         const indicacao = ['Sim', 'Não', 'Não sei'].find(
           (opcao) => normalizar(opcao) === comando,
         );
@@ -432,7 +463,9 @@ export function avancar(
     case 'telefone': {
       const digitos = texto.replace(/[\s().-]/g, '');
       const confirmar = (telefone: string) =>
-        ir({ passo: 'resumo', telefone, operacaoId: randomUUID() });
+        exigeEncaminhamento(conversa.cenario ?? 'medicamento')
+          ? ir({ passo: 'encaminhamento', telefone })
+          : ir({ passo: 'resumo', telefone, operacaoId: randomUUID() });
       if (/^\d{10,11}$/.test(digitos)) return confirmar(digitos);
       if (/^(1|sim)$/.test(comando) && !conversa.recusouNumero)
         return confirmar('whatsapp');
@@ -440,6 +473,25 @@ export function avancar(
       return /^(2|nao)$/.test(comando) || /\d/.test(comando)
         ? ir({ recusouNumero: true })
         : ir({});
+    }
+    case 'encaminhamento': {
+      // O cidadão não prova o documento escrevendo: só vale o arquivo recebido.
+      if (contexto.encaminhamentoAnexado)
+        return ir({
+          passo: 'resumo',
+          encaminhamento: 'anexado',
+          operacaoId: randomUUID(),
+        });
+      if (SEM_DOCUMENTO.test(comando))
+        return ir(
+          {
+            passo: 'resumo',
+            encaminhamento: 'pendente',
+            operacaoId: randomUUID(),
+          },
+          `${SEM_ENCAMINHAMENTO}\n\n`,
+        );
+      return ir({}, `${ENCAMINHAMENTO_NAO_RECEBIDO}\n\n`);
     }
     case 'resumo':
       if (comando === '1') return { conversa, acao: 'registrar' };
@@ -461,6 +513,7 @@ const PASSOS_DEPOIS_DO_CPF: readonly Conversa['passo'][] = [
   'texto',
   'nome',
   'telefone',
+  'encaminhamento',
   'resumo',
 ];
 
@@ -488,6 +541,25 @@ export function portaDoCpf(conversa: Conversa): {
     (conversa.fluxo === 'solicitacao' || conversa.passo !== 'tipo');
   if (!exige) return { conversa };
   const naEtapa: Conversa = { ...conversa, passo: 'cpf' };
+  return { conversa: naEtapa, resposta: pergunta(naEtapa) };
+}
+
+/**
+ * Porta do encaminhamento (SES04) para a conversa que vem do n8n (WF-06): se o
+ * workflow pulou a etapa e foi direto ao resumo, o backend a devolve ao passo
+ * `encaminhamento`. Assim o pré-veredito nunca nasce de uma resposta de texto.
+ */
+export function portaDoEncaminhamento(conversa: Conversa): {
+  conversa: Conversa;
+  resposta?: string;
+} {
+  const exige =
+    conversa.fluxo === 'solicitacao' &&
+    exigeEncaminhamento(conversa.cenario ?? 'medicamento') &&
+    conversa.passo === 'resumo' &&
+    !conversa.encaminhamento;
+  if (!exige) return { conversa };
+  const naEtapa: Conversa = { ...conversa, passo: 'encaminhamento' };
   return { conversa: naEtapa, resposta: pergunta(naEtapa) };
 }
 

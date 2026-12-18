@@ -11,6 +11,7 @@ export const rotulosDosMotivos: Record<MotivoIncompleto, string> = {
   d: 'Fontes em conflito.',
   e: 'Falha na busca ou na IA.',
   f: 'Denúncia: relato tratado só pelo motor local, sem verificação do fato.',
+  g: 'Encaminhamento ausente: aguardando documento de encaminhamento anexado.',
 };
 
 const semAcento = (s: string | null | undefined) =>
@@ -44,6 +45,8 @@ export type EntradaPre = {
   detalhe: string | null;
   /** Resposta da pergunta de indicação (Sim, Não, Não sei, Inicial...). */
   indicacao: string | null;
+  /** SES04: há encaminhamento anexado? `null` nos demais cenários. */
+  encaminhamento?: boolean | null;
   /** `null` quando a busca no acervo falhou. */
   fontes: PreVeredito['fontes'] | null;
   conflito?: boolean;
@@ -51,11 +54,18 @@ export type EntradaPre = {
 
 export function motivosDoPreVeredito(e: EntradaPre): MotivoIncompleto[] {
   if (e.denuncia) return ['f'];
+  // SES04 sem anexo: retido, sem busca nem IA (Parte 11, RF-CR-12).
+  if (e.solicitacao && e.encaminhamento === false) return ['g'];
   const motivos: MotivoIncompleto[] = [];
   if (e.fontes === null) return ['e'];
   if (!e.fontes.length) motivos.push('a');
   else if (!e.fontes.some((f) => f.esfera === 'ESTADUAL')) motivos.push('b');
-  if (e.solicitacao && (naoSabe(e.detalhe) || naoSabe(e.indicacao)))
+  // Na SES04 não há resposta de indicação: vale o anexo.
+  const semIndicacao = e.encaminhamento === true;
+  if (
+    e.solicitacao &&
+    (naoSabe(e.detalhe) || (!semIndicacao && naoSabe(e.indicacao)))
+  )
     motivos.push('c');
   if (e.conflito) motivos.push('d');
   return motivos;
@@ -81,6 +91,12 @@ export function motorLocal(e: EntradaPre, agora: Date): PreVeredito {
   };
   if (motivos.includes('e'))
     return { ...base, sugestao: null, analise: INSUFICIENTE };
+  if (motivos.includes('g'))
+    return {
+      ...base,
+      sugestao: null,
+      analise: `Pré-veredito retido: aguardando documento de encaminhamento. ${rotulosDosMotivos.g}`,
+    };
   if (e.denuncia)
     return {
       ...base,
@@ -93,7 +109,7 @@ export function motorLocal(e: EntradaPre, agora: Date): PreVeredito {
       sugestao: 'NAO_VIAVEL',
       analise: `${INSUFICIENTE} ${motivos.map((m) => rotulosDosMotivos[m]).join(' ')}`,
     };
-  return afirmativo(e.indicacao)
+  return e.encaminhamento === true || afirmativo(e.indicacao)
     ? {
         ...base,
         sugestao: 'VIAVEL',

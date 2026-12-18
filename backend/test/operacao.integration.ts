@@ -1211,6 +1211,32 @@ describe('Operação no PostgreSQL', () => {
         minuta_resposta: null,
       });
       await confirmar(id, autor, 'VIAVEL');
+      if (cenario === 'consulta') {
+        // SES04: sem o encaminhamento anexado, aprovar como Viável é recusado (F-121).
+        await expect(
+          itens.decidir(
+            id,
+            {
+              versao: alterado.versao,
+              texto: 'Alteração',
+              decisao: 'APROVADA',
+              resultadoTriagem: 'VIAVEL',
+            },
+            autor,
+          ),
+        ).rejects.toMatchObject({ status: 422 });
+        await prisma.anexo.create({
+          data: {
+            sessaoRef: dados.sessaoRef,
+            processoId: id,
+            origemId: randomUUID(),
+            tipo: 'IMAGEM',
+            mimeType: 'image/png',
+            tamanhoBytes: 1,
+            chaveArquivo: randomUUID() + '.png',
+          },
+        });
+      }
       const republicado = await itens.decidir(
         id,
         {

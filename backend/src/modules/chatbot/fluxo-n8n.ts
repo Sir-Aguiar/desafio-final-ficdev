@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  cenarios,
+  cenariosDoWorkflow,
   tiposDeManifestacao,
   tiposDeSolicitacao,
 } from '../item/item.js';
@@ -94,7 +94,7 @@ export function fluxoN8n(entrada: Entrada) {
           solicitacao: tiposDeSolicitacao,
           manifestacao: tiposDeManifestacao,
         },
-        cenarios,
+        cenarios: cenariosDoWorkflow(),
         canal,
         limite_texto: LIMITE_TEXTO,
         registro_disponivel: contexto.registroDisponivel,

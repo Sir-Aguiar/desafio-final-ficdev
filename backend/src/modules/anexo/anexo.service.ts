@@ -292,6 +292,33 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** SES04: há imagem de encaminhamento guardada nesta coleta (ainda sem item)? */
+  async temEncaminhamentoDaColeta(sessaoRef: string) {
+    return (
+      (await this.prisma.anexo.count({
+        where: {
+          sessaoRef,
+          processoId: null,
+          excluidoEm: null,
+          tipo: 'IMAGEM',
+        },
+      })) > 0
+    );
+  }
+
+  /** SES04: o item gravado tem imagem de encaminhamento não apagada? */
+  async temEncaminhamentoDaOperacao(operacaoId: string) {
+    return (
+      (await this.prisma.anexo.count({
+        where: {
+          excluidoEm: null,
+          tipo: 'IMAGEM',
+          processo: { operacaoAberturaId: operacaoId },
+        },
+      })) > 0
+    );
+  }
+
   /** Coleta cancelada, interrompida ou abandonada: os arquivos soltos saem já. */
   async descartar(sessaoRef: string) {
     const soltos = await this.prisma.anexo.findMany({

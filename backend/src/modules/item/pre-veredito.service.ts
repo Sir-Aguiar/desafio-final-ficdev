@@ -68,7 +68,9 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
     let fontes: PreVeredito['fontes'] | null = [];
     let trechos: { titulo: string; texto: string }[] = [];
     // Denúncia: sem busca e sem IA. Só o motor local (motivo f).
-    if (!item.denuncia) {
+    // SES04 sem encaminhamento: retido, sem busca nem IA (motivo g).
+    const retido = item.solicitacao && item.encaminhamento === false;
+    if (!item.denuncia && !retido) {
       try {
         // Consulta montada de dados estruturados (nunca do relato), sem o
         // vocabulário fixo do chat: "Cardiologia" e nomes de remédio buscam.
@@ -108,6 +110,7 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
       solicitacao: item.solicitacao,
       detalhe: item.detalhe,
       indicacao: item.indicacao,
+      encaminhamento: item.encaminhamento,
       fontes,
     };
     let pre = motorLocal(entrada, agora);
@@ -122,7 +125,10 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
       const r = await this.ia.preVeredito({
         cenario: item.rotulo,
         detalhe: item.detalhe ?? '',
-        indicacao: item.indicacao ?? '',
+        indicacao:
+          item.encaminhamento === true
+            ? 'Encaminhamento médico anexado'
+            : (item.indicacao ?? ''),
         trechos,
       });
       pre = r
@@ -135,7 +141,13 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
             motivos_incompletos: ['e'],
           };
     }
-    await this.itens.gravarPreVeredito(id, pre, pre.sugestao === null, agora);
+    // Retido (motivo g) não é falha: não gasta tentativa nem refaz até haver anexo.
+    await this.itens.gravarPreVeredito(
+      id,
+      pre,
+      pre.sugestao === null && !motivos.includes('g'),
+      agora,
+    );
   }
 
   private comIa(

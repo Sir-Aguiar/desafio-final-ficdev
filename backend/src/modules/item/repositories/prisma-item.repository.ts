@@ -35,6 +35,8 @@ import { ProcessoRepository } from '../../processo/repositories/processo.reposit
 import {
   cenarioDoServico,
   cenarios,
+  exigeEncaminhamento,
+  rotuloDaIndicacao,
   type Veredito,
   situacaoDoItem,
   situacoes,
@@ -196,6 +198,29 @@ function rascunho(numero: number, conteudo: string) {
     justificativa: null,
     decididaEm: null,
   };
+}
+
+const SEM_ENCAMINHAMENTO_VIAVEL =
+  'Sem documento de encaminhamento anexado: o item não pode ser confirmado nem aprovado como Viável.';
+const AVISO_SEM_ENCAMINHAMENTO =
+  'Sem encaminhamento: o pré-veredito fica retido até o documento de encaminhamento ser anexado.';
+
+/**
+ * SES04 (Parte 11): `true`/`false` se há imagem de encaminhamento não apagada
+ * no processo; `null` nos cenários que não a exigem.
+ */
+async function encaminhamentoDoProcesso(
+  cliente: Pick<Prisma.TransactionClient, 'anexo'>,
+  processoId: string,
+  servicoCodigo: string,
+): Promise<boolean | null> {
+  const cenario = cenarioDoServico(servicoCodigo);
+  if (!cenario || !exigeEncaminhamento(cenario)) return null;
+  return (
+    (await cliente.anexo.count({
+      where: { processoId, excluidoEm: null, tipo: 'IMAGEM' },
+    })) > 0
+  );
 }
 
 @Injectable()
@@ -671,11 +696,18 @@ export class PrismaItemRepository implements ItemRepository {
         select: { id: true, nome: true },
       }),
     );
-    const { detalhe, indicacao } =
-      cenarios[
-        cenarioDoServico(item.processo.servicoCategoria.servico.codigo) ??
-          'medicamento'
-      ];
+    const chaveDoCenario =
+      cenarioDoServico(item.processo.servicoCategoria.servico.codigo) ??
+      'medicamento';
+    const { detalhe } = cenarios[chaveDoCenario];
+    const indicacao = rotuloDaIndicacao(chaveDoCenario);
+    const encaminhamentoAnexado = await persistir(() =>
+      encaminhamentoDoProcesso(
+        this.prisma,
+        id,
+        item.processo.servicoCategoria.servico.codigo,
+      ),
+    );
     const pre = dicionario?.pre_veredito ?? null;
     const confirmador = item.vereditoConfirmadoPor
       ? await persistir(() =>
@@ -701,6 +733,9 @@ export class PrismaItemRepository implements ItemRepository {
       motivosIncompletosTexto: (pre?.motivos_incompletos ?? []).map(
         (m) => rotulosDosMotivos[m],
       ),
+      encaminhamentoAnexado,
+      avisoSemEncaminhamento:
+        encaminhamentoAnexado === false ? AVISO_SEM_ENCAMINHAMENTO : null,
       preVereditoPendente:
         !pre &&
         !!dicionario &&
@@ -808,6 +843,15 @@ export class PrismaItemRepository implements ItemRepository {
       rotulo: solicitacao ? cenario.rotulo : 'Manifestação',
       detalhe: solicitacao ? item.medicamento : null,
       indicacao: solicitacao ? item.tipo : null,
+      encaminhamento: solicitacao
+        ? await persistir(() =>
+            encaminhamentoDoProcesso(
+              this.prisma,
+              id,
+              p.servicoCategoria.servico.codigo,
+            ),
+          )
+        : null,
     };
   }
 
@@ -837,6 +881,14 @@ export class PrismaItemRepository implements ItemRepository {
             v.dicionario->'pre_veredito' IS NULL
             OR v.dicionario->'pre_veredito' = 'null'::jsonb
             OR (v.dicionario->'pre_veredito'->>'sugestao' IS NULL)
+          )
+          -- SES04 retida (motivo g) só volta à fila quando houver anexo de encaminhamento.
+          AND NOT (
+            COALESCE(v.dicionario->'pre_veredito'->'motivos_incompletos' @> '["g"]'::jsonb, false)
+            AND NOT EXISTS (
+              SELECT 1 FROM operacao."Anexo" a
+              WHERE a."processoId" = p.id AND a."excluidoEm" IS NULL AND a.tipo = 'IMAGEM'
+            )
           )
           AND c."preVereditoTentativas" < ${MAX_TENTATIVAS}
           AND (c."preVereditoProximaEm" IS NULL OR c."preVereditoProximaEm" <= now())
@@ -924,7 +976,14 @@ export class PrismaItemRepository implements ItemRepository {
         });
         await tx.eventoAuditoria.create({
           data: {
-            chave: `previeredito:${id}:${ultima.numero}:${tentativas}:${falha ? 'f' : 'ok'}`,
+            // Retido (sem veredito e sem falha): a chave leva a hora, porque o item é refeito quando o anexo chega.
+            chave: `previeredito:${id}:${ultima.numero}:${tentativas}:${
+              falha
+                ? 'f'
+                : pre.sugestao === null
+                  ? `ret${agora.getTime()}`
+                  : 'ok'
+            }`,
             referenciaId: id,
             referenciaTipo:
               item.processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES'
@@ -975,6 +1034,16 @@ export class PrismaItemRepository implements ItemRepository {
           );
         if (dados.veredito === 'NAO_VIAVEL' && !dados.justificativa?.trim())
           throw new ApplicationError(422, 'Informe justificativa.');
+        // SES04: sem encaminhamento anexado, "confirmo aptidão" não vale.
+        if (
+          dados.veredito === 'VIAVEL' &&
+          (await encaminhamentoDoProcesso(
+            tx,
+            id,
+            p.servicoCategoria.servico.codigo,
+          )) === false
+        )
+          throw new ApplicationError(422, SEM_ENCAMINHAMENTO_VIAVEL);
         const ultima = p.versoesResposta[0];
         const pre =
           ultima?.dicionario != null
@@ -1229,6 +1298,18 @@ export class PrismaItemRepository implements ItemRepository {
             422,
             'Confirme o veredito digitando a frase antes de aprovar a resposta.',
           );
+        // Mesma regra na aprovação, caso o anexo tenha sido apagado depois da confirmação.
+        if (
+          aprovar &&
+          solicitacao &&
+          dados?.resultadoTriagem === 'VIAVEL' &&
+          (await encaminhamentoDoProcesso(
+            tx,
+            id,
+            item.processo.servicoCategoria.servico.codigo,
+          )) === false
+        )
+          throw new ApplicationError(422, SEM_ENCAMINHAMENTO_VIAVEL);
         const fontes = await validarFontes(
           tx,
           item.processo.servicoCategoria.servicoId,

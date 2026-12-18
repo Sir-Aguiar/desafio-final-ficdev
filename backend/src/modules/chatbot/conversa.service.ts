@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
-import { cenarios, TIPO_DENUNCIA } from '../item/item.js';
+import {
+  cenarios,
+  exigeEncaminhamento,
+  rotuloDaIndicacao,
+  TIPO_DENUNCIA,
+} from '../item/item.js';
 import { VERSAO_FLUXO } from '../trilha/catalogo-nos.js';
 import { pareceDenuncia } from '../ia/protecao-denuncia.js';
 import { mascararCpf } from '../ia/mascarar.js';
@@ -33,6 +38,7 @@ import {
   normalizar,
   pedeCpf,
   portaDoCpf,
+  portaDoEncaminhamento,
   seguirDepoisDoCpf,
   type Conversa,
   type Passo,
@@ -238,8 +244,17 @@ export class ConversaService {
       // A urgência (P-09) vem antes do limite, do schema e do workflow.
       // M-6: se o item já foi gravado, a coleta não vale mais.
       const gravado = await this.jaRegistrado(sessaoRef, atual);
+      // Etapa do encaminhamento (SES04): vale o arquivo recebido, nunca o que o cidadão escreve.
+      const noEncaminhamento = !gravado && atual?.passo === 'encaminhamento';
+      const encaminhamentoAnexado = noEncaminhamento
+        ? await this.temEncaminhamento(sessaoRef)
+        : undefined;
       const fixo =
-        texto === null ? null : avancar(gravado ? null : atual, texto);
+        texto === null
+          ? null
+          : avancar(gravado ? null : atual, texto, Date.now(), {
+              encaminhamentoAnexado,
+            });
       const urgente = fixo?.acao === 'responder' && fixo.urgente;
       const mensagens = await this.contarMensagem(sessaoRef);
       if (!urgente && mensagens > LIMITE_MENSAGENS) {
@@ -270,16 +285,18 @@ export class ConversaService {
         : (gravado ??
           (noCpf
             ? await this.passoCpf(atual, fixo)
-            : await this.conduzir(
-                sessaoRef,
-                atual,
-                entrada,
-                duvida,
-                orquestrar,
-                destino,
-                web,
-                turno,
-              )));
+            : noEncaminhamento
+              ? this.passoEncaminhamento(atual, fixo)
+              : await this.conduzir(
+                  sessaoRef,
+                  atual,
+                  entrada,
+                  duvida,
+                  orquestrar,
+                  destino,
+                  web,
+                  turno,
+                )));
       // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
       if (!urgente && !gravado)
         ({ conversa, resposta } = (await this.jaRegistrado(
@@ -388,7 +405,7 @@ export class ConversaService {
     )
       return 'sem_coleta';
     if (conversa.tipo === TIPO_DENUNCIA) return 'denuncia';
-    return ['cenario', 'ciencia', 'tipo'].includes(conversa.passo)
+    return ['cenario', 'ciencia', 'cpf', 'tipo'].includes(conversa.passo)
       ? 'responder_antes'
       : 'ok';
   }
@@ -618,8 +635,12 @@ export class ConversaService {
     });
     // O backend garante a etapa do CPF, mesmo que o workflow a pule.
     const porta = portaDoCpf({ ...decisao.conversa, atualizadoEm: Date.now() });
-    const conversa = porta.conversa;
-    if (porta.resposta) return { conversa, resposta: porta.resposta };
+    if (porta.resposta)
+      return { conversa: porta.conversa, resposta: porta.resposta };
+    // Idem para o encaminhamento da SES04: o workflow não pula direto ao resumo.
+    const portaEnc = portaDoEncaminhamento(porta.conversa);
+    const conversa = portaEnc.conversa;
+    if (portaEnc.resposta) return { conversa, resposta: portaEnc.resposta };
     if (decisao.acao !== 'duvida')
       return { conversa, resposta: decisao.resposta };
     const inicioDuvida = Date.now();
@@ -672,6 +693,24 @@ export class ConversaService {
           'Não consegui guardar o CPF agora. Envie de novo ou "cancelar".',
       };
     }
+  }
+
+  /** Há arquivo de encaminhamento (imagem) guardado nesta coleta, ainda sem processo? */
+  private temEncaminhamento(sessaoRef: string): Promise<boolean> {
+    return this.anexos
+      ? this.anexos.temEncaminhamentoDaColeta(sessaoRef).catch(() => false)
+      : Promise.resolve(false);
+  }
+
+  /** Etapa do encaminhamento (SES04): regra fixa, o texto não vai ao n8n nem à OpenAI. */
+  private passoEncaminhamento(
+    atual: Conversa,
+    fixo: Passo | null,
+  ): { conversa: Conversa; resposta: string } {
+    if (!fixo) return { conversa: atual, resposta: avisoSomenteTexto(atual) };
+    if (fixo.acao === 'responder')
+      return { conversa: fixo.conversa, resposta: fixo.resposta };
+    return { conversa: atual, resposta: CONTINGENCIA };
   }
 
   /** P-12: menu numerado enquanto o n8n está fora. Nada vai a workflow. */
@@ -799,21 +838,47 @@ export class ConversaService {
       VALIDADE_SEGUNDOS,
     );
     if (!feitos.includes(novo.operacaoId))
-      await this.guardarMinuta(novo, protocolo);
+      await this.guardarMinuta(
+        novo,
+        protocolo,
+        novo.cenario && exigeEncaminhamento(novo.cenario)
+          ? await this.temEncaminhamentoDoItem(novo)
+          : undefined,
+      );
     await this.redis.client.sadd(chave, novo.operacaoId);
     if (!feitos.length) await this.redis.client.expire(chave, DIA_SEGUNDOS);
     return protocolo;
   }
 
+  /** Depois de vincular: o item registrado tem arquivo de encaminhamento? */
+  private async temEncaminhamentoDoItem(novo: NovoItem) {
+    return (
+      (await this.anexos
+        ?.temEncaminhamentoDaOperacao(novo.operacaoId)
+        .catch(() => false)) ?? false
+    );
+  }
+
   /** Dados do PDF de um registro recém-feito. Só solicitação tem PDF. */
-  private async guardarMinuta(novo: NovoItem, protocolo: string) {
+  private async guardarMinuta(
+    novo: NovoItem,
+    protocolo: string,
+    encaminhamentoAnexado?: boolean,
+  ) {
     if (novo.fluxo !== 'solicitacao') return;
     const cenario = cenarios[novo.cenario ?? 'medicamento'];
     const dados = {
       protocolo,
       cenario: cenario.rotulo,
-      rotulo_indicacao: cenario.indicacao,
-      indicacao: novo.tipo,
+      // SES04: a linha da indicação mostra o fato do anexo, não resposta do cidadão.
+      rotulo_indicacao:
+        encaminhamentoAnexado === undefined
+          ? rotuloDaIndicacao(novo.cenario ?? 'medicamento')
+          : 'Tipo; encaminhamento anexado',
+      indicacao:
+        encaminhamentoAnexado === undefined
+          ? novo.tipo
+          : `${novo.tipo}; ${encaminhamentoAnexado ? 'sim' : 'pendente'}`,
       municipio: novo.municipio,
       rotulo_detalhe: cenario.detalhe,
       detalhe: novo.medicamento!,
@@ -956,7 +1021,11 @@ export class ConversaService {
               ? 'REPETIR'
               : 'AVANCAR'));
     // CS.PASSO.CPF não está no catálogo de nós (n8n/catalogo-nos.json, trilha T2): fica só a decisão em CS.RESPOSTA.
-    if (conversa && conversa.passo !== 'cpf') {
+    if (
+      conversa &&
+      conversa.passo !== 'cpf' &&
+      conversa.passo !== 'encaminhamento'
+    ) {
       turno.add({
         no: `CS.PASSO.${conversa.passo.toUpperCase()}`,
         macroetapa: MACROETAPA_DO_PASSO[conversa.passo],

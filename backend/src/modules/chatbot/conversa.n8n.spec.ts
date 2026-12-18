@@ -5,10 +5,11 @@ import { redisFalso } from '../../../test/redis-falso.js';
 import type { RedisService } from '../../infra/redis/redis.service.js';
 import type { ItemService } from '../item/item.service.js';
 import {
-  cenarios,
+  cenariosDoWorkflow,
   tiposDeManifestacao,
   tiposDeSolicitacao,
 } from '../item/item.js';
+import type { AnexoService } from '../anexo/anexo.service.js';
 import type { TitularService } from '../titular/titular.service.js';
 import { TEXTO_ANEXOS } from './conversa.js';
 import { ConversaService, type Duvida } from './conversa.service.js';
@@ -70,10 +71,18 @@ function montar(
       minuta_resposta: null,
     })),
   };
+  // SES04: `anexado.valor` diz se a coleta tem imagem de encaminhamento guardada.
+  const anexado = { valor: false };
+  const anexos = {
+    temEncaminhamentoDaColeta: vi.fn(async () => anexado.valor),
+    temEncaminhamentoDaOperacao: vi.fn(async () => anexado.valor),
+    vincular: vi.fn(async () => undefined),
+    descartar: vi.fn(async () => undefined),
+  };
   const servico = new ConversaService(
     redis as unknown as RedisService,
     itens as unknown as ItemService,
-    undefined,
+    anexos as unknown as AnexoService,
     undefined,
     {
       obterOuCriar: async () => ({
@@ -98,7 +107,7 @@ function montar(
           solicitacao: tiposDeSolicitacao,
           manifestacao: tiposDeManifestacao,
         },
-        cenarios,
+        cenarios: cenariosDoWorkflow(),
         canal,
         limite_texto: 500,
         registro_disponivel: registroDisponivel,
@@ -165,6 +174,8 @@ function montar(
   return {
     redis,
     itens,
+    anexado,
+    anexos,
     servico,
     duvida,
     enviar,
@@ -653,7 +664,6 @@ describe('QA E1.1: defeitos corrigidos', () => {
 
 describe('cenários da Parte 3', () => {
   it.each([
-    ['quero marcar uma consulta', 'consulta', 'encaminhamento médico'],
     ['preciso de um exame', 'exame', 'pedido médico'],
     ['preciso de tratamento fora do domicílio', 'tfd', 'indicação médica'],
     ['quero atendimento a domicílio', 'tfd', 'indicação médica'],
@@ -672,6 +682,42 @@ describe('cenários da Parte 3', () => {
         medicamento: 'item fictício',
       }),
     );
+  });
+
+  it('SES04: sem a pergunta sim/não; pede o encaminhamento anexado e registra', async () => {
+    const { conversar, enviar, itens, anexado } = montar();
+    const pergunta = await conversar('quero marcar uma consulta', 'sim', 'sim');
+    expect(pergunta).toContain('inicial ou uma renovação');
+    expect(pergunta).not.toMatch(/tem encaminhamento|sim, não ou não sei/i);
+    // O WF-06 desta branch ainda trata o tipo da SES04 como sim/não (T2 ajusta). O que
+    // vale aqui é o backend: a resposta de tipo não prova o encaminhamento.
+    await conversar('sim', 'Sinop', 'cardiologia', 'situação fictícia');
+    const pedido = await conversar('Pessoa Fictícia', 'sim');
+    expect(pedido).toContain('documento de encaminhamento');
+    // Dizer que tem o documento não vale sem o arquivo.
+    await expect(enviar('tenho encaminhamento')).resolves.toContain(
+      'Ainda não recebi o arquivo',
+    );
+    anexado.valor = true;
+    const resumo = await enviar('enviei');
+    expect(resumo).toContain('Encaminhamento anexado: sim');
+    expect(resumo).not.toContain('Tem encaminhamento');
+    await expect(enviar('sim')).resolves.toContain('MT-ABC');
+    expect(itens.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ cenario: 'consulta' }),
+    );
+  });
+
+  it('SES04: sem o documento, explica o complemento e registra com a ficha "pendente"', async () => {
+    const { conversar, enviar, itens } = montar();
+    await conversar('quero marcar uma consulta', 'sim', 'sim');
+    await conversar('sim', 'Sinop', 'cardiologia', 'situação fictícia');
+    await conversar('Pessoa Fictícia', 'sim');
+    const resposta = await enviar('não tenho');
+    expect(resposta).toContain('complemento com o protocolo e o CPF');
+    expect(resposta).toContain('Encaminhamento anexado: pendente');
+    await expect(enviar('sim')).resolves.toContain('MT-ABC');
+    expect(itens.registrar).toHaveBeenCalled();
   });
 
   it('responde a dúvida e oferece a triagem sem pedir dados', async () => {
@@ -829,10 +875,12 @@ describe('inferência de serviço e texto longo (F-47, F-48)', () => {
     expect(depois).not.toContain('Qual é o município?');
     expect(depois).toContain('Qual especialidade?');
     await conversar(
+      'sim',
       'item fictício',
       'situação fictícia',
       'Pessoa Fictícia',
       'sim',
+      'não tenho',
       'sim',
     );
     expect(itens.registrar).toHaveBeenCalledWith(

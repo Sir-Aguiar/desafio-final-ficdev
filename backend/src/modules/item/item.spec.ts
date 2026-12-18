@@ -1,4 +1,9 @@
-import { montarMinuta, situacaoDoItem } from './item.js';
+import {
+  exigeEncaminhamento,
+  montarMinuta,
+  perguntaDaIndicacao,
+  situacaoDoItem,
+} from './item.js';
 
 describe('item', () => {
   it('traduz o ciclo do processo', () => {
@@ -14,14 +19,45 @@ describe('item', () => {
   it('monta a minuta do cenário', () => {
     const minuta = montarMinuta({
       cenario: 'consulta',
-      tipo: 'Não sei',
+      tipo: 'Inicial',
       municipio: 'Sinop',
       medicamento: 'cardiologia',
       descricao: 'motivo',
     });
     expect(minuta).toContain('Consulta especializada (SES04)');
     expect(minuta).toContain('Especialidade: cardiologia');
-    expect(minuta).toContain('Tem encaminhamento médico: Não sei');
+    expect(minuta).not.toContain('Tem encaminhamento médico');
+    expect(minuta).toContain('Encaminhamento anexado: pendente');
+  });
+
+  it('a minuta da SES04 mostra o anexo, derivado da existência do arquivo', () => {
+    const base = {
+      cenario: 'consulta' as const,
+      tipo: 'Inicial',
+      municipio: 'Sinop',
+      descricao: 'motivo',
+    };
+    expect(montarMinuta({ ...base, encaminhamentoAnexado: true })).toContain(
+      'Encaminhamento anexado: sim',
+    );
+    expect(montarMinuta(base)).toContain('Encaminhamento anexado: pendente');
+  });
+
+  it('só a SES04 sai da pergunta sim/não/não sei', () => {
+    expect(perguntaDaIndicacao('consulta')).toBe('');
+    expect(exigeEncaminhamento('consulta')).toBe(true);
+    for (const c of ['exame', 'tfd', 'transplante'] as const) {
+      expect(perguntaDaIndicacao(c)).toMatch(/sim, não ou não sei/);
+      expect(exigeEncaminhamento(c)).toBe(false);
+    }
+    expect(
+      montarMinuta({
+        cenario: 'exame',
+        tipo: 'Sim',
+        municipio: 'A',
+        descricao: 'm',
+      }),
+    ).not.toContain('Encaminhamento anexado');
   });
 
   it('monta a minuta sem decidir nem listar documentos', () => {

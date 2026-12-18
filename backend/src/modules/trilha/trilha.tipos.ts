@@ -67,6 +67,7 @@ export const PASSOS_CONVERSA = [
   'texto',
   'nome',
   'telefone',
+  'encaminhamento',
   'resumo',
   'protocolo',
 ] as const;
@@ -216,10 +217,7 @@ export type ListaResposta = {
 };
 
 export type StatusMacroetapa =
-  | 'CONCLUIDA'
-  | 'COM_FALHA'
-  | 'EM_ANDAMENTO'
-  | 'NAO_PERCORRIDA';
+  'CONCLUIDA' | 'COM_FALHA' | 'EM_ANDAMENTO' | 'NAO_PERCORRIDA';
 
 export type PassoSaida = {
   tipo: 'PASSO';
@@ -278,7 +276,11 @@ export type DetalheComTrilha = {
   resumo: {
     macroetapas: ResumoMacroetapa[];
     /** Eventos de auditoria do protocolo (EventoAuditoria), sem duplicar os passos. */
-    auditoria: { eventos: number; falhas: number; revisaoHumana: number } | null;
+    auditoria: {
+      eventos: number;
+      falhas: number;
+      revisaoHumana: number;
+    } | null;
     totais: {
       passos: number;
       duracaoMs: number;
