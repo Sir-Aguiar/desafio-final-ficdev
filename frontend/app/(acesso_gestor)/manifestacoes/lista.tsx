@@ -15,12 +15,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
+import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { estiloDoEstado, triagemDeStatus } from "@/components/gestor/status";
 import {
-  estados,
   formatarDataHora,
   listarItens,
   resumoDeAnexos,
-  rotulosDoVeredito,
   SemSessao,
   type ResumoDeAnexos,
   type ResumoDoItem,
@@ -173,7 +173,7 @@ export function ListaDeItens() {
                 .toLocaleLowerCase("pt-BR")
                 .includes(busca.toLocaleLowerCase("pt-BR"))) &&
             (!situacao ||
-              `${estados[item.estado]} ${item.situacao}`
+              `${estiloDoEstado(item.estado, item.situacao).rotulo} ${item.situacao}`
                 .toLocaleLowerCase("pt-BR")
                 .includes(situacao.toLocaleLowerCase("pt-BR"))) &&
             (!municipio ||
@@ -221,12 +221,16 @@ export function ListaDeItens() {
                         <TableCell>{item.municipio}</TableCell>
                         <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
                         <TableCell>
-                          {estados[item.estado] ?? item.situacao}
-                          {item.resultadoTriagem && (
-                            <div>
-                              {rotulosDoVeredito[item.resultadoTriagem]}
-                            </div>
-                          )}
+                          <div className="flex flex-wrap gap-1">
+                            <SeloDeStatus
+                              estilo={estiloDoEstado(item.estado, item.situacao)}
+                            />
+                            {item.resultadoTriagem && (
+                              <SeloDeStatus
+                                estilo={triagemDeStatus[item.resultadoTriagem]}
+                              />
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell align="right">
                           <Button

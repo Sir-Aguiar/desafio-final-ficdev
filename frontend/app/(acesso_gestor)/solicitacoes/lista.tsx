@@ -14,6 +14,8 @@ import TextField from "@mui/material/TextField";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { estiloDoEstado, triagemDeStatus } from "@/components/gestor/status";
 import {
   categorias,
   formatarDataHora,
@@ -155,7 +157,14 @@ export function ListaDeSolicitacoes() {
                     </TableCell>
                     <TableCell>{item.municipio || "Não informado"}</TableCell>
                     <TableCell>{formatarDataHora(item.abertoEm)}</TableCell>
-                    <TableCell>{item.situacao}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <SeloDeStatus estilo={estiloDoEstado(item.estado, item.situacao)} />
+                        {item.resultadoTriagem ? (
+                          <SeloDeStatus estilo={triagemDeStatus[item.resultadoTriagem]} />
+                        ) : null}
+                      </div>
+                    </TableCell>
                     <TableCell align="right">
                       <Button
                         component={Link}

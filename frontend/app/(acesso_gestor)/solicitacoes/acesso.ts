@@ -25,6 +25,8 @@ export type ResumoDaSolicitacao = {
   municipio: string;
   abertoEm: string;
   situacao: Situacao;
+  estado?: string;
+  resultadoTriagem: "VIAVEL" | "NAO_VIAVEL" | null;
 };
 
 export class SemSessao extends Error {}
@@ -65,7 +67,12 @@ function resumoDaResposta(valor: unknown): ResumoDaSolicitacao {
   if (!id || !cenario || !abertoEm || !ehSituacao(situacao) || valor.fluxo !== "solicitacao") {
     throw new Error("A resposta não trouxe a solicitação esperada.");
   }
-  return { id, protocolo, cenario, tipo, municipio, abertoEm, situacao };
+  const estado = texto(valor.estado) || undefined;
+  const resultadoTriagem =
+    valor.resultadoTriagem === "VIAVEL" || valor.resultadoTriagem === "NAO_VIAVEL"
+      ? valor.resultadoTriagem
+      : null;
+  return { id, protocolo, cenario, tipo, municipio, abertoEm, situacao, estado, resultadoTriagem };
 }
 
 async function chamar(caminho: string) {
