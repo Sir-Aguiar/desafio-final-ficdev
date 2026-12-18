@@ -105,5 +105,36 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 - B6: a justificativa de `NAO_VIAVEL` dada na confirmação vale na aprovação; o servidor não pede de novo. Nota para a trilha C (frontend): não pedir a justificativa duas vezes; na aprovação pode enviar vazia se já confirmou.
 - B8, P-GP-01 (aceita, provisória): aprovar manifestação sem veredito confirmado continua permitido; a confirmação por frase é obrigatória só para solicitação (RF-GP-33).
 - M3, por design: editar item já publicado o reabre (volta a "Em análise") e a consulta deixa de mostrar o texto até nova aprovação (`docs/dicionario-resposta.md`, RF10 do Kevin, e F-57). Nada mudou. Sugestão para a tela do gestor: avisar antes de salvar.
-- M1 pendente de decisão do usuário: a consulta por protocolo devolve só a situação (RF-ST-13, CA-ST-15, D-4) ou situação e texto aprovado (CA-04, C01-03, F-24). O código hoje mostra o texto aprovado. Não alterado.
+- M1 (RESOLVIDO em 18/12/2026: situação e texto aprovado; ver seção "M1" abaixo). Pergunta original: a consulta por protocolo devolve só a situação (RF-ST-13, CA-ST-15, D-4) ou situação e texto aprovado (CA-04, C01-03, F-24). O código hoje mostra o texto aprovado. Não alterado.
 - M2: já documentado (`X-Cidadao-IP`); nada a fazer aqui.
+## Replay do atendimento no gestor (Parte 10), decisões de 18/12/2026
+
+- Qualquer servidor logado como gestor vê a aba; não há papel novo.
+- Conteúdo de denúncia é sempre oculto e denúncia não gera trilha de passos: a aba mostra só "sem trilha por sigilo".
+- A trilha guarda só o caminho (nós, etapas, decisões em código). Texto do cidadão e do bot não é guardado nem exibido.
+- Retenção da trilha: 12 meses.
+- Tokens, modelo e custo por atendimento ficam no evento do passo que chamou a OpenAI (números, sem conteúdo). A tabela `UsoOpenAi` continua sem ligação com a sessão.
+- Atendimentos antigos mostram só o aviso "sem trilha".
+- "Emulação" é só visual do que já ocorreu: esqueleto completo do fluxo, nós usados acendem por etapa, play/pausa/velocidade/loop, mais mapa acumulado sem dados pessoais.
+
+### Confirmações do usuário sobre a Parte 10 (18/12/2026)
+- Atendimento que vira denúncia no meio: os passos já gravados NÃO são apagados; o atendimento é marcado como SIGILO (a aba mostra só "sem trilha por sigilo" e nenhum passo é exibido nem entra no mapa acumulado). A partir do momento da denúncia, nenhum passo novo é gravado. Isto substitui a regra "apagar" do backlog (F-82).
+- O mapa acumulado fica como Should na primeira entrega.
+- O mínimo de 5 atendimentos para exibir contagem no mapa foi aceito.
+
+### M1: consulta por protocolo (decisão do usuário, 18/12/2026)
+A consulta por número de protocolo devolve a situação MAIS o texto da resposta aprovada (versão publicada vigente), e só por número de protocolo. Isso prevalece sobre RF-ST-13 e CA-ST-15 (que diziam só a situação) e confirma CA-04, C01-03 e F-24. O código já se comporta assim. Editar uma resposta já publicada suspende a consulta do texto até nova aprovação (M3, por design). Sem a versão aprovada, a consulta devolve só a situação.
+
+## CPF nos fluxos e aba LGPD (Parte 11), decisões de 18/12/2026
+- Todos os fluxos não anônimos (solicitação, manifestação identificada, consulta e complemento, WhatsApp e chat web) pedem o CPF depois do consentimento, com validação dos dígitos. Se o cidadão recusar, o atendimento segue como anônimo, só informativo.
+- O CPF é guardado cifrado em repouso, com hash para busca; nunca em log, nunca na OpenAI, nunca na trilha do replay; mascarado na tela.
+- A aba LGPD fica no painel do gestor, para qualquer gestor logado. O apagamento exige confirmação digitada e registro em auditoria sem o CPF em claro.
+- O que não puder ser apagado fica anonimizado: mantêm-se protocolo, datas, serviço, município, situação e decisão; nome, telefone, CPF, e-mail, texto livre, relato e anexos são apagados ou substituídos.
+- O titular pede ao gestor (canal oficial) e o gestor executa na aba; o sistema não verifica a identidade do titular e não há fluxo de autoatendimento no chat.
+- Atendimentos antigos sem CPF não podem ser buscados por CPF; a aba avisa isso.
+- Tudo fica na branch develop; "perfumarias" (deploy da master etc.) saem depois que o sistema estiver funcional.
+
+### Reversão da decisão "sem CPF" (Parte 11, 18/12/2026)
+As decisões antigas "sem CPF" (Parte 2, seção 6 e P-21 do backlog) ficam revertidas apenas para o identificador do titular, que passa a ser o CPF (cifrado, com hash HMAC para busca). Atendimento anônimo continua sem CPF. docs/ficha-contexto.md deve ser atualizada quando a fatia 1 da Parte 11 for implementada.
+
+> **Adiada (decisão do usuário, 18/12/2026):** a Parte 11 (CPF nos fluxos e aba LGPD) fica de lado por enquanto. Nenhuma implementação foi iniciada; os requisitos (Parte 11) e o backlog (F-100 a F-117) ficam registrados para retomada futura. Vale o que existia antes.

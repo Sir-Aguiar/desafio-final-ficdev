@@ -1114,3 +1114,46 @@ Whisper e OpenAI reais, `UsoOpenAi` com linha real, browser e microfone no Strea
 ## Parecer
 
 **APROVADO** (sem Crítico ou Alto abertos). Recomendo corrigir QA-A-01 e ajustar o texto do aviso (QA-A-03) antes da homologação.
+
+# QA ciclo 2 do áudio: revalidação de QA-A-01 a QA-A-05 (commit ba1df0f)
+
+Só dados fictícios. Código de produção intocado. Teste novo: `backend/src/modules/ia/protecao-denuncia.qa-ciclo2.spec.ts` (29 casos, todos passam).
+
+## Comandos
+
+| Comando | Resultado |
+|---|---|
+| backend `tsc --noEmit`, `npm run lint` | sem erros, sem avisos |
+| backend `npm test` | 41 arquivos (+1 deste QA), 496 passaram, 2 `it.fails` esperados (lacunas antigas documentadas em `protecao-denuncia.qa-audio.spec.ts`; ver nota) |
+| backend `test:e2e` | 61 passaram |
+| backend `test:integracao` | 50 passaram, 7 pulados, 1 arquivo falhou: `recuperacao-senha` (sem Mailpit, igual ao ciclo 1). Postgres e Redis descartáveis em 25434/26384, removidos; 15434 não usada. |
+| frontend `tsc`, `eslint`, `build` | sem erros |
+| backend-python `pytest` | 57 passaram, 2 pulados |
+| chat-streamlit `pytest` | 31 passaram |
+
+## Matriz
+
+| Item | Verificação | Resultado |
+|---|---|---|
+| QA-A-01 `pedidoDeDenuncia` ancorado | `PEDIDO_DE_DENUNCIA` com `^...$`. Pedido puro true: "quero fazer uma denúncia por favor", "Gostaria de denunciar.", caixa alta com acento, "eu quero denunciar". False: pedido + alvo (contra, médico, doutor, enfermeira, diretor), pedido + fato (propina, "o médico cobrou", "me xingou"), pedido + "por favor" + alvo, "do hospital", "no posto", 9+ palavras, pontuação com relato depois | corrigido |
+| QA-A-02 2º passo só com `consultaAdministrativa` | `audio.service.ts` linhas ~246-252. Relatos sem palavra-chave ("o médico me xingou na fila", "a médica bateu no meu filho", "o enfermeiro humilhou minha mãe") e pergunta legítima misturada a relato ("como funciona o encaminhamento, o médico cobrou dinheiro", "... O médico me xingou", "qual o horário do posto, o diretor me ignorou", "como agendo uma consulta e o médico foi grosso", nome próprio no meio) dão false; perguntas puras dão true. Spec do serviço com 3 relatos: OpenAI não chamada | corrigido |
+| QA-A-03 aviso coerente | `TEXTO_ANEXOS` (conversa.ts:69), WF-06 (contém o mesmo texto literal, checado por script e por spec existente), `AVISO_AUDIO` (app.py) e `docs/audio.md` dizem: relato nunca vai à OpenAI; evidência só se a conversa virar denúncia | corrigido |
+| QA-A-04 `it.each` real | `audio.service.spec.ts`: 4 casos (menu, protocolo, coleta, dúvida) com `motorDeAudio` por passo e contagem de chamadas OpenAI (0,0,0,1); 3 relatos parametrizados | corrigido |
+| QA-A-05 pedido na 1ª mensagem com WF-06 real | `conversa.n8n.spec.ts` lê `WF-06.json` e roda o código dos nós: "quero fazer uma denúncia" gera "registrar: denúncia", "sim" leva a `situacaoParaAnexo = denuncia` e `motorDeAudio = LOCAL`. Passou. Continua sem ponta a ponta com n8n e Whisper reais | corrigido (mock do serviço; real só em homologação) |
+| Regressão | unit, e2e, integração, front, Python, Streamlit | sem regressão |
+
+## Problemas
+
+Críticos: 0. Altos: 0. Médios: 0.
+
+**QA-A-06 (Baixo). Nota.** Os 2 `it.fails` restantes em `protecao-denuncia.qa-audio.spec.ts` são lacunas de `pareceDenuncia` (palavras-chave), não do fluxo de áudio: relato sem palavra-chave agora fica local por não ser `consultaAdministrativa`, então não há mais saída à OpenAI. Efeito residual: um relato dito no passo de menu/coleta sem palavra-chave não vira evidência fora de denúncia, o que é correto.
+
+**QA-A-07 (Baixo). Cobertura de vocabulário.** `consultaAdministrativa` exige todas as palavras no `VOCABULARIO`; pergunta legítima com termo fora da lista (ex.: nome de remédio) fica no texto local do Whisper, sem acento melhor. Perda de qualidade, não de segurança. Não bloqueia.
+
+## Não verificado
+
+Whisper e OpenAI reais, `UsoOpenAi` com linha real, microfone no Streamlit, WF-06 reimportado no n8n.
+
+## Parecer
+
+**APROVADO.** QA-A-01 a QA-A-05 fechados; nenhum Crítico, Alto ou Médio aberto.

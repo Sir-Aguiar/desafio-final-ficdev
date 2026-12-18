@@ -1753,3 +1753,710 @@ Esta Parte 7 foi gravada em `docs/requisitos-parte7.md` porque a ferramenta disp
 
 
 > **Correção (decisão do usuário, 17/12/2026):** o chat web TEM anexos, com o mesmo fluxo do WhatsApp (imagem, áudio, vídeo, mesmos limites; denúncia sem mídia). Prevalece sobre qualquer trecho da Parte 7 que diga o contrário (seção "Anexos" da 78, "Anexos no chat web" da 87, pergunta 6 e S-ST-01). A diferença entre os chats web e WhatsApp é somente o meio de contato.
+# Parte 9: gestor com status coloridos, minuta editável e pré-veredito sempre gerado (17/12/2026)
+
+Arquivo separado. O lead concatena em `docs/requisitos.md`. IDs com sufixo `-GP`. Dados fictícios em todos os exemplos.
+
+## 9.1 Decisões do usuário (finais) e como esta parte se relaciona com as anteriores
+
+1. Tabelas de manifestações e solicitações do gestor ganham status com cores específicas.
+2. A minuta de resposta passa a ser editável pelo gestor, como e-mail ou Google Docs, usando o dicionário e o versionamento do RF10 (`VersaoRespostaProcesso`).
+3. A IA sempre gera um pré-veredito. Se faltar informação, ele recebe a flag "informações incompletas para pré-veredito automático". Isso **substitui** a regra "sem evidência, o pedido vai para um servidor, sem resposta automática" (`docs/ficha-contexto.md`, linha 94) e o texto "sem base para sugerir" do RF-36 (Parte 3) no que diz respeito ao veredito. A regra continua valendo para a **resposta de dúvida ao cidadão** (sem trecho útil, orienta o canal oficial). Esta parte não mexe nisso.
+4. O gestor sempre pode editar veredito e análise. Para confirmar, digita "confirmo aptidão" ou "confirmo inaptidão".
+5. Levantamento de documentos do RAG por caminho (seção 9.6).
+6. Seed de produção: mesmo seed atual, podendo reutilizar o banco de develop (seção 9.7).
+7. Decisão anterior do usuário, vinda desta sessão: só a `master` fica no ar por enquanto (porta principal). Não há ambiente na porta 81.
+
+Continuam valendo: o veredito é decisão humana (`docs/decisoes.md`, 16/12); "viável" é triagem e não concede nada (RN-17); o cidadão nunca recebe "apto" ou "inapto" (teste `conversa.n8n.spec.ts`); relato de denúncia nunca vai à OpenAI.
+
+## 9.2 Situação atual (verificada no código)
+
+| Ponto | Hoje |
+|---|---|
+| Tabela de itens | `frontend/app/(acesso_gestor)/manifestacoes/lista.tsx` renderiza as duas tabelas (manifestações e solicitações) com o mesmo componente. `solicitacoes/page.tsx` e o layout existem, mas a lista é a mesma. A coluna "Situação" mostra só texto (`estados[item.estado]`) e, embaixo, o rótulo "Viável" ou "Não viável". Não há cor. |
+| Estados | `enum Situacao`: RECEBIDO, EM_TRIAGEM, EM_ANALISE, AGUARDANDO_COMPLEMENTO, ERRO_PROCESSAMENTO, EM_REVISAO, EM_CORRECAO, APROVADO, RESPONDIDO, ENCERRADO. A lista traduz para rótulos (`estados`). `situacaoDoItem` (backend) reduz a quatro: Aguardando análise, Aprovado, Correção pedida, Reprovado. **Não existe status "urgente" nem "negada"** no schema. O resultado "Não viável" é a negativa da triagem. |
+| Veredito | `ConteudoProcesso.resultadoTriagem` (`VIAVEL` ou `NAO_VIAVEL`), `veredito` e `vereditoJustificativa`. `NAO_VIAVEL` exige justificativa. O dicionário carrega `resultado_proposto` (só solicitações). "Apto" e "inapto" da decisão do usuário equivalem a `VIAVEL` e `NAO_VIAVEL`. |
+| Minuta | `minuta_resposta` no dicionário, texto puro. Salvar texto diferente cria uma `VersaoRespostaProcesso` nova. O painel mostra "Minuta salva" em texto (`dicionario-resposta.tsx`). O PDF é gerado por microsserviço Python (fpdf2). |
+| Versão | `VersaoRespostaProcesso` guarda número, conteúdo, data de criação, decisão, revisor da decisão, justificativa e o JSON do dicionário. **Não guarda quem editou o texto nem se a origem é IA ou gestor.** |
+| Auditoria | `EventoAuditoria` (etapa, executor, resultado, decisão). Serve de base para registrar as confirmações. |
+| Seed | `backend/prisma/seed.ts` e `demo.ts`. Cria categorias, serviços SES01 a SES10, vínculos, 24 processos fictícios (8 semanas, protocolos `MT-D3M0…`), atendimentos, 2 operadores inativos e o gestor inicial. Idempotente: se já há categoria, não recria nada. **Não cria `Documento`, trechos do RAG nem `RequisitoDocumental`.** |
+| Deploy | Só existe `.github/workflows/deploy-develop.yml` (gatilho: push na `develop`, projeto Compose `ficdev-develop`, diretório `~/ficdev-develop`). Não há workflow da `master`. |
+
+## 9.3 Requisitos funcionais
+
+### Status coloridos nas tabelas
+
+- **RF-GP-01** As tabelas de manifestações e de solicitações mostram a situação do item como um selo (chip) com cor, **além do texto**. O selo também traz um ícone. A cor nunca é a única forma de informar.
+- **RF-GP-02** A cor depende só do estado do item e é a mesma nas duas tabelas e na tela de detalhe. Mapeamento proposto, ajustado aos estados reais:
+
+| Estado (`Situacao`) | Rótulo | Cor | Observação |
+|---|---|---|---|
+| RECEBIDO | Recebida | Azul | Proposto pelo usuário. |
+| EM_TRIAGEM | Em triagem | Azul claro (ciano) | Ainda sem servidor. |
+| EM_ANALISE | Em análise | Amarelo | Proposto pelo usuário. |
+| AGUARDANDO_COMPLEMENTO | Aguardando complemento | Laranja | Espera o cidadão. |
+| EM_REVISAO | Aguardando revisão | Roxo | Espera decisão do gestor. |
+| EM_CORRECAO | Em correção | Laranja escuro | Ver RF-GP-03 para reprovada. |
+| ERRO_PROCESSAMENTO | Erro de processamento | Vermelho com ícone de alerta | Precisa de ação técnica. |
+| APROVADO | Aprovada | Verde | Proposto pelo usuário. |
+| RESPONDIDO | Respondida | Verde escuro | Resposta publicada. |
+| ENCERRADO | Encerrada | Cinza | Proposto pelo usuário. |
+
+- **RF-GP-03** O item cuja última decisão foi `REPROVADA` aparece em vermelho com o rótulo "Reprovada". É o único caso de "negada" no fluxo de resposta.
+- **RF-GP-04** O resultado da triagem aparece como segundo selo: "Viável" em verde e "Não viável" em vermelho, com ícones diferentes (por exemplo, marca de confere e "x"). Quando o pré-veredito tem a flag de incompleto, mostra também o selo neutro "Pré-veredito incompleto" (ver RF-GP-20).
+- **RF-GP-05** A legenda das cores fica visível acima ou abaixo de cada tabela (ou em um botão "Legenda").
+- **RF-GP-06** O filtro "Situação" continua funcionando por texto e passa a aceitar escolha por lista dos estados. Filtrar por cor equivale a filtrar por estado.
+- **RF-GP-07** O status "urgente" laranja proposto pelo usuário só entra se existir um campo de urgência no item (hoje não existe: a urgência só interrompe a conversa). Ver pergunta P-GP-02. Sem o campo, não se cria status novo.
+
+### Edição da minuta
+
+- **RF-GP-08** No detalhe do item, a minuta de resposta abre em um editor de texto rico simples com: negrito, itálico, títulos (dois níveis), lista com marcadores, lista numerada, parágrafos e desfazer e refazer. Sem tabelas, imagens, cores ou fontes.
+- **RF-GP-09** O gestor edita a minuta gerada pela IA a qualquer momento enquanto o item não estiver encerrado. Não há edição simultânea: se duas pessoas abrem a mesma minuta, a segunda a salvar recebe aviso de conflito (usa o controle de versão do item, já existente) e escolhe entre recarregar ou salvar como nova versão.
+- **RF-GP-10** Cada gravação com texto diferente cria uma versão em `VersaoRespostaProcesso` (dicionário do RF10 reaproveitado, sem tabela nova de minuta). A versão registra quem alterou (usuário autenticado), quando (data e hora, fuso de Cuiabá na exibição) e a origem: IA ou gestor.
+- **RF-GP-11** O painel mostra o histórico de versões da minuta com número, autor, data, origem e permite ver cada uma. Comparar duas versões (destaque das diferenças) é desejável (Should).
+- **RF-GP-12** O gestor pode **voltar ao texto original da IA**. A ação copia o texto da primeira versão de origem IA para uma versão nova (o histórico não é apagado nem sobrescrito).
+- **RF-GP-13** O PDF da minuta e o texto entregue ao cidadão usam **sempre** a última versão aprovada, no texto editado, com a formatação que o canal suporta. Nunca usam o original da IA se houver edição.
+- **RF-GP-14** Editar uma resposta já publicada segue a regra do RF10: suspende a consulta do texto até nova aprovação, e a versão publicada mantém a data de publicação.
+- **RF-GP-15** A validação do RF10 continua valendo para o texto editado: bloqueia dados pessoais, cópia de campos privados, promessa de atendimento e orientação clínica. O texto rico é sanitizado antes de gravar (só os marcadores permitidos em RF-GP-08).
+- **RF-GP-16** A edição é registrada em `EventoAuditoria` (quem, quando, versão, sem copiar o conteúdo).
+
+### Pré-veredito sempre gerado
+
+- **RF-GP-17** Para todo item de solicitação (C-01, C-04, C-05, C-06, C-08 e C-09 se confirmado), a IA gera um pré-veredito `VIAVEL` ou `NAO_VIAVEL` (apto ou inapto) com a análise que o sustenta e as fontes usadas (indicando se são estaduais ou nacionais, decisão de 16/12).
+- **RF-GP-18** Para manifestações (C-10 e C-11), a IA também gera um pré-veredito. O padrão sugerido está na pergunta P-GP-01.
+- **RF-GP-19** A IA nunca deixa o pré-veredito vazio. Se não puder concluir, escolhe a opção mais prudente, define a flag de incompleto e explica o que faltou. Prudente = `NAO_VIAVEL` com justificativa "informações insuficientes", **ou** a opção que a regra de cada serviço indicar. Ver P-GP-03.
+- **RF-GP-20** A flag **"Informações incompletas para pré-veredito automático"** é gravada junto do pré-veredito (dicionário, `resultado_proposto`) com a lista dos motivos. Motivos padronizados: (a) documento necessário ausente do RAG; (b) fonte estadual ausente e só existe a nacional; (c) o cidadão respondeu "não sei" em dado que decide; (d) fontes em conflito; (e) falha de busca ou da IA; (f) contexto de denúncia tratado só pelo motor local.
+- **RF-GP-21** A flag aparece em destaque no detalhe e na lista (selo, RF-GP-04), com os motivos legíveis. Com a flag, o gestor vê o aviso antes de poder confirmar.
+- **RF-GP-22** O pré-veredito é uma sugestão. Nenhuma mensagem ao cidadão, nenhuma publicação e nenhum PDF sai com "apto" ou "inapto" a partir dele. A comunicação ao cidadão continua só dizendo "viável" como triagem, sem garantir atendimento (RN-17).
+- **RF-GP-23** A IA grava o pré-veredito sem esperar nada do gestor e o refaz se o conteúdo do item mudar (complemento recebido). A versão anterior fica no histórico.
+- **RF-GP-24** O uso da OpenAI para o pré-veredito segue as regras vigentes: só texto mascarado, sem nome nem telefone, registro em `UsoOpenAi` sem conteúdo, e **relato de denúncia nunca vai à OpenAI** (o pré-veredito de denúncia usa o motor local).
+
+### Confirmação humana do veredito
+
+- **RF-GP-25** O gestor sempre pode editar o veredito (Viável ou Não viável) e a análise. A edição não depende da flag.
+- **RF-GP-26** Para confirmar (ato que fixa o veredito do gestor e permite seguir), o gestor digita em um campo de texto:
+  - "confirmo aptidão" se o veredito escolhido for Viável;
+  - "confirmo inaptidão" se for Não viável.
+- **RF-GP-27** A comparação ignora maiúsculas e minúsculas, acentos e espaços repetidos ou nas pontas ("Confirmo   APTIDAO " vale). Qualquer outro texto não vale, inclusive a frase do veredito oposto.
+- **RF-GP-28** O botão "Confirmar" fica desabilitado até a frase correta ser digitada. O servidor repete a conferência e recusa (HTTP 4xx, com mensagem clara) se a frase faltar ou não corresponder ao veredito enviado. A tela nunca é a única barreira.
+- **RF-GP-29** Se o gestor trocar o veredito depois de digitar, o campo é limpo e a confirmação reinicia.
+- **RF-GP-30** Veredito "Não viável" continua exigindo justificativa (RN-18), além da frase.
+- **RF-GP-31** A confirmação registra em `EventoAuditoria`: usuário, data e hora, item, veredito sugerido pela IA, veredito confirmado, se houve alteração do veredito ou da análise, se a flag estava ativa e a frase **normalizada** aceita. Não registra conteúdo do relato.
+- **RF-GP-32** Confirmar com a flag de incompleto ativa é permitido, desde que haja a frase. A auditoria marca "confirmado com informação incompleta".
+- **RF-GP-33** Não é possível aprovar a resposta (RF10) de um item de solicitação sem veredito confirmado.
+
+## 9.4 Regras de negócio
+
+- **RN-GP-01** O veredito da IA nunca é definitivo. Só o veredito confirmado pelo gestor, com a frase, vale.
+- **RN-GP-02** "Apto" e "inapto" são termos internos do gestor e equivalem a Viável e Não viável. Não aparecem para o cidadão.
+- **RN-GP-03** Fonte estadual tem prioridade. Sem fonte estadual, vale a nacional, **e a flag de incompleto é marcada com o motivo (b)** quando a regra do serviço depende de norma estadual (ver tabela 9.6).
+- **RN-GP-04** O pré-veredito da IA e o veredito do gestor ficam em campos distintos e ambos são preservados no histórico.
+- **RN-GP-05** Cada edição da minuta e cada confirmação têm autor identificado. Todos os operadores autenticados podem editar e confirmar (decisão de 16/12, sem perfis).
+- **RN-GP-06** A cor do status é derivada do estado, não é um campo gravado.
+- **RN-GP-07** O texto original da IA nunca é destruído.
+- **RN-GP-08** A regra "sem evidência vai para um servidor" deixa de impedir o pré-veredito. Dúvida sem trecho útil continua orientando o canal oficial.
+
+## 9.5 Requisitos não funcionais
+
+- **RNF-GP-01** Contraste mínimo WCAG 2.1 AA: 4,5:1 para texto do selo sobre o fundo e 3:1 para ícone e borda. Validar cada cor do mapeamento, em tema claro.
+- **RNF-GP-02** Acessibilidade: o selo tem texto visível; o ícone tem texto alternativo ou `aria-hidden` quando redundante; a legenda é lida por leitor de tela. O editor é operável por teclado e anuncia os botões (negrito, lista) com rótulos. Os campos da confirmação têm rótulo e mensagem de erro associada.
+- **RNF-GP-03** Sem edição simultânea: nenhum recurso de colaboração em tempo real. Perder edição por sobrescrita é inaceitável (RF-GP-09).
+- **RNF-GP-04** Segurança: texto rico sanitizado no servidor (sem HTML ou script arbitrário); só os marcadores de RF-GP-08 são aceitos. Tamanho máximo da minuta: o do dicionário atual (propor 20.000 caracteres, ver P-GP-07).
+- **RNF-GP-05** A lista continua carregando dez itens por página sem piora perceptível. O selo não faz chamadas extras.
+- **RNF-GP-06** LGPD: a auditoria da confirmação e da edição não copia relato, nome, telefone nem conteúdo da minuta.
+- **RNF-GP-07** O editor escolhido deve funcionar no Next.js do projeto, com licença compatível, sem serviço externo e sem enviar o texto a terceiros. A escolha da biblioteca é do dev sênior.
+- **RNF-GP-08** O pré-veredito não pode prolongar a resposta ao cidadão: roda de forma assíncrona depois do registro do item (o item aparece no painel mesmo se a IA falhar; ver CB-GP-01).
+
+## 9.6 Levantamento: documentos do RAG por caminho (pré-veredito completo ou incompleto)
+
+### Base e limite do levantamento
+
+- O seed **não carrega nenhum documento do RAG** (nem `Documento`, nem trechos, nem `RequisitoDocumental`). O acervo de cada ambiente é o que o gestor sobe em `/acervo`. Portanto, "o que há no RAG hoje" **não pode ser lido do repositório**. A tabela usa o **inventário de fontes** (`docs/rag/inventario-fontes.md`, mapa não homologado) para dizer o que está **disponível para ingestão** e o que o próprio inventário aponta como lacuna.
+- O arquivo `Catalogo_documentos_SES-MT.md` (23 documentos) **não está no repositório** (só é citado em `docs/plano-daniel.md`, seção 13). Não foi possível cruzar os 23 itens um a um. Ver P-GP-05. Quando o arquivo chegar, a coluna "Documentos que faltam" deve ser conferida contra ele.
+- A coluna "No RAG?" tem três valores: **Sim** (inventário marca "Pronto" para tudo o que o pré-veredito precisa), **Parcial** (federal pronto, estadual com lacuna), **Não**. Todos exigem confirmar no banco do ambiente (consulta em `/acervo/consulta`), pois o acervo é carregado à mão.
+- Critério do "pré-veredito completo": o serviço tem a norma que define a elegibilidade **e** o documento estadual que a aplica, **e** o cidadão informou o dado que decide. A flag de incompleto é marcada em qualquer falha desse critério.
+
+| Cenário | Caminho (serviço) | Tipo | Documentos necessários para pré-veredito completo | Disponíveis no inventário | Faltam (segundo o inventário) | No RAG? | Cai na flag de incompleto quando |
+|---|---|---|---|---|---|---|---|
+| C-01 | Medicamento de alto custo (SES01) | Solicitação | PRC GM/MS 2/2017 (Anexo XXVIII) e 6/2017; Portarias 13/2020, 1.022/2023, 6.326/2024; RENAME 2024 (Port. 6.324/2024); PCDT Conitec; ficha Farmácia Estadual (Portal MT); RESME-MT e 13 protocolos estaduais | PRC 2 e 6/2017, Portarias 13/2020, 1.022/2023, 6.326/2024, RENAME 2024, PCDT Conitec, ficha Portal MT: "Pronto" | RESME-MT vigente e os 13 protocolos estaduais (lacuna parcial, solicitar à SAF) | Parcial | Medicamento é da RESME (estadual) ou fora da RENAME; medicamento "não sei"; PCDT do medicamento não está no acervo. |
+| C-02 | Documentos da farmácia (SES02) | Dúvida | Port. 13/2020 (LME), Port. 344/1998, ficha Portal MT | Pronto | Checklist por patologia (SAF) | Parcial | Não se aplica: dúvida não gera item nem pré-veredito. |
+| C-03 | Conferência documental (SES03) | Dúvida | Regras do LME, PCDTs, tabela por CID-10 | Parcial | Tabela estruturada por CID-10 (o inventário recomenda JSON, não só RAG), listas por patologia da SAF | Não | Não se aplica (dúvida). Sem pré-veredito. |
+| C-04 | Consulta especializada (SES04) | Solicitação | PNR (Port. 1.559/2008, PRC 2/2017), PNAES (1.604/2023), PMAE (3.492/2024), Manual de Regulação Assistencial 2024, Resoluções CIB-MT de acesso, protocolos por especialidade | Federal: pronto. Fichas do Portal MT só em dev/hml | Protocolos clínicos de acesso por especialidade e manual REGULA MT/SISREG (SUREG); CIB-MT 065/2012 e 080/2020 a validar | Parcial | Sempre que a especialidade não tem protocolo estadual no acervo; "tem encaminhamento" = "não sei". Regra de porta de entrada (UBS) é comunicável com a fonte federal. |
+| C-05 | Exame (SES05) | Solicitação | Mesma base federal de SES04; CIB-MT 074/2020 (tomografia), 080/2020 (oncologia), 171, Fila Zero | Federal: pronto. CIB listadas | Protocolos por exame, REGULA MT; fichas em produção do Portal MT | Parcial | Exame sem protocolo estadual no acervo; "tem pedido médico" = "não sei". |
+| C-06 | Tratamento Fora do Domicílio (SES06) | Solicitação | Port. SAS/MS 55/1999, PRC SAES/MS 1/2022 (arts. 135 a 147), Resolução CIB/MT 359/2022 (Manual de TFD) | Federal: pronto | PDF integral da Resolução CIB/MT 359/2022 e do Manual de TFD (**lacuna crítica**; não extraído) | Parcial | Sempre, até o Manual estadual entrar (critérios de 50 km, vaga confirmada e comissão dependem dele). |
+| C-08 | Transplante (SES08) | Solicitação | Lei 9.434/1997, Decreto 9.175/2017, PRC GM/MS 4/2017 (Anexo I), cartilhas SNT, dados da CET-MT | Federal: pronto | Contatos 24h e fluxo da CET-MT, unidades de córnea, fluxo do ambulatório pré-transplante renal (requisitar à CET-MT) | Parcial | Órgão diferente de rim e córnea (depende de TFD interestadual), ausência do fluxo estadual, "acompanhamento" = "não sei". |
+| C-09 | Atendimento em casa (atenção domiciliar) | Solicitação, a confirmar | Norma de atenção domiciliar (programa federal e estadual) | **Nada no inventário** | Todo o acervo do serviço; serviço nem está cadastrado | Não | Sempre. Além disso, o cenário depende da pergunta 1 da Parte 3. |
+| C-10 | Reclamação, sugestão, elogio, providências (SES09) | Manifestação | Lei 13.460/2017; Manual das Ouvidorias do SUS; LC Est. 162/2004; Decretos 195/2019 e 806/2021; Port. 076/2022; Cartilha da Ouvidoria MT | Pronto (cobertura "praticamente completa") | Telefone, e-mail e sala da Ouvidoria Setorial da SES-MT | Sim, com confirmação | Raro: relato sem dado suficiente para classificar o tipo. |
+| C-11 | Denúncia (SES09) | Manifestação sigilosa | Mesmos de C-10 + Resolução nº 3/2019 (sigilo do denunciante) | Pronto | Os de C-10 | Sim, com confirmação | Quase sempre: o pré-veredito de procedência é alegação sem apuração e o relato só pode ser lido pelo motor local (motivos (f) e fato não verificável). Ver P-GP-01. |
+| C-12 | Acompanhar protocolo (SES10) | Consulta | Ficha OuvSUS, Cartilha Ouvidoria MT, Resolução 3/2019 | Pronto | Não há | Sim | Não se aplica (consulta, sem item). |
+| C-13 | Outro assunto de saúde | Dúvida | Carta de Serviços, IOMAT, CIB-MT, PES 2024 a 2027 | Parcial | PES 2024 a 2027 (PDF), decreto de reestruturação e Regimento Interno | Parcial | Não se aplica (dúvida). |
+
+### Leitura da tabela
+
+- **Nenhum caminho de solicitação hoje fecha pré-veredito 100% completo** pelo inventário, porque o critério exige o documento estadual. O mais perto são **C-01** (falta só a RESME e os protocolos estaduais) e **C-08** (falta o fluxo da CET-MT). **C-06** e **C-09** são os mais fracos.
+- **C-10 e C-12** têm cobertura documental. **C-11** tem cobertura, mas a natureza do caso mantém a flag.
+- O que mais derruba para "incompleto" nos caminhos de solicitação é a falta de norma estadual, e em segundo lugar o "não sei" do cidadão.
+- Sem confirmar no banco, não se pode afirmar que os documentos "Pronto" foram **carregados**: o inventário diz que estão disponíveis, não que estão indexados.
+
+## 9.7 Seed de produção (banco da `master`)
+
+### O que o seed faz hoje
+
+- Roda pelo serviço `backend-seed`, que reutiliza a imagem do `backend-node` e executa `node dist-seed/prisma/seed.js --stdin` com o e-mail, o nome e a senha do gestor lidos da **entrada padrão** (`deploy-develop.yml`, linha 253). Sem senha, o seed usa a conta de demonstração (`ana@ses.mt.gov.br`, hash fixo da credencial fictícia) **somente se não houver gestor ativo**.
+- Antes do seed rodam as migrations. Se a tabela `User` não existe, o seed se adia e imprime "Seed adiado".
+- É idempotente. Se há categoria no banco, mantém tudo e só garante o gestor.
+- Cria catálogo e dados de demonstração, mas **nenhum documento do RAG** e nenhum `RequisitoDocumental`.
+
+### O que é preciso para popular o banco da `master` (levantamento, sem inventar nada)
+
+- **RF-GP-34** Existir um fluxo de deploy da `master` (hoje só há o da `develop`): workflow com gatilho na `master`, projeto Compose e diretório próprios (o nome `ficdev-develop` está fixo no workflow, na documentação e no `deploy-vps.sh`), `.env` na VPS e segredos do repositório. O dev sênior desenha; aqui só se registra a necessidade.
+- **RF-GP-35** Como o usuário decidiu **reaproveitar o banco de develop**, a stack da `master` deve apontar para o mesmo volume ou para uma cópia dele. Duas stacks no mesmo banco ao mesmo tempo ficam fora do plano (só a `master` roda). É preciso decidir entre (a) renomear o projeto atual para `master` mantendo os volumes, (b) copiar o volume. Ver P-GP-04. Risco: nome de projeto diferente cria volumes novos e vazios (`docs/deploy-vps.md`, passo 3).
+- **RF-GP-36** O gestor inicial deve nascer com e-mail e senha definidos nos segredos (`GESTOR_EMAIL`, `GESTOR_NOME`, `GESTOR_SENHA`), nunca com a senha padrão de demonstração, porque a URL do IP é pública. Os valores não entram em documento, log nem commit.
+- **RF-GP-37** O seed é executado depois das migrations e uma única vez por banco novo. Num banco reaproveitado, o seed é um no-op seguro (idempotente) e não troca a senha do gestor existente.
+- **RF-GP-38** Itens fora do seed que a `master` precisa para o fluxo completo: (a) documentos do acervo carregados por `/acervo` e indexados (sem isso, nenhum pré-veredito é completo); (b) `OPENAI_API_KEY` e variáveis `OPENAI_*`; (c) workflows n8n importados (WF-01, WF-02, WF-06) e credenciais do n8n com a chave de criptografia preservada; (d) configuração do WhatsApp; (e) dashboards do Superset.
+- **RF-GP-39** Os dados do seed (protocolos `MT-D3M0…`, 24 processos) são claramente fictícios. Ambiente simulado, como o usuário disse. Aviso visível de "dados de demonstração" no painel é desejável (Could).
+- **RF-GP-40** Registrar o resultado em `docs/deploy-vps.md` e `docs/retomada.md` depois do deploy (feito por dev e QA, não por este documento).
+
+## 9.8 Casos de borda e cenários de erro
+
+- **CB-GP-01** A IA falha ou demora ao gerar o pré-veredito: o item aparece no painel mesmo assim, com a flag motivo (e) e o veredito em branco **só nesse caso de falha técnica** (não se inventa um valor). Novas tentativas automáticas, com limite. O gestor pode decidir manualmente.
+- **CB-GP-02** O gestor edita a minuta e a validação do RF10 recusa (dado pessoal, promessa). A versão **não** é criada como aprovável e o editor mostra o motivo, mantendo o que o gestor digitou.
+- **CB-GP-03** Duas pessoas editam a mesma minuta: a segunda a salvar recebe conflito (RF-GP-09) e não sobrescreve.
+- **CB-GP-04** Colar texto formatado de Word ou de e-mail: o editor mantém só os marcadores permitidos e descarta o resto, sem quebrar o texto.
+- **CB-GP-05** O texto editado com lista ou título vai ao WhatsApp, que só tem negrito, itálico e listas simples. A conversão preserva o sentido; título vira linha em negrito.
+- **CB-GP-06** "Voltar ao original da IA" quando nunca houve versão da IA (item antigo do seed, versões sem origem): a ação fica desabilitada com explicação.
+- **CB-GP-07** Digitar a frase de "inaptidão" com veredito Viável: botão continua desabilitado e o servidor recusa.
+- **CB-GP-08** Frase com acento trocado, "confirmo aptidao" ou "CONFIRMO APTIDÃO ": aceita (normalização). "Confirmo a aptidão", "confirmo apto", "confirmo" sozinha: recusadas.
+- **CB-GP-09** O gestor altera o veredito para o oposto do da IA: permitido, e a auditoria registra a divergência. Se for Não viável sem justificativa, recusa.
+- **CB-GP-10** Item já aprovado ou respondido: veredito e análise só mudam por reabertura/correção do fluxo do RF10; a edição e a confirmação seguem a regra de edição de resposta publicada (RF-GP-14).
+- **CB-GP-11** Complemento do cidadão chega depois do veredito confirmado: o pré-veredito é refeito, o veredito confirmado perde a validade e exige nova confirmação (RF-GP-23).
+- **CB-GP-12** Estado desconhecido vindo do backend (estado novo no futuro): selo neutro cinza com o texto do estado, sem quebrar a tabela.
+- **CB-GP-13** Daltonismo ou impressão em preto e branco: o texto e o ícone bastam para distinguir os estados.
+- **CB-GP-14** Item de denúncia anônima (sem protocolo): a tabela mostra o selo normalmente. O pré-veredito usa só o motor local.
+- **CB-GP-15** Seed rodando num banco que já tem catálogo e gestor: não duplica nada, não altera senha (RF-GP-37).
+- **CB-GP-16** Seed na `master` sem `GESTOR_SENHA` e sem gestor existente: o seed criaria a conta padrão de demonstração. Isso deve ser barrado no deploy da `master` (RF-GP-36).
+
+## 9.9 Fora de escopo agora
+
+- Edição simultânea ou colaborativa em tempo real, comentários e sugestões no estilo Google Docs.
+- Tabelas, imagens, anexos e fontes dentro da minuta.
+- Perfis de permissão diferentes (decisão do Kevin, 16/12).
+- Ambiente `develop` na porta 81 (usuário decidiu ficar só com a `master`).
+- Carga de documentos oficiais no RAG (Ana e Felipe), inclusive converter os 23 itens do catálogo.
+- Painel de indicadores do Superset, minuta gerencial e plano do Daniel (RF07, RF08, PEAS, prompt injection) fora do que toca esta parte.
+- Notificar o cidadão do veredito.
+- Mudança de política do cidadão: continua sem "apto" ou "inapto".
+
+## 9.10 Suposições e riscos
+
+| ID | Suposição ou risco | Efeito | Mitigação |
+|---|---|---|---|
+| R-GP-01 | O RAG não tem os documentos estaduais na maioria dos caminhos. | Quase todo pré-veredito sai com flag. Pode parecer que a IA "não funciona". | Mostrar os motivos. Priorizar a carga de RESME-MT, Manual de TFD e fluxo da CET-MT. |
+| R-GP-02 | IA gera pré-veredito sempre, mesmo sem base. | O gestor pode confiar demais na sugestão. | Flag em destaque, frase de confirmação, auditoria da divergência. |
+| R-GP-03 | A frase "confirmo aptidão" vira rotina mecânica. | Valida sem ler. | Mostrar o resumo do que está sendo confirmado ao lado do campo. |
+| R-GP-04 | Texto rico sem sanitização. | XSS no painel ou no PDF. | RNF-GP-04 e teste. |
+| R-GP-05 | `VersaoRespostaProcesso` não guarda autor nem origem da edição. | Não cumpre RF-GP-10. | Exige ampliar o registro (decisão técnica do dev sênior, com migração). |
+| R-GP-06 | A conversão do texto rico para PDF (fpdf2) e para WhatsApp perde formatação. | Entrega diferente da tela. | Teste de aceitação com os marcadores permitidos nos dois destinos. |
+| R-GP-07 | Reaproveitar o banco de develop sob outro nome de projeto cria volumes vazios. | Perda aparente de dados. | Decidir migração dos volumes antes (P-GP-04). |
+| R-GP-08 | Senha padrão do seed em ambiente público. | Acesso indevido ao painel com dados de demonstração. | RF-GP-36 e CB-GP-16. |
+| R-GP-09 | Cores sem contraste adequado (amarelo e laranja em fundo branco). | Reprova AA. | Validar contraste de cada selo; texto escuro sobre fundo claro. |
+| R-GP-10 | VPS com cerca de 1,4 GB livres. | Pré-veredito local (Whisper, motor local) e Streamlit competem por memória. | Rodar só a stack da `master`. Medir. |
+| S-GP-01 | O usuário usa "apto/inapto" como sinônimo de Viável e Não viável. | Rótulos diferentes entre a tela e o código. | Padronizar rótulos na tela e manter o código. |
+| S-GP-02 | A tela de solicitações usa o mesmo componente que a de manifestações. | Uma mudança serve às duas. | Confirmar no desenvolvimento. |
+| S-GP-03 | O catálogo de 23 documentos existe fora do repositório. | A coluna "faltam" pode mudar. | Revisar a tabela 9.6 ao receber o arquivo. |
+
+## 9.11 Critérios de aceite (dados fictícios, sem OpenAI real nos testes automáticos)
+
+- **CA-GP-01** Na lista, um item `EM_ANALISE` aparece com selo amarelo e o texto "Em análise"; um `APROVADO`, verde com "Aprovada"; um `ENCERRADO`, cinza com "Encerrada". Cada selo tem ícone.
+- **CA-GP-02** O contraste de cada selo é medido e atinge AA (4,5:1 para o texto). A legenda está visível. Com a página em escala de cinza, os estados continuam distinguíveis pelo texto.
+- **CA-GP-03** Um item com última decisão `REPROVADA` aparece vermelho com "Reprovada". Um item "Não viável" mostra o segundo selo vermelho com ícone diferente do selo "Viável".
+- **CA-GP-04** O gestor abre a minuta, aplica negrito e uma lista, salva, e a versão 2 aparece no histórico com o nome do gestor, a data e a origem "gestor".
+- **CA-GP-05** O PDF gerado depois da edição contém o texto editado. Uma edição posterior à aprovação suspende a consulta pública até nova aprovação.
+- **CA-GP-06** "Voltar ao original da IA" cria uma versão nova com o texto da versão da IA, e as versões anteriores continuam visíveis.
+- **CA-GP-07** Dois gestores editam a mesma minuta; o segundo a salvar recebe aviso de conflito e nada é sobrescrito.
+- **CA-GP-08** Um texto com e-mail ou promessa de atendimento é recusado na gravação com mensagem clara.
+- **CA-GP-09** Uma solicitação C-01 com medicamento da RENAME e documentos no acervo recebe pré-veredito sem a flag. Com medicamento "não sei", recebe pré-veredito com a flag e o motivo (c).
+- **CA-GP-10** Uma solicitação C-06 recebe pré-veredito com a flag e o motivo (a) enquanto o Manual de TFD de MT não estiver no acervo.
+- **CA-GP-11** Com falha simulada da IA, o item aparece no painel com a flag e o motivo (e), e o gestor consegue decidir manualmente.
+- **CA-GP-12** Com veredito Viável, o botão "Confirmar" fica desabilitado até o campo conter "confirmo aptidão". "Confirmo APTIDAO " habilita. "confirmo inaptidão" não habilita.
+- **CA-GP-13** Com veredito Não viável, só "confirmo inaptidão" habilita e a justificativa é obrigatória.
+- **CA-GP-14** Uma chamada direta à API sem a frase, ou com a frase do veredito oposto, retorna erro e não altera o item.
+- **CA-GP-15** Depois da confirmação, a auditoria tem o usuário, a data, o veredito da IA, o veredito confirmado, a marca de flag ativa e a frase normalizada, sem texto do relato.
+- **CA-GP-16** Trocar o veredito depois de digitar limpa o campo da frase.
+- **CA-GP-17** Complemento recebido depois da confirmação refaz o pré-veredito e exige nova confirmação.
+- **CA-GP-18** Nenhuma mensagem, PDF ou consulta pública ao cidadão contém "apto" ou "inapto" (teste existente continua passando).
+- **CA-GP-19** Denúncia de teste: o relato não é enviado à OpenAI (nenhuma linha em `UsoOpenAi` para ele) e o pré-veredito sai com a flag.
+- **CA-GP-20** O deploy da `master` num banco novo cria o catálogo, os 24 processos fictícios e o gestor com a senha **informada nos segredos**; num banco já semeado, não altera nada. Sem `GESTOR_SENHA`, o deploy da `master` falha antes do seed.
+- **CA-GP-21** No ambiente da `master`, a lista de acervo está preenchida e uma dúvida de teste devolve resposta com fonte (pré-requisito do pré-veredito completo).
+
+## 9.12 Perguntas em aberto (em ordem de impacto, cada uma com padrão sugerido)
+
+1. **P-GP-01** O pré-veredito de **manifestações** também é apto e inapto? Para reclamação, sugestão e elogio isso não faz sentido, e denúncia é alegação até a apuração. **Padrão sugerido:** solicitações usam Viável e Não viável com as frases "confirmo aptidão" e "confirmo inaptidão". Manifestações usam "procedente" e "improcedente" (denúncia: "indício suficiente" e "indício insuficiente") com as frases "confirmo procedência" e "confirmo improcedência". A mesma regra de flag e de confirmação vale para ambas. Se o usuário quiser as mesmas frases para tudo, basta trocar o texto.
+2. **P-GP-02** "Urgente" laranja: existe item urgente de fato? Hoje a urgência só interrompe a conversa e não vira campo. **Padrão sugerido:** não criar status novo agora. Se o usuário quiser, abrir um requisito próprio de marca "urgência declarada" no item. O laranja do mapa fica com "Aguardando complemento".
+3. **P-GP-03** Quando a IA não consegue concluir, qual veredito ela escolhe? **Padrão sugerido:** `NAO_VIAVEL` com justificativa "informações insuficientes" e flag, porque nunca sugere aptidão sem base. O gestor decide.
+4. **P-GP-04** Banco de develop na `master`: renomear o projeto Compose atual (mantém volumes) ou copiar o volume? **Padrão sugerido:** renomear mantendo os volumes e apagar o workflow `deploy-develop` do gatilho (ou apontá-lo para a `master`), sem copiar dados. Precisa do aval do usuário sobre o acesso SSH, a restrição do n8n e o estado da `master` na VPS.
+5. **P-GP-05** Onde está o `Catalogo_documentos_SES-MT.md` (23 documentos)? **Padrão sugerido:** o usuário reenviar o arquivo. Até lá, vale a tabela 9.6 baseada no inventário.
+6. **P-GP-06** A primeira versão da IA continua sendo guardada quando o gestor edita? **Padrão sugerido:** sim, como versão de origem "IA". A edição cria versões novas, nunca altera a original.
+7. **P-GP-07** Limite de tamanho da minuta e quais marcadores o PDF e o WhatsApp devem preservar? **Padrão sugerido:** 20.000 caracteres; negrito, itálico, dois níveis de título e duas listas; no WhatsApp, título vira linha em negrito.
+
+Sem pergunta, mantidos como suposição: todos os operadores podem editar e confirmar; a edição do veredito é sempre permitida; a confirmação vale por item e por versão do pré-veredito.
+# Parte 10 — Replay do atendimento (mini emulação do n8n) no painel do gestor
+
+Sufixo de IDs: `-RP`. Status: rascunho para o lead concatenar a `docs/requisitos.md`. Só requisitos; solução técnica fica com o dev sênior.
+
+## 10.1 Pedido
+
+Nova aba no painel do gestor. O gestor escolhe um atendimento e vê, como "gravação" em loop, os caminhos percorridos: visão geral do fluxo (nós) e passo a passo do que ocorreu, com resumo por macroetapa ("passos gerais").
+
+## 10.2 O que existe hoje (levantamento no código)
+
+| Fonte | O que já guarda | Serve para o replay? |
+| --- | --- | --- |
+| `Conversa.passo` (`modules/chatbot/conversa.ts`, Redis `chatbot:wa:conversa:<sessaoRef>`) | Só o passo atual (livre, menu, assunto, confirmar, escolher, duvida, mais, cenario, ciencia, tipo, municipio, medicamento, texto, nome, telefone, resumo, protocolo). Expira (prazo de 24 h + 24 h). | Não. É estado, não histórico. Some. |
+| `EventoAuditoria` (`/painel/auditoria`, `POST /v1/auditoria/eventos`) | Etapa (RECEPCAO, EXTRACAO, CLASSIFICACAO, CONSULTA_ACERVO, VERIFICACAO_REGRAS, GERACAO_MINUTA, REVISAO_HUMANA, PUBLICACAO, CALCULO_INDICADORES), executor (SISTEMA/AGENTE/SERVIDOR), resultado, ferramenta, duração, tentativa, fontes, modelo, decisão. Referência a SOLICITACAO, MANIFESTACAO, RELATORIO ou ATENDIMENTO. | Parcial. Granularidade é de processo (macroetapa), não de nó do n8n nem de passo da conversa. Não tem ordem por turno nem nó de origem. |
+| `Atendimento` | Serviço/categoria, ação, canal (PORTAL, CHATBOT, HOMOLOGACAO, ANONIMO), desfecho, data. Um registro por desfecho. | Só o resultado final. |
+| `RecebimentoChatbot` | `atendimentoId`, tipo, resumo JSON, data. | Marca de recebimento. Não é trilha. |
+| `Anexo` / `AcessoAnexo` | Arquivo, estado, `sessaoRef`, quem acessou. | Útil como evento "anexo recebido", sem conteúdo. |
+| `UsoOpenAi` | Canal, workflow, etapa, modelo, tokens, custo, duração, sucesso. Sem texto, sem sessão ou protocolo por regra. | Não liga a atendimento (de propósito). Não pode ser ligada sem mudar a regra de privacidade. |
+| Workflows `n8n/workflows/WF-01..06` | WF-01 entrada/estado/roteamento; WF-02 orientações e fontes; WF-03 solicitações CEAF e minuta; WF-04 manifestações; WF-05 integração, auditoria e revisão local; WF-06 conversa sem menu (regras, ferramenta, composição, volta às regras). | Define os nós do diagrama. Execuções do n8n não são lidas hoje. |
+| `docs/dicionario-resposta.md` (RF10) | Dicionário por processo: dados extraídos, verificações, fontes, pendências, minuta, revisão. | Complementa o replay (resultado). Não é trilha de passos. |
+| Painel (`frontend/app/(acesso_gestor)`) | `auditoria`, `manifestacoes/[id]`, `gestor/whatsapp`, `painel`. | Não há tela de atendimento do chat nem aba de replay. |
+| Perfis | Modelo `User` sem papel (role). Todo servidor autenticado vê tudo (a ciência de denúncia já diz isso). | Não há como restringir por perfil hoje. |
+
+Conclusão: a trilha por passo NÃO existe em banco. Precisa ser criada e gravada a partir de agora. Atendimentos antigos só terão reconstrução parcial.
+
+## 10.3 Claro x não claro
+
+Claro: aba nova no painel; visão do fluxo com nós; caminho percorrido; reprodução em loop; passos gerais; web e WhatsApp.
+Não claro: ver 10.12 (perguntas).
+
+## 10.4 Requisitos funcionais
+
+- RF-RP-01 Existe aba "Replay de atendimento" no painel do gestor, acessível só a servidor autenticado.
+- RF-RP-02 A aba lista atendimentos do chat (web e WhatsApp) com filtros: período, canal, fluxo (dúvida, solicitação, manifestação, denúncia, consulta), desfecho, com falha, protocolo. Paginada.
+- RF-RP-03 Ao abrir um atendimento, o gestor vê o diagrama do fluxo com os nós (workflow e etapa) e o caminho percorrido destacado. Nós não percorridos aparecem esmaecidos.
+- RF-RP-04 O replay reproduz os passos na ordem real, destacando um nó por vez, com controles: reproduzir, pausar, passo anterior, próximo passo, velocidade (0,5x, 1x, 2x, 4x), reiniciar, loop ligado/desligado.
+- RF-RP-05 A reprodução não depende do tempo real: a velocidade 1x usa intervalo fixo por passo. A duração real de cada passo aparece como dado, não como espera.
+- RF-RP-06 Painel de detalhe do passo atual: nó/etapa, macroetapa, decisão tomada (ex.: rota escolhida), ferramenta chamada, motor (regra local, modelo local ou OpenAI), resultado (concluída, falhou, nova tentativa, encaminhada, bloqueada), duração, tentativa N de M, código de erro, fontes citadas (identificador e versão).
+- RF-RP-07 Linha do tempo com todos os passos, horário em America/Cuiaba, clicável: clicar salta o replay para aquele passo.
+- RF-RP-08 "Passos gerais": visão resumida por macroetapa, na ordem: Entrada e consentimento; Roteamento; Coleta de dados; Consulta ao acervo/ferramentas; Resposta; Registro e protocolo; Revisão humana (quando houver). Cada macroetapa mostra status, nº de passos, tempo total e nº de falhas/novas tentativas. Expandir mostra os passos internos.
+- RF-RP-09 Alternância entre as duas visões (geral e passo a passo) sem recarregar nem perder a posição do replay.
+- RF-RP-10 Eventos de falha, nova tentativa, contingência (motor local no lugar da OpenAI) e bloqueio aparecem com marca visual e texto (não só cor).
+- RF-RP-11 Do replay há links para o protocolo (`/manifestacoes/[id]`) e para os eventos da auditoria do mesmo atendimento, sem repetir o conteúdo desses telas.
+- RF-RP-12 Atendimentos web e WhatsApp usam a mesma tela e o mesmo diagrama. O canal aparece como rótulo. Nós exclusivos de um canal só aparecem nele.
+- RF-RP-13 A conversa (texto do cidadão e da resposta) pode ser exibida ao lado do passo, apenas conforme 10.6 (privacidade). Quando oculta, mostra "conteúdo protegido".
+- RF-RP-14 Atendimento sem trilha (anterior à entrega) mostra aviso "sem trilha detalhada" e, se possível, uma reconstrução marcada como "reconstruída, incompleta" a partir de `Atendimento`, `RecebimentoChatbot`, `EventoAuditoria` e `Anexo`.
+- RF-RP-15 A trilha é gravada a cada passo, por todos os caminhos do chat (web, WhatsApp, contingência sem n8n, WF-01 a WF-06), sem alterar a resposta ao cidadão.
+- RF-RP-16 Falha ao gravar a trilha NÃO impede nem atrasa a resposta ao cidadão. A falha é registrada e vira alerta técnico.
+- RF-RP-17 O sistema registra quem abriu o replay de cada atendimento (servidor, data), sem conteúdo, no mesmo padrão de `AcessoAnexo`.
+- RF-RP-18 Exportar o replay (PDF ou JSON) está fora do escopo inicial (ver 10.9).
+
+## 10.5 Trilha de eventos — o que registrar por passo (modelo de dados mínimo proposto)
+
+Fonte única nova: tabela de eventos de passo, uma linha por passo. Reaproveita `EventoAuditoria` como visão de macroetapa; NÃO duplica.
+
+Campos mínimos (nomes sugeridos):
+
+| Campo | Conteúdo |
+| --- | --- |
+| id, chave (idempotência) | UUID; chave única para reenvio do n8n não duplicar (mesmo padrão de `EventoAuditoria.chave`). |
+| atendimentoRef | Identificador da conversa (hash/UUID de `sessaoRef`). Nunca o telefone. |
+| sequencia | Inteiro crescente por atendimento. Define a ordem. |
+| ocorridoEm, duracaoMs | Instante e duração. |
+| canal | WEB ou WHATSAPP. |
+| origem | Workflow (WF-01..06) ou `BACKEND` (contingência). |
+| no | Nome estável do nó/etapa (código, não rótulo). Ex.: `ESCOLHER_ESPECIALISTA`. |
+| macroetapa | Uma das macroetapas de RF-RP-08. |
+| passoConversa | Valor de `Conversa.passo` antes e depois (transição). |
+| decisao | Código da decisão/rota (ex.: `RISCO_A_VIDA`, `EMERGENCIA`, `ESPECIALISTA=WF-03`). Só códigos. |
+| ferramenta | Código da ferramenta chamada, se houver. |
+| motor | `REGRA`, `LOCAL` ou `OPENAI`. |
+| resultado | Mesmo vocabulário de `EventoAuditoria.resultado`. |
+| tentativa, codigoErro | Como no padrão atual. |
+| fontes | Documento + versão (sem trecho). |
+| referencias | `processoId`/protocolo, `anexoId` quando houver (ids, sem conteúdo). |
+| sigilo | Marca do passo: NORMAL ou DENUNCIA. |
+
+Regras de conteúdo da trilha: só códigos, ids e números. Nada de texto livre do cidadão, telefone, nome, endereço, relato, transcrição, prompt, resposta da OpenAI, cabeçalho ou token. Quem quiser ver o texto, vê pela conversa/protocolo sob as regras já existentes.
+
+- RF-RP-19 O modelo permite ligar `UsoOpenAi` ao passo apenas por contagem/agregado (tokens, custo, modelo), sem gravar sessão em `UsoOpenAi`. Decisão em aberto (P-RP-05).
+
+## 10.6 Regras de negócio e privacidade (LGPD)
+
+- RN-RP-01 Telefone nunca aparece completo no replay. Máscara fixa (ex.: `(65) 9****-1234`) ou apenas hash curto. O replay não exibe nome.
+- RN-RP-02 Fluxo de denúncia: o replay mostra a estrutura (nós, decisões em código, tempos, resultados), mas NÃO mostra relato, áudio, transcrição, anexos nem resumo, para nenhum perfil nesta versão. Mostra "conteúdo de denúncia protegido".
+- RN-RP-03 Relato de denúncia nunca vai à OpenAI. O replay deve deixar visível o motor `LOCAL`/`REGRA` nesses passos, e qualquer passo de denúncia com motor `OPENAI` é erro grave (alerta, ver CB-RP-06).
+- RN-RP-04 Áudio, imagem e vídeo nunca são tocados ou exibidos no replay. Aparece só o evento "anexo recebido" (tipo, estado, tamanho) e, se o gestor tiver permissão, link para a tela de anexos já existente (que registra `AcessoAnexo`).
+- RN-RP-05 Texto do cidadão e da resposta, em fluxos que não são denúncia, só aparece se o gestor tiver permissão de ver conversa (P-RP-02). Padrão sugerido: oculto por padrão, exibir só ao clicar "mostrar conteúdo", registrando o acesso.
+- RN-RP-06 Nenhum segredo, token, `Idempotency-Key`, URL interna, chave da OpenAI, cabeçalho ou payload bruto do n8n pode ser gravado na trilha ou exibido.
+- RN-RP-07 Mensagem de erro exibida é o código (`codigoErro`) mais descrição genérica, nunca a mensagem bruta de exceção.
+- RN-RP-08 Permissão: hoje não há papéis. Padrão sugerido: enquanto não houver papéis, o replay segue o mesmo acesso do painel (servidor autenticado), com conteúdo de denúncia sempre oculto (RN-RP-02) e acesso registrado (RF-RP-17). Se papéis forem criados, replay com conteúdo exige papel específico.
+- RN-RP-09 Retenção da trilha: padrão sugerido 12 meses, e depois apagar. Trilha de atendimento com processo aberto vive até 90 dias após decisão, no mínimo, igual aos anexos. O que for mais longo prevalece. Apagar um atendimento apaga a trilha dele.
+- RN-RP-10 A trilha é imutável: sem edição nem exclusão pelo painel (só pela rotina de retenção).
+- RN-RP-11 Cada passo tem uma única fonte de verdade. Eventos de macroetapa continuam em `EventoAuditoria`; o replay não grava de novo o que a auditoria já grava, e sim liga os dois pelo identificador do atendimento/processo.
+- RN-RP-12 O replay não altera o atendimento. Não reenvia mensagem, não chama ferramenta, não chama OpenAI e não executa o n8n. "Emulação" é só visual.
+- RN-RP-13 O diagrama deriva da definição versionada dos workflows. Cada evento guarda a versão do fluxo. Se o fluxo mudar depois, o replay antigo usa a versão gravada; nó inexistente na versão atual aparece como "nó removido" sem quebrar a tela.
+- RN-RP-14 Consentimento: se o cidadão não concordou (ciência = Não concordo), a trilha guarda só passos técnicos mínimos, sem dados coletados, igual ao que já é guardado hoje.
+
+## 10.7 Requisitos não funcionais
+
+- RNF-RP-01 Desempenho: abrir replay de atendimento com até 200 passos em até 2 s (p95). Lista paginada com até 50 itens, resposta em até 1,5 s (p95) com 1 milhão de eventos.
+- RNF-RP-02 Gravação da trilha adiciona no máximo 50 ms (p95) ao turno do cidadão, e roda sem bloquear a resposta (RF-RP-16).
+- RNF-RP-03 Volume: dimensionar para 1.000 atendimentos/dia e média de 25 passos (25 mil linhas/dia, ~9 milhões/ano). Índices por atendimento+sequência e por data.
+- RNF-RP-04 Acessibilidade (WCAG 2.1 AA): controles por teclado, foco visível, rótulos para leitor de tela, alternativa textual do diagrama (a linha do tempo), respeito a "reduzir movimento" (replay inicia pausado), sem depender só de cor.
+- RNF-RP-05 Segurança: rota do painel exige JWT; resposta com `Cache-Control: no-store`; nenhuma rota pública para ler trilha. Gravação pelo n8n usa o mesmo `ChatbotGuard` da auditoria.
+- RNF-RP-06 Compatibilidade: navegadores atuais do painel (Chrome, Edge, Firefox, Safari), telas a partir de 1280 px; em tela menor, a linha do tempo substitui o diagrama.
+- RNF-RP-07 Teste: cada fluxo (dúvida, solicitação, manifestação, denúncia, consulta, contingência) tem teste automatizado que confere a sequência de eventos esperada e ausência de dados pessoais na trilha.
+- RNF-RP-08 Em português, com datas em America/Cuiaba, igual ao restante do painel.
+
+## 10.8 Casos de borda e cenários de erro
+
+- CB-RP-01 Atendimento em andamento (sem desfecho): replay mostra até o último passo, com marca "em andamento", e permite atualizar.
+- CB-RP-02 Coleta expirada (prazo de 24 h) ou abandonada: passo final "expirada/abandonada", sem protocolo.
+- CB-RP-03 Atendimento antigo sem trilha: ver RF-RP-14.
+- CB-RP-04 Eventos fora de ordem ou duplicados (n8n reenvia, `Idempotency-Key`): a chave única evita duplicidade; a ordem vem de `sequencia`, não do horário.
+- CB-RP-05 Lacuna na sequência (evento perdido): replay mostra "passo não registrado" no lugar, sem inventar.
+- CB-RP-06 Passo de denúncia com motor OPENAI: tela mostra alerta de violação; gera alerta técnico. Não exibe conteúdo.
+- CB-RP-07 Conversa com mudança de assunto no meio (ex.: dúvida vira solicitação, ou vira denúncia): diagrama mostra a bifurcação; a partir do ponto em que vira denúncia, aplica-se RN-RP-02 a todos os passos seguintes (e ao próprio passo de virada).
+- CB-RP-08 Risco à vida ou emergência: caminho especial destacado; o texto de acolhimento não é exibido por ser conteúdo; mostra só o código da decisão.
+- CB-RP-09 n8n indisponível, contingência pelo backend: passos marcados com origem `BACKEND` e rótulo "contingência".
+- CB-RP-10 Falha de ferramenta com nova tentativa: cada tentativa vira um passo, com "tentativa N de M".
+- CB-RP-11 Atendimento muito longo (mais de 500 passos): carregamento paginado/por trechos, sem travar o navegador.
+- CB-RP-12 Atendimento com anexo apagado (retenção ou exclusão): evento permanece, mostra "arquivo excluído".
+- CB-RP-13 Mesmo número de WhatsApp em várias conversas: cada conversa é um atendimento separado; a lista não junta por telefone.
+- CB-RP-14 Servidor tenta abrir atendimento inexistente ou já apagado: mensagem genérica 404, sem revelar existência.
+- CB-RP-15 Sessão do gestor expira durante o replay: replay para e pede login, sem manter dados em tela.
+- CB-RP-16 Fluxo alterado depois da gravação: ver RN-RP-13.
+- CB-RP-17 Relógios diferentes entre n8n e backend: tempo exibido usa o horário do backend ao receber; `sequencia` manda.
+- CB-RP-18 Mensagem não textual (áudio, imagem) no meio do fluxo: passos de mídia aparecem sem conteúdo (RN-RP-04).
+
+## 10.9 Fora de escopo (agora)
+
+- Reexecutar o atendimento de verdade, simular com dados novos ou editar o fluxo pelo painel.
+- Editor visual de workflow (isto não é o editor do n8n).
+- Exportar o replay (PDF/vídeo/JSON) e compartilhar link externo.
+- Ver conteúdo de denúncia, áudio ou anexos dentro do replay.
+- Papéis e permissões novos (só se decidido em P-RP-02).
+- Reconstrução fiel de atendimentos antigos.
+- Leitura direta das execuções internas do n8n (banco do n8n).
+- Alertas em tempo real; replay ao vivo de atendimento em curso (só atualizar manualmente).
+- Métricas de custo por atendimento.
+
+## 10.10 Integração sem duplicar
+
+- Auditoria (`EventoAuditoria`): continua sendo o registro por macroetapa/processo. O replay lê as macroetapas de lá e liga pelo atendimento/processo; os passos finos ficam só na nova trilha. Vocabulário de etapa, resultado, executor e ferramenta é reaproveitado (um só catálogo).
+- Dicionário de resposta (RF10): o replay mostra, no passo "Resposta/Revisão", link para o dicionário do processo (`GET /painel/itens/:id`), sem copiar dados extraídos, verificações nem minuta.
+- `UsoOpenAi`: continua sem ligação a sessão. Se o replay mostrar tokens/custo, vem por agregação sem gravar a sessão em `UsoOpenAi` (P-RP-05).
+- `Anexo`/`AcessoAnexo`: replay só aponta; a tela de anexos mantém o controle de acesso.
+- Painel: reaproveitar os componentes da tela de auditoria (filtros, paginação) e o padrão de links de `referencia`.
+
+## 10.11 Suposições e riscos
+
+Suposições:
+- S-RP-01 O gestor quer entender e auditar o fluxo, não depurar tecnicamente o n8n.
+- S-RP-02 Há eventos hoje só para macroetapas; passos finos serão criados.
+- S-RP-03 Os nós do diagrama vêm dos workflows `WF-01` a `WF-06` e dos passos de `Conversa.passo`.
+- S-RP-04 Todo servidor autenticado já pode ver todo o painel (sem papéis).
+- S-RP-05 A trilha só vale a partir do deploy; antes disso, só reconstrução parcial.
+
+Riscos:
+- R-RP-01 (alto) Vazamento de dado pessoal na trilha por campo livre. Mitigação: esquema estrito só com códigos (como `EventoDto` já faz) e teste automático.
+- R-RP-02 (alto) Denúncia exposta a todo servidor (já há sigilo parcial). Mitigação: RN-RP-02.
+- R-RP-03 (médio) Mudar um workflow no n8n sem atualizar o mapa de nós quebra o diagrama. Mitigação: versão do fluxo no evento e teste que compara nós.
+- R-RP-04 (médio) Gravar passo a passo atrasa o turno. Mitigação: RNF-RP-02, gravação sem bloquear.
+- R-RP-05 (médio) Crescimento da tabela. Mitigação: retenção e índices (RN-RP-09, RNF-RP-03).
+- R-RP-06 (médio) Expectativa de "emulação do n8n" maior que a entrega (é visualização, não execução). Alinhar com o usuário.
+- R-RP-07 (baixo) Conflito de ordenação com eventos duplicados do n8n. Mitigação: CB-RP-04.
+- R-RP-08 (médio) Duplicidade com `EventoAuditoria` se os dois crescerem separados. Mitigação: RN-RP-11 e catálogo único.
+
+## 10.12 Perguntas em aberto (máx. 7, por impacto) com padrão sugerido
+
+1. P-RP-01 Quem pode ver o replay e, dentro dele, o texto da conversa? Padrão: qualquer servidor autenticado vê o replay estrutural; texto só ao clicar "mostrar", com registro; denúncia nunca.
+2. P-RP-02 Criar papel (ex.: "ouvidoria") para ver conteúdo de denúncia no replay? Padrão: não nesta versão.
+3. P-RP-03 O replay mostra o texto do cidadão e das respostas ou só a estrutura? Padrão: só estrutura por padrão; texto sob clique, fora de denúncia.
+4. P-RP-04 Retenção da trilha? Padrão: 12 meses, ou 90 dias após a decisão do processo, o que for maior.
+5. P-RP-05 Mostrar tokens/custo por atendimento? Padrão: não agora; só motor e modelo.
+6. P-RP-06 Atendimentos antigos: reconstruir parcialmente ou só avisar? Padrão: avisar e reconstruir o mínimo (canal, serviço, desfecho, macroetapas da auditoria).
+7. P-RP-07 "Emulação" = visualização animada do que já aconteceu (padrão) ou também simular "e se" com outra entrada? Padrão: só visualização.
+
+## 10.13 Esforço estimado (ordem de grandeza, 1 dev sênior)
+
+| Item | Estimativa |
+| --- | --- |
+| Modelo de dados, migração, endpoint de gravação idempotente, retenção | 2 a 3 dias |
+| Instrumentar WF-01..06 e contingência do backend (nós, decisões, motor) | 3 a 5 dias |
+| API de listagem e detalhe, com regras de sigilo, máscara e registro de acesso | 2 a 3 dias |
+| Mapa de nós versionado dos workflows e diagrama com destaque | 3 a 4 dias |
+| Player (play, pausa, velocidade, loop), linha do tempo, passos gerais | 3 a 4 dias |
+| Reconstrução de antigos (opcional) | 1 a 2 dias |
+| Testes (por fluxo, privacidade, acessibilidade) e documentação | 3 a 4 dias |
+| Total | 17 a 25 dias úteis (cerca de 3 a 5 semanas); sem reconstrução e sem texto da conversa, cerca de 14 a 20 dias |
+
+Sugestão de entrega em fases: (1) trilha e privacidade; (2) linha do tempo e passos gerais; (3) diagrama e player em loop.
+
+## 10.14 Critérios de aceite (resumo testável)
+
+- CA-RP-01 Atendimento de dúvida pelo WhatsApp e outro pela web mostram o mesmo diagrama, com o caminho de cada um destacado (RF-RP-03, RF-RP-12).
+- CA-RP-02 O replay percorre todos os passos na ordem de `sequencia`, volta ao início com loop ligado e para no fim com loop desligado (RF-RP-04).
+- CA-RP-03 Em atendimento de denúncia, nenhum texto de relato, áudio, transcrição ou anexo aparece na tela nem na resposta da API (RN-RP-02, RN-RP-04).
+- CA-RP-04 Nenhum telefone completo, nome, token ou chave aparece na tela nem na API (RN-RP-01, RN-RP-06).
+- CA-RP-05 Abrir o replay gera um registro de acesso com servidor e data, sem conteúdo (RF-RP-17).
+- CA-RP-06 Derrubar a gravação da trilha não impede a resposta ao cidadão (RF-RP-16).
+- CA-RP-07 Atendimento antigo sem trilha mostra o aviso e não gera erro (RF-RP-14).
+- CA-RP-08 Reenviar o mesmo evento duas vezes não duplica o passo (CB-RP-04).
+- CA-RP-09 "Passos gerais" soma os mesmos passos e tempos da linha do tempo (RF-RP-08).
+- CA-RP-10 Todos os controles operam por teclado e o replay inicia pausado com "reduzir movimento" ativo (RNF-RP-04).
+
+> **Correção (decisão do usuário, 18/12/2026):** a consulta por protocolo devolve a situação mais o texto da resposta aprovada, só por número de protocolo. Prevalece sobre RF-ST-13 e CA-ST-15.
+# Parte 11: CPF nos fluxos identificados e aba LGPD de apagamento (18/12/2026)
+
+Sufixo de IDs: `-CP`. Status: rascunho para o lead concatenar a `docs/requisitos.md`. Só requisitos; solução técnica detalhada fica com o dev sênior. Dados do projeto são fictícios (`docs/ficha-contexto.md`); o texto vale para o dia em que houver dado real.
+
+## 11.1 Pedido
+
+- (a) Todo fluxo NÃO anônimo passa a pedir o CPF: solicitação, manifestação identificada, consulta/complemento, WhatsApp e chat web (Streamlit).
+- (b) Nova aba "LGPD" no painel do gestor para APAGAR tudo de um CPF.
+- (c) O que não puder ser apagado deve ficar ANÔNIMO depois do pedido de apagamento.
+
+## 11.2 Claro x não claro
+
+Claro: onde entra o CPF; existe aba nova; apagar o que der e anonimizar o resto.
+Não claro (ver 11.14): quem pode usar a aba, como se confirma que o solicitante é o titular, prazo de retenção, e se CPF vale para consulta.
+
+## 11.3 O que existe hoje (levantamento no código e nos docs)
+
+Decisão anterior que esta parte REVERTE: `docs/requisitos.md` seção 6 e a Parte 2 diziam "não coletar CPF". O backlog (P-21, linha 248) diz "a triagem não pede CPF". Esta parte substitui isso só para o identificador do titular, não para documentos nem Cartão SUS.
+
+| Onde | Dado pessoal hoje | Observação |
+| --- | --- | --- |
+| `operacao.ConteudoProcesso` | `contatoNome`, `contatoTelefone`, `relato`, `medicamento`, `municipio`, `resultadoTriagem`, `vereditoJustificativa`, `vereditoAnalise`, `textoResposta`, JSON de classificação e encaminhamentos | Texto livre pode ter nome, CID, endereço (mascaramento só cobre e-mail e número com 7 dígitos ou mais). |
+| `operacao.Processo` | `protocolo`, `municipioIbge`, datas, situação | Sem nome. Protocolo identifica indiretamente. |
+| `operacao.VersaoRespostaProcesso` | `conteudo` (minuta), `dicionario`, `justificativa` | Minuta pode repetir nome e dados. Versão publicada já pode ter ido ao cidadão. |
+| `operacao.PendenciaProcesso` | `orientacao`, `complemento` | Texto livre. |
+| `operacao.Anexo` | arquivo em volume `anexos_data` (`chaveArquivo`), `textoExtraido` (OCR e transcrição), `detalhe`, `sessaoRef` | `excluidoEm` e `motivoExclusao` já existem. |
+| `operacao.AcessoAnexo` | `usuarioRef` (servidor), `anexoId` | Não guarda conteúdo. Dado do servidor, não do titular. |
+| `operacao.Atendimento`, `MovimentacaoProcesso` | canal, ação, desfecho, situação, setor, `motivo` (texto) | `motivo` pode ter texto livre. |
+| `operacao.RecebimentoChatbot` | `resumo` JSON | Verificar o que o resumo carrega. |
+| `operacao.EventoAuditoria` | `detalhe`, `fontes`, `decisao` (JSON) | Regra atual: não guarda dado pessoal. Confirmar por varredura. |
+| `operacao.EntregaWhatsapp` | processo, versão, estado | "Nunca guarda texto nem número". Sem PII direta. |
+| `operacao.UsoOpenAi` | custo e tokens | Sem PII por regra. Fora do apagamento. |
+| `operacao.RelatorioGerencial` | `pacote`, `versoes` JSON | Agregado. Verificar se cita protocolo ou texto. |
+| Schema `chatbot_hml` (n8n/schema.sql) | `chat_sessions.state` (JSON da conversa), `processed_messages.response`, `atendimentos.envelope`, `minutas.dossie`, `manifestacoes.dossie`, `api_outbox.payload` | Aqui está a maior parte do texto livre e do telefone. Fácil de esquecer. |
+| Redis | `chatbot:wa:conversa:<sessaoRef>`, `chatbot:wa:trava:*`, `chatbot:wa:registrado:*`, janela de 24 h do WhatsApp | Telefone e passo da conversa. Expira, mas deve ser apagado no pedido. |
+| n8n (execuções) | Entradas e saídas dos nós, com texto e telefone | Retenção e poda das execuções precisam ser verificadas. |
+| Logs (backend, n8n, proxy) | Pode haver telefone e trecho de mensagem | Verificar. Regra nova: CPF nunca em log. |
+| Trilha de replay (Parte 10) | Por regra, sem texto, nome, telefone | Continua assim; CPF também fica fora. |
+| Views `analitico.*` (Superset) | Agregados por semana, município, serviço | Sem PII. Dependem de `Processo` e `Atendimento`, que ficam. |
+| Backup e réplica do Postgres | Cópia de tudo | Ver RN-CP-14. |
+
+Já existe: mascaramento antes da OpenAI (`mascarar.ts`, WF-01), relato de denúncia não vai à OpenAI, anexo com exclusão lógica e `AcessoAnexo`, auditoria sem dado pessoal, Base Normativa LGPD no acervo (DOC-24, DOC-27, DOC-28).
+Não existe: campo CPF, máscara de CPF na UI, mecanismo de apagamento por titular, aba LGPD, hash de busca.
+
+## 11.4 Base legal e normas a respeitar
+
+- LGPD art. 18 (direitos do titular: eliminação de dados tratados com consentimento, anonimização, informação sobre o tratamento).
+- LGPD art. 16 (conservação autorizada: obrigação legal ou regulatória do controlador; estudo por órgão de pesquisa com anonimização; uso exclusivo do controlador com dados anonimizados).
+- LGPD art. 6, III (necessidade): só pedir CPF se houver finalidade; usar o mínimo.
+- LGPD art. 11 (dado de saúde é sensível): o relato de saúde exige cuidado maior.
+- Lei 13.460/2017 (usuário do serviço público; ouvidoria; identificação do manifestante, com proteção da identidade quando pedido).
+- LAI art. 31 (informação pessoal: acesso restrito, 100 anos) e guia ANPD/CGU (DOC-27).
+- Denúncia e sigilo: identidade do denunciante é protegida (Parte 4, seção 35).
+- Ponto a validar com o encarregado (DPO) da SES-MT: quais registros a SES é obrigada a guardar (prontuário, processo administrativo, ouvidoria). Isto decide a lista "anonimizar x apagar" (ver 11.14, pergunta 1).
+
+## 11.5 Requisitos funcionais: coleta do CPF
+
+- RF-CP-01 Todo fluxo identificado pede o CPF antes de registrar solicitação, manifestação identificada ou consulta/complemento: WhatsApp, chat web Streamlit e portal web (formulários, se houver).
+- RF-CP-02 Fluxos anônimos (denúncia anônima, manifestação anônima, dúvida sem registro) NÃO pedem CPF. O cidadão que escolheu anonimato nunca recebe o pedido.
+- RF-CP-03 O pedido é uma mensagem curta, com a finalidade em uma frase (ex.: "Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Você pode pedir a exclusão dos seus dados a qualquer momento.") e a opção "prefiro não informar".
+- RF-CP-04 Validação: 11 dígitos, dígitos verificadores corretos, rejeita sequência repetida (000...0 a 999...9). Aceita com ou sem pontos e traço; normaliza para só dígitos.
+- RF-CP-05 CPF inválido: o bot diz que não conferiu e pede de novo. Até 3 tentativas por pedido. Na 3ª, oferece (i) seguir sem CPF, conforme RN-CP-03, ou (ii) voltar ao menu.
+- RF-CP-06 O bot nunca repete o CPF completo na conversa. Na confirmação mostra só `***.456.789-**` (máscara do meio) ou os 3 últimos dígitos.
+- RF-CP-07 Quem informa: o próprio titular, ou o responsável legal em nome de menor ou incapaz, ou terceiro que pede em nome de outra pessoa. O CPF pedido é o do TITULAR do pedido (quem recebe o atendimento). O bot pergunta "O pedido é para você?"; se não, pede o CPF da pessoa atendida. O contato (nome e telefone) continua sendo de quem fala.
+- RF-CP-08 Consulta e complemento de pedido existente: pedem o protocolo e o CPF; só mostram o andamento se o CPF bater com o do pedido (ver RN-CP-06). Resposta de erro idêntica para "protocolo inexistente" e "CPF não confere" (sem revelar qual).
+- RF-CP-09 O CPF entra no contrato do chatbot com o backend (webhook de solicitação/manifestação) em campo próprio, sem passar por `relato` nem por texto livre.
+- RF-CP-10 Se o cidadão digitar CPF em campo de texto livre (relato, medicamento), o mascaramento do WF-01 passa a cobrir padrão de CPF (11 dígitos, com ou sem pontuação) antes de qualquer envio à OpenAI e antes de gravar o texto.
+- RF-CP-11 O CPF informado em uma conversa pode ser reaproveitado na mesma sessão (não pedir de novo a cada fluxo), até a sessão expirar.
+- RF-CP-12 Cada pedido grava junto o fato de o CPF ter sido informado (sim, recusado, não se aplica), para estatística sem o número.
+
+## 11.6 Requisitos funcionais: armazenamento do CPF
+
+- RF-CP-20 O CPF fica em tabela própria de titulares (nome de trabalho `Titular`), separada do conteúdo do processo. O processo guarda só a referência (`titularRef`) e nunca o CPF em coluna do próprio processo.
+- RF-CP-21 Cifra em repouso, com chave de serviço fora do banco (variável de ambiente ou cofre, como os demais segredos do `env.schema.ts`). Suporta troca de chave (campo de versão da chave).
+- RF-CP-22 Hash determinístico para busca: HMAC-SHA-256 do CPF normalizado com um segredo ("pepper") separado da chave de cifra. É a única forma de achar um titular. Índice único no hash.
+- RF-CP-23 Nunca em log (backend, n8n, proxy, Streamlit), nunca na OpenAI, nunca na trilha de replay, nunca em `EventoAuditoria`, nunca em `UsoOpenAi`, nunca em URL ou query string, nunca em `chatbot_hml.*` em claro. No n8n, o CPF só circula no corpo da chamada ao backend e é descartado do estado da sessão depois de enviado (a sessão guarda no máximo a referência).
+- RF-CP-24 Máscara na UI do painel: `***.456.789-**` por padrão. Mostrar completo só em ação explícita, com registro de acesso (quem, quando, sem o CPF) e só para o perfil permitido (ver pergunta 3).
+- RF-CP-25 CPF não vai em exportação, relatório, view do Superset nem resposta da API de replay.
+- RF-CP-26 O telefone também passa a ser tratado como dado de apagamento ligado ao titular (ver 11.9), pois é a ponte entre WhatsApp e CPF.
+
+## 11.7 Requisitos funcionais: aba LGPD
+
+- RF-CP-30 Nova aba "LGPD" no painel do gestor. Acesso só a servidor autenticado com perfil autorizado. O modelo `User` não tem perfil hoje (Parte 10, 10.2); definir como será (pergunta 3).
+- RF-CP-31 Busca: o gestor digita o CPF. O sistema valida, calcula o hash e procura. Resposta de "nada encontrado" sem erro técnico. A tela não exibe CPF em claro depois da busca (só máscara).
+- RF-CP-32 Pré-visualização antes de apagar. Para o titular achado, mostrar por tabela/entidade: quantidade de registros, o que será APAGADO, o que será ANONIMIZADO e a base legal da retenção de cada item anonimizado (ex.: "ouvidoria, prazo de guarda do processo, Lei 13.460"). Sem exibir o conteúdo dos textos.
+- RF-CP-33 Lista de processos do titular (protocolo, situação, serviço, data), para o gestor ver o efeito. Mostra aviso quando houver processo em análise ou durante complementação (ver 11.12).
+- RF-CP-34 Confirmação forte: o gestor digita o CPF de novo (ou a frase "APAGAR" mais os 4 últimos dígitos) e informa o motivo/origem do pedido (titular pediu por ofício, e-mail, balcão; número do protocolo do pedido de LGPD). Sem isso o botão não habilita.
+- RF-CP-35 Execução: ao confirmar, cria um "pedido de apagamento" com identificador próprio. A execução é única, atômica por titular (tudo ou nada no Postgres) e devolve o relatório. As partes fora do Postgres (Redis, arquivos, n8n, logs) têm status próprio e repetição segura.
+- RF-CP-36 Auditoria: registrar o pedido (quem pediu, quando, hash truncado ou referência do titular, quantidades por entidade, resultado) SEM CPF, SEM nome, SEM telefone. A referência de auditoria nunca permite voltar ao CPF.
+- RF-CP-37 Relatório de conclusão exportável (PDF ou CSV) sem PII: identificador do pedido, data, executor, quantidades apagadas e anonimizadas por entidade, itens retidos com base legal, status de cada sistema externo (Redis, arquivos, n8n, backup), declaração de prazo para expirar o backup.
+- RF-CP-38 Lista de pedidos de apagamento já feitos (data, executor, status, quantidades), sem CPF. Permite reexportar o relatório.
+- RF-CP-39 Prazo: mostrar na tela a data limite para atender o pedido (padrão: 15 dias a contar do pedido do titular, informado no campo "data do pedido"), e destacar atrasos.
+- RF-CP-40 Após o apagamento, uma nova busca pelo mesmo CPF informa "sem dados" e o titular deixa de ser localizável (RN-CP-09).
+- RF-CP-41 Opcional (Could): comunicar ao titular a conclusão. Fora do escopo se o contato for apagado (ver pergunta 6).
+
+## 11.8 Regras de negócio
+
+- RN-CP-01 CPF é pedido só nos fluxos identificados; é opcional ou obrigatório conforme a decisão da pergunta 2. Padrão: obrigatório para solicitação (CEAF) e para consulta/complemento; opcional (com recusa permitida) para manifestação identificada.
+- RN-CP-02 Finalidade única do CPF: identificar o titular para consulta, complemento e apagamento. Não usar para outra coisa (nada de cruzar com base externa) sem novo requisito.
+- RN-CP-03 Recusa de CPF: se for opcional, segue sem CPF e o pedido fica "sem titular identificável por CPF"; nesse caso o apagamento só é possível por protocolo (ver CB-CP-06). Se for obrigatório, o fluxo não conclui e o bot diz como seguir como anônimo.
+- RN-CP-04 Um CPF pode ter vários processos, vários telefones e vários canais. O apagamento é por titular e alcança todos.
+- RN-CP-05 Um telefone pode estar ligado a vários CPFs (família). O apagamento de um CPF NÃO apaga dados dos outros (ver CB-CP-02).
+- RN-CP-06 Consulta por protocolo exige CPF que bata com o titular do processo (decisão anterior de consulta só por protocolo, RF-64 da Parte 5, é alterada nos fluxos identificados). Processos antigos sem CPF continuam consultáveis só por protocolo.
+- RN-CP-07 O que fica ANONIMIZADO por padrão (retenção para auditoria e estatística, LGPD art. 16, II e IV, a confirmar com o DPO): protocolo (ou substituição por identificador interno, ver pergunta 4), datas de abertura e encerramento, situação, setor, movimentações (sem `motivo` livre), decisão do revisor (sem justificativa livre), serviço/categoria, município IBGE (ver pergunta 5), canal, desfecho, eventos de auditoria, `UsoOpenAi`, estado da entrega do WhatsApp (sem vínculo), contagem e tipo de anexo (sem arquivo).
+- RN-CP-08 O que é APAGADO ou SUBSTITUÍDO por marcador fixo (ex.: "[removido a pedido do titular]"): CPF, nome, telefone, e-mail, `relato`, `medicamento`, `resultadoTriagem`, justificativas e análises em texto livre, `textoResposta`, `conteudo` e `dicionario` das minutas, `complemento` e `orientacao` das pendências, arquivos de anexo, `textoExtraido` (OCR e transcrição), `detalhe` de anexo, estados de conversa (`chat_sessions`, `processed_messages`, `atendimentos.envelope`, `minutas.dossie`, `manifestacoes.dossie`, `api_outbox.payload`), chaves do Redis, execuções do n8n que citem o titular.
+- RN-CP-09 Anonimização é irreversível: some o `titularRef`, o hash e o texto cifrado do CPF; o registro do titular é apagado. Fica uma "lápide" sem o CPF, só com o identificador do pedido de apagamento e a data, para provar que foi feito e para impedir que um backup restaurado reintroduza o dado (ver RN-CP-14). A lápide guarda o hash do CPF só se o DPO aprovar (pergunta 8); padrão: guarda, com pepper distinto, apenas para reaplicar o apagamento depois de restaurar backup.
+- RN-CP-10 Denúncia sigilosa: o denunciante identificado tem identidade protegida; o apagamento tem precedência na identificação (nome, telefone, CPF), mas o conteúdo da denúncia que não identifica ninguém pode ficar anonimizado se houver dever de apuração. O relato em si é apagado se identificar o denunciante ou o denunciado. Decisão final do DPO e da ouvidoria (pergunta 1).
+- RN-CP-11 Minuta já publicada e já enviada ao cidadão: o texto é substituído no sistema. A cópia que o cidadão recebeu não pode ser recolhida, e o relatório diz isso.
+- RN-CP-12 Processo com dever de guarda por obrigação legal (ex.: processo administrativo da CEAF em curso) NÃO é apagado; é anonimizado nos campos de identificação e o relatório cita a base. Se o DPO disser que o processo inteiro deve ficar identificado até um prazo, o pedido registra "retenção até DD/MM/AAAA" e a anonimização é agendada (pergunta 1).
+- RN-CP-13 O apagamento não altera o histórico de revisões e decisões nem as métricas já calculadas. Superset continua somando os processos anonimizados.
+- RN-CP-14 Backup e réplica: o apagamento só vale nos dados vivos no ato. Cópias de backup expiram na rotina normal (padrão: prazo máximo de retenção do backup informado no relatório). Ao restaurar backup, o procedimento reaplica os apagamentos registrados na lápide antes de abrir o sistema ao uso.
+- RN-CP-15 Idempotência: repetir o mesmo pedido (mesmo CPF) não duplica nem falha; devolve o relatório existente ou "nada a apagar". Cada etapa externa tem status e pode ser reexecutada sem efeito colateral.
+- RN-CP-16 Concorrência: durante o apagamento, o titular fica "em apagamento" e novas gravações com esse CPF são recusadas ou esperam. Um complemento, registro de manifestação ou resposta publicada que entre no meio não pode recriar dado depois do apagamento (ver CB-CP-04).
+- RN-CP-17 Só uma pessoa autorizada executa. Quem executa não pode ser quem abre o pedido, se houver mais de um servidor com perfil (dupla conferência, Could; pergunta 3).
+- RN-CP-18 O pedido de apagamento é sempre feito por servidor na aba. O titular não apaga sozinho pelo bot neste recorte (ver fora de escopo), mas o bot informa como pedir (canal oficial).
+
+## 11.9 Telefone e sessão
+
+- RF-CP-50 O telefone é identificador indireto. No Postgres, ao apagar o titular, `contatoTelefone` e `contatoNome` do processo viram marcador. Chaves de Redis e estados `chatbot_hml` ligados ao telefone ou à `sessaoRef` dos processos do titular são apagados.
+- RF-CP-51 O vínculo telefone x titular existe só em registros de titular e de sessão; não há tabela de "telefone sozinho". Se hoje a `sessaoRef` for derivada do telefone, o dev avalia (risco R-CP-06).
+
+## 11.10 Requisitos não funcionais
+
+- RNF-CP-01 Segurança: chave de cifra e pepper em segredos separados; troca de chave sem perda; acesso ao CPF cifrado só por um serviço do backend.
+- RNF-CP-02 Desempenho: busca por CPF em até 1 s e pré-visualização em até 5 s para até 1.000 processos por titular; execução do apagamento em até 60 s para volume típico (dezenas de registros), com processamento assíncrono acima disso.
+- RNF-CP-03 Confiabilidade: apagamento no Postgres numa única transação; falha em etapa externa não desfaz o que já foi apagado e fica listada como pendente para repetir.
+- RNF-CP-04 Acessibilidade: aba LGPD navegável por teclado, confirmação e erros anunciados a leitor de tela, contraste adequado (mesmo padrão do painel).
+- RNF-CP-05 Compatibilidade: funciona nos mesmos navegadores do painel; a mensagem de CPF funciona em WhatsApp e no Streamlit sem recurso especial.
+- RNF-CP-06 Rastreabilidade: todo apagamento tem identificador, executor, data e relatório, sem CPF.
+- RNF-CP-07 Privacidade nos testes: testes automáticos usam CPFs fictícios válidos; teste varre logs, auditoria, replay, `chatbot_hml` e Redis e falha se achar CPF em claro.
+- RNF-CP-08 Migração: dados anteriores sem CPF continuam válidos; nenhuma migração pode exigir CPF retroativo.
+
+## 11.11 Impacto em outras áreas
+
+- Superset: as views `analitico.*` só têm agregados e continuam. Acrescentar, no máximo, indicador "pedidos de apagamento" (contagem por mês), sem titular. Se alguma view ou dataset do Superset trouxer protocolo ou data fina que permita reidentificar com poucos casos, tratar como risco R-CP-04.
+- Replay (Parte 10): a trilha não guarda texto nem identificação; o apagamento não altera a trilha, mas a lista de atendimentos do replay não pode mostrar CPF. Se o replay permitir buscar por protocolo, ao anonimizar o protocolo a busca fica só por identificador interno (pergunta 4). Passo "CPF informado" na trilha só como evento sem valor (sim, recusado).
+- OpenAI: CPF nunca vai. Mascaramento cobre CPF em texto livre (RF-CP-10).
+- Frontend do cidadão (Streamlit e portal): nova etapa e novo texto de finalidade.
+- Documentação: atualizar `docs/ficha-contexto.md` (linha "Dados pessoais"), `docs/relatorio-tecnico.md` e `docs/decisoes.md` (decisão de reverter "sem CPF").
+
+## 11.12 Casos de borda e erros
+
+- CB-CP-01 CPF inexistente na busca: aba mostra "nenhum dado encontrado" e registra a consulta (sem CPF).
+- CB-CP-02 Mesmo telefone, vários CPFs: apagar um CPF não apaga a sessão compartilhada do telefone se ainda existir outro titular ativo no mesmo telefone; apaga só a parte ligada ao titular. Relatório informa. Sessão ambígua e não separável: apaga a sessão inteira (o cidadão recomeça a conversa).
+- CB-CP-03 Processo em análise ou pendente de revisão do gestor: o pré-visualizar avisa; padrão: anonimizar a identificação e manter o processo andando como "titular removido"; o servidor não consegue mais contatar o cidadão. Antes, a aba exige confirmar ciência desse efeito.
+- CB-CP-04 Pedido de apagamento durante complemento: se o cidadão estiver no meio de um complemento (sessão aberta), a sessão é encerrada; o complemento em curso é descartado.
+- CB-CP-05 Dados em minuta já publicada: substituídos (RN-CP-11). Aviso no relatório.
+- CB-CP-06 Pedido sem CPF (recusou ou anterior à mudança): a aba permite apagar por protocolo, com o mesmo fluxo de pré-visualização e confirmação, e registra a busca como "por protocolo". Telefone sem protocolo: fora do escopo (pergunta 7).
+- CB-CP-07 Anexos: arquivo apagado do volume `anexos_data` de forma segura; `textoExtraido` limpo; linha do `Anexo` fica com tipo, tamanho e `excluidoEm`, sem `chaveArquivo`. Arquivo ausente no volume ou falha de remoção: etapa marcada como pendente e repetida; relatório não conclui sem isso.
+- CB-CP-08 Denúncia sigilosa e denúncia anônima: anônima não tem titular, não é alcançada. Sigilosa com identificação segue RN-CP-10.
+- CB-CP-09 Duplicidade de cliques ou duas pessoas apagando o mesmo CPF: a segunda recebe "pedido em andamento" ou relatório pronto (idempotência).
+- CB-CP-10 CPF digitado errado na coleta e gravado: processo fica sob o CPF errado. Corrigir só por apagamento do titular errado e novo pedido; o impacto (o titular real não acha o pedido) vai ao risco R-CP-07. Mitigação: confirmar mascarado ("termina em 89") antes de gravar.
+- CB-CP-11 Terceiro informa CPF de outra pessoa sem autorização: o sistema não consegue verificar. Mitigação: aviso na coleta e responsabilidade de quem informa; o titular real pode pedir apagamento (aba LGPD) com seu CPF.
+- CB-CP-12 Menor de idade: o CPF é do menor, quem fala é o responsável; o apagamento vale para o menor e o contato do responsável (RF-CP-07).
+- CB-CP-13 Falha parcial (Redis fora do ar, n8n inacessível): o pedido fica "parcialmente concluído"; a aba mostra o que falta e permite repetir; o relatório só marca "concluído" quando todos os passos fecham.
+- CB-CP-14 Exportação em andamento (relatório gerencial) com o titular dentro: o relatório gerencial já gerado pode conter texto; verificar e, se tiver, anonimizar o `pacote` (risco R-CP-05).
+- CB-CP-15 Restauração de backup: reaplicar os apagamentos antes de liberar (RN-CP-14).
+- CB-CP-16 Titular com muitos processos: pré-visualização paginada; execução em lote com progresso.
+- CB-CP-17 Gestor sem permissão abre a aba: recebe acesso negado e o tentativa fica no log (sem CPF).
+
+## 11.13 Fora de escopo agora
+
+- Apagamento pelo próprio cidadão no chat (autoatendimento). O bot só orienta como pedir.
+- Verificação de identidade do titular por documento ou prova de posse do CPF (ex.: código por SMS, gov.br).
+- Portabilidade, correção e demais direitos do art. 18 além de eliminação e anonimização.
+- Apagamento por telefone ou por nome, sem CPF nem protocolo.
+- Apagamento nas cópias de backup já feitas (só expiram) e em e-mails e documentos fora do sistema.
+- Recolher de volta a minuta já recebida pelo cidadão.
+- Consulta de CPF em base externa (Receita) para validar nome.
+- Coleta de CNS, laudos, receitas (continua sem coletar).
+- Perfis e papéis completos de acesso ao painel (só o necessário para esta aba, se o usuário decidir).
+
+## 11.14 Perguntas em aberto (ordem de impacto, cada uma com padrão sugerido)
+
+1. Quem decide o que a SES-MT é obrigada a guardar (retenção legal)? O DPO pode confirmar a lista de RN-CP-07 e o prazo de guarda do processo? Padrão sugerido: anonimizar identificação e apagar texto livre agora; manter datas, situação, decisão, serviço e município anonimizados; lista final validada pelo DPO antes de ir para produção real (hoje os dados são fictícios).
+2. CPF obrigatório ou opcional? Padrão sugerido: obrigatório em solicitação (CEAF) e consulta/complemento; opcional em manifestação identificada (o cidadão pode recusar e seguir como identificado sem CPF ou como anônimo).
+3. Quem acessa a aba LGPD e como o sistema separa perfis, já que `User` não tem papel? Padrão sugerido: um papel "encarregado" (flag no `User`) com acesso à aba e à exibição do CPF completo; os demais servidores nem veem a aba. Dupla conferência fica como Could.
+4. O protocolo é mantido após anonimizar? Padrão sugerido: mantém o protocolo (já não identifica por si) para a auditoria e para o cidadão consultar a existência do pedido, mas a consulta só mostra "dados removidos a pedido do titular".
+5. Município pode ficar (identificador indireto em município pequeno)? Padrão sugerido: manter município IBGE para estatística; se o município tiver menos de N registros no recorte, o indicador agrega (regra de supressão de célula pequena, N = 5) — valida com o DPO.
+6. O titular precisa receber a confirmação do apagamento? Padrão sugerido: o relatório exportável sem PII é entregue ao titular por quem atendeu o pedido (fora do sistema); o sistema não envia mensagem.
+7. Pedido de apagamento por telefone ou por nome, sem CPF? Padrão sugerido: fora do escopo; por protocolo apenas (CB-CP-06).
+8. A lápide pode guardar o hash do CPF para reaplicar o apagamento após restaurar backup? Padrão sugerido: sim, com pepper separado e acesso restrito, citando o interesse em garantir a eliminação (a validar com o DPO). Alternativa: guardar só o identificador do pedido e exigir o procedimento manual de reaplicação.
+9. Prazo de resposta e de expiração do backup? Padrão sugerido: 15 dias para concluir no sistema (LGPD art. 19, II, para resposta completa; simplificado em 15 dias) e backup expira em até 30 dias da conclusão, declarado no relatório.
+10. Os CPFs já informados em conversas anteriores em texto livre (ex.: relato) entram no apagamento? Padrão sugerido: varredura por padrão de CPF no texto livre do titular no ato do apagamento, como melhor esforço, avisando no relatório.
+
+Máximo de 7 perguntas de bloqueio: as de maior impacto são 1, 2, 3, 4, 5, 6 e 9; as demais seguem o padrão sugerido se o usuário não responder.
+
+## 11.15 Riscos
+
+- R-CP-01 (alto) Reversão da decisão "não coletar CPF": passa a existir identificador forte; vazamento tem impacto maior. Mitigação: cifra, hash com pepper, máscara, nunca em log, só dado fictício até o DPO validar.
+- R-CP-02 (alto) CPF fora do banco principal: `chatbot_hml`, n8n e Redis guardam estado e podem reter o CPF digitado. Mitigação: descartar o CPF da sessão após enviar; teste que varre.
+- R-CP-03 (alto) Texto livre com nome, CID, endereço ou CPF fica de fora do mascaramento e da busca por hash. Mitigação: o apagamento atua por processo do titular e substitui o texto livre inteiro, não procura trecho.
+- R-CP-04 (médio) Reidentificação em dados estatísticos de poucos casos (município pequeno, data, serviço raro). Mitigação: supressão de célula pequena no Superset (pergunta 5).
+- R-CP-05 (médio) `RelatorioGerencial.pacote`, `RecebimentoChatbot.resumo`, `EventoAuditoria.detalhe` podem ter texto ou protocolo não previstos. Mitigação: varredura de conteúdo antes de definir a lista final.
+- R-CP-06 (médio) `sessaoRef` pode ser derivada do telefone, o que liga sessão a pessoa. Mitigação: o dev confirma e, se for, trata como dado do titular.
+- R-CP-07 (médio) CPF errado ou de terceiro fica vinculado ao processo. Mitigação: confirmação mascarada e aviso.
+- R-CP-08 (médio) Apagamento acidental ou malicioso por servidor. Mitigação: confirmação digitada, perfil restrito, auditoria, dupla conferência opcional.
+- R-CP-09 (médio) Backup contém o dado. Mitigação: RN-CP-14, lápide, expiração.
+- R-CP-10 (baixo) Execuções antigas do n8n guardam texto. Mitigação: poda automática das execuções e apagamento dirigido quando possível; verificar o `EXECUTIONS_DATA_PRUNE` atual.
+- R-CP-11 (baixo) Falso senso de conformidade: anonimizar protocolo e datas pode não ser anonimização efetiva (LGPD art. 12). Mitigação: validar com o DPO e chamar de "desidentificação" no painel até a validação.
+- R-CP-12 (alto) Mudança toca contrato do chatbot, 6 workflows n8n, Streamlit, banco e painel; risco de regressão nos testes existentes. Mitigação: entrega em fatias (11.16) e testes de regressão dos fluxos.
+
+## 11.16 Entregas sugeridas e esforço estimado
+
+Esforço em dias de dev, sem contar validação do DPO. Ordem sugerida: A, B, C, D, E.
+
+| Fatia | Conteúdo | Estimativa |
+| --- | --- | --- |
+| A. Coleta e armazenamento | Tabela de titulares (cifra + hash), validação de CPF, contrato do chatbot, etapa de pedido no WhatsApp e no Streamlit, mascaramento de CPF em texto livre, testes de varredura, atualização de docs | 4 a 5 |
+| B. Consulta com CPF | Protocolo + CPF na consulta/complemento, mensagem de erro neutra | 1 a 2 |
+| C. Motor de apagamento no backend | Mapa por entidade (apagar x anonimizar), transação, idempotência, trava de concorrência, lápide, relatório | 4 a 5 |
+| D. Apagamento fora do Postgres | Redis, volume de anexos, `chatbot_hml`, n8n (execuções), logs; status e repetição | 2 a 3 |
+| E. Aba LGPD | Busca, pré-visualização, confirmação, lista de pedidos, relatório exportável, perfil de acesso, acessibilidade | 3 a 4 |
+| Reserva | Migração, regressão dos fluxos, ajustes com o DPO | 2 |
+| Total | | 16 a 21 dias |
+
+## 11.17 Critérios de aceite (dados fictícios, CPFs válidos de teste)
+
+- CA-CP-01 Dado um fluxo identificado no WhatsApp, quando o cidadão chega ao ponto de identificação, então o bot pede o CPF com a finalidade e a opção de recusar (conforme pergunta 2).
+- CA-CP-02 Dado o fluxo anônimo, então o bot não pede CPF em nenhum passo.
+- CA-CP-03 Dado um CPF com dígito verificador errado, quando enviado, então o bot rejeita, pede de novo e, na 3ª tentativa, oferece seguir sem CPF ou voltar.
+- CA-CP-04 Dado um CPF válido, quando gravado, então a tabela de titulares tem o valor cifrado e o hash, e nenhum outro registro (processo, auditoria, replay, `chatbot_hml`, Redis, log, OpenAI simulada) contém os 11 dígitos.
+- CA-CP-05 Dado o painel, então o CPF aparece mascarado; a exibição completa exige perfil e gera registro de acesso sem o CPF.
+- CA-CP-06 Dada a consulta por protocolo com CPF diferente, então a resposta é igual à de protocolo inexistente.
+- CA-CP-07 Dado um titular com 3 processos, 2 anexos e sessão no Redis, quando o gestor busca na aba LGPD, então a pré-visualização lista, por entidade, o que será apagado e o que será anonimizado, com a base legal da retenção, sem mostrar conteúdo.
+- CA-CP-08 Dada a confirmação digitada incorreta, então o botão de executar não habilita.
+- CA-CP-09 Dada a execução, então nome, telefone, CPF, relato, minutas, complementos, `textoExtraido`, arquivos, estados de `chatbot_hml` e chaves do Redis do titular não existem mais; protocolo, datas, situação, serviço, decisão e município permanecem, sem ligação ao titular.
+- CA-CP-10 Dada nova busca pelo mesmo CPF, então a aba informa "sem dados".
+- CA-CP-11 Dado o mesmo pedido repetido, então não há erro nem duplicação e o relatório original é devolvido (idempotência).
+- CA-CP-12 Dada falha simulada do Redis, então o pedido fica "parcial", mostra o passo pendente e, ao repetir, conclui.
+- CA-CP-13 Dado o relatório exportado, então não contém CPF, nome, telefone nem texto do cidadão, e contém quantidades, bases legais e status de cada sistema.
+- CA-CP-14 Dado o evento de auditoria do apagamento, então tem executor, data, referência e quantidades, e nenhum dado do titular.
+- CA-CP-15 Dado o mesmo telefone ligado a dois CPFs, quando um é apagado, então os dados do outro permanecem.
+- CA-CP-16 Dado um processo em análise, então a pré-visualização mostra o aviso e exige ciência; após executar, o processo segue com identificação removida.
+- CA-CP-17 Dado o Superset, então os dashboards existentes continuam funcionando com os mesmos totais depois do apagamento.
+- CA-CP-18 Dada a API de replay, então não retorna CPF nem texto do cidadão antes e depois do apagamento.
+- CA-CP-19 Dado texto livre com CPF digitado, quando enviado à OpenAI simulada, então chega mascarado.
+- CA-CP-20 Dado um usuário sem perfil, quando acessa a aba LGPD, então recebe acesso negado.
+
+## 11.18 Suposições
+
+- Os dados continuam fictícios até o DPO validar a lista de retenção; a funcionalidade é construída como se fossem reais.
+- O DPO ou encarregado da SES-MT existe e pode validar bases legais; sem ele, vale o padrão sugerido.
+- A aba LGPD é usada por poucas pessoas, em baixa frequência (alguns pedidos por mês).
+- O titular faz o pedido fora do sistema (ofício, e-mail, balcão) e um servidor registra na aba.
+- As chaves de cifra e o pepper são gerenciados como os demais segredos do projeto.
+- O Postgres tem backup com retenção definida; o prazo exato é informado pela infraestrutura.
+- Verificar no código antes de implementar (não confirmado nesta análise): conteúdo de `RecebimentoChatbot.resumo`, `EventoAuditoria.detalhe` e `RelatorioGerencial.pacote`; origem da `sessaoRef`; retenção de execuções do n8n; o que os logs gravam hoje.
+
+> **Decisão do usuário (18/12/2026), prevalece sobre os padrões da Parte 11:** qualquer gestor logado acessa a aba LGPD (sem papel novo "encarregado"); todos os fluxos não anônimos pedem o CPF e quem recusa segue como anônimo (só informativo); o titular pede ao gestor, sem autoatendimento no chat. Demais padrões (perguntas 1, 4 a 10) valem.
+
+> **Adiada (decisão do usuário, 18/12/2026):** a Parte 11 (CPF nos fluxos e aba LGPD) fica de lado por enquanto. Nenhuma implementação foi iniciada; os requisitos (Parte 11) e o backlog (F-100 a F-117) ficam registrados para retomada futura. Vale o que existia antes.
