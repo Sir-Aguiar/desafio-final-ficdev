@@ -4,6 +4,7 @@ import { AnexoService } from '../anexo/anexo.service.js';
 import type { TipoAnexo } from '../anexo/tipo-real.js';
 import { fluxoN8n } from './fluxo-n8n.js';
 import { enviarTexto, type CanalDeEnvio } from './enviar-texto.js';
+import { GUARDA_JANELA_SEGUNDOS, chaveDaJanela } from './entrega-whatsapp.js';
 import { enviarMinuta } from './minuta.js';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
 import {
@@ -225,6 +226,13 @@ export class WhatsappController {
             chaveSessao,
             'sessao',
             `${phoneId}:${msg.from}`,
+          );
+          // Marca o último contato: a Meta só aceita texto livre por 24 h depois dele.
+          await this.redis.client.set(
+            chaveDaJanela(sessionId),
+            JSON.stringify({ de: msg.from, em: Date.now() }),
+            'EX',
+            GUARDA_JANELA_SEGUNDOS,
           );
           const messageId = uuidOpaco(
             chaveSessao,

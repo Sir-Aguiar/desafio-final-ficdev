@@ -417,7 +417,8 @@ export const ModelName = {
   RelatorioGerencial: 'RelatorioGerencial',
   Anexo: 'Anexo',
   AcessoAnexo: 'AcessoAnexo',
-  UsoOpenAi: 'UsoOpenAi'
+  UsoOpenAi: 'UsoOpenAi',
+  EntregaWhatsapp: 'EntregaWhatsapp'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -433,7 +434,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi" | "entregaWhatsapp"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1991,6 +1992,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    EntregaWhatsapp: {
+      payload: Prisma.$EntregaWhatsappPayload<ExtArgs>
+      fields: Prisma.EntregaWhatsappFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EntregaWhatsappFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EntregaWhatsappFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        findFirst: {
+          args: Prisma.EntregaWhatsappFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EntregaWhatsappFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        findMany: {
+          args: Prisma.EntregaWhatsappFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>[]
+        }
+        create: {
+          args: Prisma.EntregaWhatsappCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        createMany: {
+          args: Prisma.EntregaWhatsappCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EntregaWhatsappCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>[]
+        }
+        delete: {
+          args: Prisma.EntregaWhatsappDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        update: {
+          args: Prisma.EntregaWhatsappUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        deleteMany: {
+          args: Prisma.EntregaWhatsappDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EntregaWhatsappUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EntregaWhatsappUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>[]
+        }
+        upsert: {
+          args: Prisma.EntregaWhatsappUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EntregaWhatsappPayload>
+        }
+        aggregate: {
+          args: Prisma.EntregaWhatsappAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEntregaWhatsapp>
+        }
+        groupBy: {
+          args: Prisma.EntregaWhatsappGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EntregaWhatsappGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EntregaWhatsappCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EntregaWhatsappCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2372,6 +2447,21 @@ export const UsoOpenAiScalarFieldEnum = {
 } as const
 
 export type UsoOpenAiScalarFieldEnum = (typeof UsoOpenAiScalarFieldEnum)[keyof typeof UsoOpenAiScalarFieldEnum]
+
+
+export const EntregaWhatsappScalarFieldEnum = {
+  id: 'id',
+  processoId: 'processoId',
+  versao: 'versao',
+  estado: 'estado',
+  tentativas: 'tentativas',
+  codigoErro: 'codigoErro',
+  criadaEm: 'criadaEm',
+  atualizadaEm: 'atualizadaEm',
+  enviadaEm: 'enviadaEm'
+} as const
+
+export type EntregaWhatsappScalarFieldEnum = (typeof EntregaWhatsappScalarFieldEnum)[keyof typeof EntregaWhatsappScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2830,6 +2920,7 @@ export type GlobalOmitConfig = {
   anexo?: Prisma.AnexoOmit
   acessoAnexo?: Prisma.AcessoAnexoOmit
   usoOpenAi?: Prisma.UsoOpenAiOmit
+  entregaWhatsapp?: Prisma.EntregaWhatsappOmit
 }
 
 /* Types for Logging */

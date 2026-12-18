@@ -10,6 +10,17 @@ export type RecebimentoChatbot = {
   resumo: Prisma.JsonValue;
 };
 
+export type EntregaPendente = {
+  processoId: string;
+  versao: number;
+  protocolo: string;
+  sessaoRef: string;
+  entrega: { id: string; tentativas: number; atualizadaEm: Date } | null;
+};
+
+export type EstadoFinalEntrega =
+  'ENVIADA' | 'FORA_DA_JANELA' | 'SEM_CANAL' | 'FALHOU';
+
 export abstract class ChatbotRepository {
   abstract buscarRecebimento(id: string): Promise<RecebimentoChatbot | null>;
   abstract buscarVinculo(
@@ -23,4 +34,30 @@ export abstract class ChatbotRepository {
     servicoCategoriaId?: string;
     resumo: Prisma.InputJsonObject;
   }): Promise<RecebimentoChatbot>;
+  /** Versões publicadas desde `desde` sem aviso concluído (sem registro ou PENDENTE). */
+  abstract listarEntregasPendentes(
+    desde: Date,
+    limite: number,
+  ): Promise<EntregaPendente[]>;
+  /** Cria o registro da versão se não existir. Idempotente por processo e versão. */
+  abstract reservarEntrega(
+    processoId: string,
+    versao: number,
+  ): Promise<{
+    id: string;
+    estado: string;
+    tentativas: number;
+    atualizadaEm: Date;
+  }>;
+  /** Conta uma tentativa. `false` se outra instância já a tomou. */
+  abstract iniciarTentativa(
+    id: string,
+    tentativasAnteriores: number,
+  ): Promise<boolean>;
+  abstract falharTentativa(id: string, codigoErro: string): Promise<void>;
+  abstract concluirEntrega(
+    id: string,
+    estado: EstadoFinalEntrega,
+    codigoErro?: string,
+  ): Promise<void>;
 }

@@ -9,6 +9,17 @@ import { EnvService } from '../../config/env.service.js';
 import { ConversaService } from './conversa.service.js';
 import { enviarTexto } from './enviar-texto.js';
 import { WhatsappCanalService } from './whatsapp-canal.service.js';
+import { RedisService } from '../../infra/redis/redis.service.js';
+import { ChatbotRepository } from './repositories/chatbot.repository.js';
+import {
+  IDADE_MAXIMA_MS,
+  MAX_TENTATIVAS,
+  chaveDaJanela,
+  janelaAberta,
+  lerContato,
+  mensagemDeEntrega,
+  podeTentarDeNovo,
+} from './entrega-whatsapp.js';
 
 const INTERVALO_MS = 30_000;
 
@@ -22,6 +33,8 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(ConversaService) private readonly conversa: ConversaService,
     @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
+    @Inject(RedisService) private readonly redis: RedisService,
+    @Inject(ChatbotRepository) private readonly repositorio: ChatbotRepository,
   ) {}
 
   onModuleInit() {
@@ -44,17 +57,80 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
         `Falha ao encerrar atendimentos (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
       );
     }
+    await this.entregarRespostas().catch((erro) =>
+      this.logger.error(
+        `Falha ao entregar respostas (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
+      ),
+    );
   }
 
-  private async avisar(destino: string, mensagem: string) {
+  /**
+   * Avisa pelo WhatsApp as respostas publicadas. Falha não afeta a publicação:
+   * o registro por versão garante um aviso só, com limite de tentativas.
+   */
+  async entregarRespostas(agora = Date.now()) {
+    const pendentes = await this.repositorio.listarEntregasPendentes(
+      new Date(agora - IDADE_MAXIMA_MS),
+      20,
+    );
+    for (const p of pendentes) {
+      try {
+        const entrega =
+          p.entrega ??
+          (await this.repositorio.reservarEntrega(p.processoId, p.versao));
+        if (!podeTentarDeNovo(entrega, agora)) continue;
+        const contato = lerContato(
+          await this.redis.client.get(chaveDaJanela(p.sessaoRef)),
+        );
+        if (!contato)
+          await this.repositorio.concluirEntrega(entrega.id, 'SEM_CANAL');
+        else if (!janelaAberta(contato, agora))
+          await this.repositorio.concluirEntrega(entrega.id, 'FORA_DA_JANELA');
+        else await this.enviarAviso(entrega, contato.de, p.protocolo);
+      } catch (erro) {
+        // Sem a mensagem do erro: ela pode citar o destinatário.
+        this.logger.error(
+          `Falha ao registrar entrega (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
+        );
+      }
+    }
+  }
+
+  private async enviarAviso(
+    entrega: { id: string; tentativas: number },
+    destino: string,
+    protocolo: string,
+  ) {
+    if (
+      !(await this.repositorio.iniciarTentativa(entrega.id, entrega.tentativas))
+    )
+      return;
+    let codigo: string | null = null;
+    try {
+      await this.avisar(destino, mensagemDeEntrega(protocolo), true);
+    } catch (erro) {
+      codigo = erro instanceof Error ? erro.message : 'ERRO_ENVIO';
+    }
+    if (!codigo) return this.repositorio.concluirEntrega(entrega.id, 'ENVIADA');
+    if (entrega.tentativas + 1 >= MAX_TENTATIVAS)
+      return this.repositorio.concluirEntrega(entrega.id, 'FALHOU', codigo);
+    await this.repositorio.falharTentativa(entrega.id, codigo);
+  }
+
+  private async avisar(destino: string, mensagem: string, estrito = false) {
     const versao = this.env.get('WA_GRAPH_VERSION');
     const { phoneNumberId: phoneId, token } = await this.canal.credenciais();
-    if (!versao || !phoneId || !token) return;
+    if (!versao || !phoneId || !token) {
+      if (estrito) throw new Error('CANAL_NAO_CONFIGURADO');
+      return;
+    }
     const enviado = await enviarTexto(
       { versao, phoneId, token },
       destino,
       mensagem,
-    );
-    if (!enviado.ok) throw new Error('Aviso não confirmado.');
+    ).catch(() => {
+      throw new Error('REDE');
+    });
+    if (!enviado.ok) throw new Error(`HTTP_${enviado.status}`);
   }
 }

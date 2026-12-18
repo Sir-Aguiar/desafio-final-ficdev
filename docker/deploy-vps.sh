@@ -165,6 +165,7 @@ aplicar_migracao 20261220000000_uso_openai 'operacao."UsoOpenAi"'
 aplicar_migracao 20261221000000_dicionario_resposta 'operacao."VersaoRespostaProcesso"' dicionario
 aplicar_migracao 20261222000000_complemento_rf10 'operacao."PendenciaProcesso"' complemento
 aplicar_migracao 20261223000000_job_ingestao 'operacao."JobIngestao"'
+aplicar_migracao 20261224000000_entrega_whatsapp 'operacao."EntregaWhatsapp"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

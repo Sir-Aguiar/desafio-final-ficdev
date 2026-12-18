@@ -122,3 +122,9 @@ export type AcessoAnexo = Prisma.AcessoAnexoModel
  * Uso da OpenAI, só para análise de uso e custo. Nunca guarda texto, telefone, protocolo ou sessão.
  */
 export type UsoOpenAi = Prisma.UsoOpenAiModel
+/**
+ * Model EntregaWhatsapp
+ * Aviso de resposta publicada enviado pelo WhatsApp. Uma linha por versão publicada.
+ * Estados: PENDENTE, ENVIADA, FORA_DA_JANELA, SEM_CANAL, FALHOU. Nunca guarda texto nem número.
+ */
+export type EntregaWhatsapp = Prisma.EntregaWhatsappModel
