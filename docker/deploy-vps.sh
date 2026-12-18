@@ -6,7 +6,7 @@ archive_name=${2:?Informe o nome do arquivo}
 # Prefixo das imagens no registro (ex.: ghcr.io/dono/repo). A CI já as baixou na VPS.
 # Quarto argumento opcional: nome do projeto Compose (padrão ficdev-develop).
 prefix=${3:-ficdev-develop}
-# Nome do projeto Compose e do diretório em $HOME (develop: ficdev-develop; master: ficdev-master).
+# Nome do projeto Compose e do diretório em $HOME (padrão ficdev-develop; a master reaproveita o mesmo projeto).
 projeto=${4:-ficdev-develop}
 if [[ ! "$projeto" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
   echo "Nome de projeto Compose inválido." >&2

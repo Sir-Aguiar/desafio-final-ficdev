@@ -165,6 +165,44 @@ describe('Seed de demonstração do KEV-02', () => {
     ).toBe(0);
   }, 60_000);
 
+  it('modo estrito num banco da develop: cria o gestor próprio sem alterar o existente nem sobrescrever senha', async () => {
+    const banco = await bancoLimpo(
+      new URL(process.env.TEST_POSTGRES_ADMIN_URL!),
+    );
+    await seed(banco.url); // develop: conta de demonstração
+    const hashDemo = async () =>
+      (
+        await banco.db.query<{ senhaHash: string }>(
+          'SELECT "senhaHash" FROM operacao."User" WHERE email = $1',
+          ['ana@ses.mt.gov.br'],
+        )
+      ).rows[0].senhaHash;
+    const antes = await hashDemo();
+    const master = (senha: string) => ({
+      SEED_EXIGIR_GESTOR_SENHA: '1',
+      GESTOR_EMAIL: 'gestor.master@example.invalid',
+      GESTOR_NOME: 'Gestor Master',
+      GESTOR_SENHA: senha,
+    });
+    await seed(banco.url, master('senha-master-numero-um'));
+    const lerMaster = async () =>
+      (
+        await banco.db.query<{ senhaHash: string; ativo: boolean }>(
+          'SELECT "senhaHash", ativo FROM operacao."User" WHERE email = $1',
+          ['gestor.master@example.invalid'],
+        )
+      ).rows;
+    const [criado] = await lerMaster();
+    expect(criado.ativo).toBe(true);
+    expect(await compare('senha-master-numero-um', criado.senhaHash)).toBe(true);
+    expect(await hashDemo()).toBe(antes);
+
+    // Segunda execução com outra senha: nunca sobrescreve.
+    await seed(banco.url, master('senha-master-numero-dois'));
+    const [depois] = await lerMaster();
+    expect(depois.senhaHash).toBe(criado.senhaHash);
+  }, 60_000);
+
   it('cobre as oito semanas, os recursos do catálogo e todas as situações', async () => {
     const { rows } = await primeiro.db.query(`
       SELECT

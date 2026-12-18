@@ -29,7 +29,7 @@ class DeployMaster(unittest.TestCase):
 
     def test_gatilho_so_na_master(self):
         self.assertEqual(self.wf["on"]["push"]["branches"], ["master"])
-        self.assertNotIn("develop", self.texto.replace("deploy-develop", ""))
+        self.assertNotIn("branches: [develop]", self.texto)
 
     def test_jobs_e_limites_de_tempo(self):
         jobs = self.wf["jobs"]
@@ -49,8 +49,7 @@ class DeployMaster(unittest.TestCase):
 
     def test_usa_ghcr_e_projeto_configuravel(self):
         self.assertIn("ghcr.io", self.texto)
-        self.assertIn("vars.MASTER_COMPOSE_PROJECT || 'ficdev-master'", self.texto)
-        self.assertNotIn("ficdev-develop", self.texto)
+        self.assertIn("vars.MASTER_COMPOSE_PROJECT || 'ficdev-develop'", self.texto)
 
     def test_exige_gestor_e_ativa_modo_estrito_do_seed(self):
         self.assertIn('${GESTOR_SENHA:?', self.texto)
@@ -67,6 +66,34 @@ class DeployMaster(unittest.TestCase):
         develop = DEVELOP.read_text()
         self.assertIn("ficdev-develop", develop)
         self.assertIn("branches: [develop]", develop)
+
+
+class PreservaWhatsapp(unittest.TestCase):
+    script = RAIZ / "docker/whatsapp-env.py"
+
+    def completo(self, ambiente):
+        import os
+        env = {"PATH": os.environ["PATH"], **ambiente}
+        return subprocess.run(["python3", str(self.script), "--completo"], env=env).returncode
+
+    def test_vazio_ou_parcial_nao_reescreve(self):
+        self.assertEqual(self.completo({}), 1)
+        self.assertEqual(self.completo({"OPENAI_API_KEY": "x", "WA_PHONE_NUMBER_ID": "12345"}), 1)
+
+    def test_completo_reescreve(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("wa", self.script)
+        wa = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wa)
+        ambiente = {n: "x" for n in wa.OBRIGATORIAS}
+        self.assertNotIn("WA_META_REGISTRATION_PIN", wa.OBRIGATORIAS)
+        self.assertEqual(self.completo(ambiente), 0)
+
+    def test_workflow_so_envia_arquivo_quando_completo(self):
+        texto = WORKFLOW.read_text()
+        self.assertIn("whatsapp-env.py --completo", texto)
+        self.assertIn("mantendo .env.whatsapp existente", texto)
+        self.assertIn('if [[ "$enviar_whatsapp" == sim ]]', texto)
 
 
 class ScriptDeploy(unittest.TestCase):
