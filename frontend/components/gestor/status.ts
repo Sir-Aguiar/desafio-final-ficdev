@@ -77,3 +77,16 @@ export function contraste(a: string, b: string): number {
 }
 
 export { reprovada as estiloReprovada };
+
+/** Rótulos para legenda e filtro: 10 estados mais "Reprovada". */
+export const rotulosDeFiltro: string[] = [
+  ...Object.values(estadosDeStatus).map((e) => e.rotulo),
+  reprovada.rotulo,
+];
+
+export const estiloIncompleto: EstiloDeStatus = {
+  rotulo: "Pré-veredito incompleto",
+  icone: "alerta",
+  fundo: "#e8e8e8",
+  texto: "#3d3d3d",
+};

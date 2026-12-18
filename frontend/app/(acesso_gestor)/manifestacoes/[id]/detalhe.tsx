@@ -14,6 +14,8 @@ import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Link from "next/link";
+import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { estiloDoEstado, triagemDeStatus } from "@/components/gestor/status";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -152,9 +154,12 @@ export function DetalheDoItem({ id }: { id: string }) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">Situação</dt>
           <dd>
-            {estados[item.estado] ?? item.situacao}
-            {item.resultadoTriagem &&
-              " · " + rotulosDoVeredito[item.resultadoTriagem]}
+            <span className="flex flex-wrap gap-1">
+              <SeloDeStatus estilo={estiloDoEstado(item.estado, item.situacao)} />
+              {item.resultadoTriagem && (
+                <SeloDeStatus estilo={triagemDeStatus[item.resultadoTriagem]} />
+              )}
+            </span>
           </dd>
           {solicitacao ? (
             <>

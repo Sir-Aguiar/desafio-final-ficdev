@@ -16,7 +16,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
-import { estiloDoEstado, triagemDeStatus } from "@/components/gestor/status";
+import { LegendaDeStatus } from "@/components/gestor/LegendaDeStatus";
+import { estiloDoEstado, rotulosDeFiltro, triagemDeStatus } from "@/components/gestor/status";
 import {
   formatarDataHora,
   listarItens,
@@ -127,13 +128,21 @@ export function ListaDeItens() {
           }}
         />
         <TextField
+          select
           label="Situação"
           value={situacao}
           onChange={(e) => {
             setSituacao(e.target.value);
             setPaginas({});
           }}
-        />
+        >
+          <MenuItem value="">Todas</MenuItem>
+          {rotulosDeFiltro.map((nome) => (
+            <MenuItem key={nome} value={nome}>
+              {nome}
+            </MenuItem>
+          ))}
+        </TextField>
         <TextField
           label="Município"
           value={municipio}
@@ -173,9 +182,7 @@ export function ListaDeItens() {
                 .toLocaleLowerCase("pt-BR")
                 .includes(busca.toLocaleLowerCase("pt-BR"))) &&
             (!situacao ||
-              `${estiloDoEstado(item.estado, item.situacao).rotulo} ${item.situacao}`
-                .toLocaleLowerCase("pt-BR")
-                .includes(situacao.toLocaleLowerCase("pt-BR"))) &&
+              estiloDoEstado(item.estado, item.situacao).rotulo === situacao) &&
             (!municipio ||
               item.municipio
                 .toLocaleLowerCase("pt-BR")
@@ -192,6 +199,7 @@ export function ListaDeItens() {
             <h2 className="px-4 pt-4 text-lg">
               {titulo} ({filtrados.length})
             </h2>
+            <LegendaDeStatus />
             {doGrupo.length === 0 ? (
               <p className="p-4 text-base text-muted">Nenhum item.</p>
             ) : (
