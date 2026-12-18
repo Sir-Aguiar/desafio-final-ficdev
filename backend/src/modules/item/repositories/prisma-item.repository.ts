@@ -1,9 +1,21 @@
 import { atualizarPendencias } from '../../processo/pendencias.js';
 import { rotuloPublico, textoPublicavel } from '../publicacao.js';
+import {
+  LIMITE_MINUTA,
+  minutaParaTexto,
+  minutaParaWhatsapp,
+  sanitizarMinuta,
+} from '../minuta-rica.js';
 import { buscarFontes, validarFontes } from './fontes.js';
 import { ItemRepository } from './item.repository.js';
 import { lerDicionario, montarDicionario } from '../dicionario.js';
-import type { NovoItem, Decisao, ItemResumo } from '../item.types.js';
+import type {
+  NovoItem,
+  Decisao,
+  ItemResumo,
+  VersaoMinuta,
+  VersaoMinutaResumo,
+} from '../item.types.js';
 import { proximaMovimentacao } from '../../processo/movimentacao.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../../common/errors/application-error.js';
@@ -186,7 +198,9 @@ export class PrismaItemRepository implements ItemRepository {
           SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
             AND table_name = 'VersaoRespostaProcesso' AND column_name = 'dicionario') AND EXISTS (
             SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
-            AND table_name = 'PendenciaProcesso' AND column_name = 'complemento') AS pronto`;
+            AND table_name = 'PendenciaProcesso' AND column_name = 'complemento') AND EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
+            AND table_name = 'VersaoRespostaProcesso' AND column_name = 'origem') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -316,7 +330,11 @@ export class PrismaItemRepository implements ItemRepository {
         : null;
     const liberada =
       publicada &&
-      textoPublicavel(item, publicada.conteudo, publicada.justificativa);
+      textoPublicavel(
+        item,
+        minutaParaTexto(publicada.conteudo),
+        publicada.justificativa,
+      );
     if (
       web &&
       item.tipo === TIPO_DENUNCIA &&
@@ -347,7 +365,7 @@ export class PrismaItemRepository implements ItemRepository {
           : rotuloPublico[p.situacao],
       atualizadoEm: p.movimentacoes[0]?.registradaEm ?? p.abertoEm,
       pendencias,
-      minuta_resposta: liberada ? publicada.conteudo : null,
+      minuta_resposta: liberada ? minutaParaWhatsapp(publicada.conteudo) : null,
     };
   }
 
@@ -675,14 +693,78 @@ export class PrismaItemRepository implements ItemRepository {
     await this.gravar(id, dados.versao, dados.texto, autor, dados);
     return this.detalhar(id);
   }
+  async salvarMinuta(id: string, versao: number, texto: string, autor: string) {
+    await this.gravar(id, versao, texto, autor, undefined, undefined, {
+      validar: true,
+    });
+    return this.ultimaVersaoMinuta(id);
+  }
+  async restaurarOriginal(id: string, versao: number, autor: string) {
+    await this.gravar(id, versao, '', autor, undefined, undefined, {
+      restaurar: true,
+    });
+    return this.ultimaVersaoMinuta(id);
+  }
+  async versoesMinuta(id: string): Promise<VersaoMinutaResumo[]> {
+    const versoes = await this.versoes(id);
+    return versoes.map(({ conteudo: _conteudo, ...resumo }) => resumo);
+  }
+  async versaoMinuta(id: string, numero: number): Promise<VersaoMinuta> {
+    const versao = (await this.versoes(id)).find((v) => v.numero === numero);
+    if (!versao) throw new ApplicationError(404, 'Versão ausente.');
+    return versao;
+  }
+  private async ultimaVersaoMinuta(id: string) {
+    const [ultima] = await this.versoes(id);
+    const item = await persistir(() =>
+      this.prisma.conteudoProcesso.findUniqueOrThrow({
+        where: { processoId: id },
+        select: { versao: true },
+      }),
+    );
+    if (!ultima) throw new ApplicationError(404, 'Versão ausente.');
+    return { ...ultima, itemVersao: item.versao };
+  }
+  /** Da mais nova para a mais antiga. */
+  private async versoes(id: string): Promise<VersaoMinuta[]> {
+    await this.exigir(id);
+    const linhas = await persistir(() =>
+      this.prisma.versaoRespostaProcesso.findMany({
+        where: { processoId: id },
+        orderBy: { numero: 'desc' },
+      }),
+    );
+    const autores = await persistir(() =>
+      this.prisma.user.findMany({
+        where: { id: { in: linhas.flatMap((v) => v.autorRef ?? []) } },
+        select: { id: true, nome: true },
+      }),
+    );
+    return linhas.map((v) => ({
+      numero: v.numero,
+      autor: autores.find((a) => a.id === v.autorRef)?.nome ?? null,
+      origem: v.origem,
+      criadaEm: v.criadaEm,
+      decisao: v.decisao,
+      publicadaEm: v.publicadaEm,
+      conteudo: v.conteudo,
+    }));
+  }
   private async gravar(
     id: string,
     versao: number,
-    texto: string,
+    bruto: string,
     autor: string,
     dados?: Decisao,
     trechos = dados?.trechos,
+    opcoes: { validar?: boolean; restaurar?: boolean } = {},
   ) {
+    let texto = sanitizarMinuta(bruto);
+    if (minutaParaTexto(texto).length > LIMITE_MINUTA)
+      throw new ApplicationError(
+        422,
+        `O texto passa de ${LIMITE_MINUTA.toLocaleString('pt-BR')} caracteres.`,
+      );
     const valido = await persistir(() =>
       this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
@@ -704,11 +786,32 @@ export class PrismaItemRepository implements ItemRepository {
         if (
           !item.processo.protocolo ||
           item.processo.modalidade === 'ANONIMA' ||
-          item.processo.situacao === 'AGUARDANDO_COMPLEMENTO'
+          item.processo.situacao === 'AGUARDANDO_COMPLEMENTO' ||
+          item.processo.situacao === 'ENCERRADO'
         )
           throw new ApplicationError(
             422,
             'Revisão indisponível para este item.',
+          );
+        if (opcoes.restaurar) {
+          const original = await tx.versaoRespostaProcesso.findFirst({
+            where: { processoId: id, origem: 'IA', NOT: { conteudo: '' } },
+            orderBy: { numero: 'asc' },
+          });
+          if (!original)
+            throw new ApplicationError(
+              422,
+              'Este item não tem texto original da IA.',
+            );
+          texto = original.conteudo;
+        }
+        if (
+          opcoes.validar &&
+          !textoPublicavel(item, minutaParaTexto(texto), null)
+        )
+          throw new ApplicationError(
+            422,
+            'Revise o texto: remova e-mail, telefone, nomes, trechos do relato, promessa de atendimento, "apto" ou "inapto" e orientação clínica.',
           );
         const anteriores = ultima?.dicionario
           ? (lerDicionario(item, ultima)?.fontes.map((f) => f.trecho_ref) ?? [])
@@ -860,7 +963,12 @@ export class PrismaItemRepository implements ItemRepository {
           });
         } else {
           await tx.versaoRespostaProcesso.create({
-            data: { processoId: id, ...data },
+            data: {
+              processoId: id,
+              ...data,
+              autorRef: autor,
+              origem: 'GESTOR',
+            },
           });
         }
         if (aprovar) await mover('RESPONDIDO');
@@ -893,7 +1001,10 @@ export class PrismaItemRepository implements ItemRepository {
               documentoId: f.documento_id,
               versao: f.versao,
             })),
-            decisao: dados?.resultadoTriagem ?? dados?.decisao,
+            decisao:
+              dados?.resultadoTriagem ??
+              dados?.decisao ??
+              `${opcoes.restaurar ? 'MINUTA_RESTAURADA' : 'MINUTA_EDITADA'}_V${numero}`,
           },
         });
         return true;

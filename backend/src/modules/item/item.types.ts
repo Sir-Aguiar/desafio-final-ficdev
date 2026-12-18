@@ -79,3 +79,14 @@ export type ItemDetalhe = ItemResumo & {
     justificativa: string | null;
   }[];
 };
+
+export type VersaoMinutaResumo = {
+  numero: number;
+  autor: string | null;
+  origem: 'IA' | 'GESTOR' | null;
+  criadaEm: Date;
+  decisao: DecisaoResposta | null;
+  publicadaEm: Date | null;
+};
+export type VersaoMinuta = VersaoMinutaResumo & { conteudo: string };
+export type VersaoSalva = VersaoMinuta & { itemVersao: number };

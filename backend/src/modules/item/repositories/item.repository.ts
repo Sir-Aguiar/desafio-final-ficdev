@@ -4,6 +4,9 @@ import type {
   Decisao,
   ItemResumo,
   ItemDetalhe,
+  VersaoMinuta,
+  VersaoMinutaResumo,
+  VersaoSalva,
 } from '../item.types.js';
 export abstract class ItemRepository {
   abstract alterarManifestacao(
@@ -52,4 +55,17 @@ export abstract class ItemRepository {
     dados: Decisao,
     servidorId: string,
   ): Promise<ItemDetalhe>;
+  abstract salvarMinuta(
+    id: string,
+    versao: number,
+    texto: string,
+    autor: string,
+  ): Promise<VersaoSalva>;
+  abstract restaurarOriginal(
+    id: string,
+    versao: number,
+    autor: string,
+  ): Promise<VersaoSalva>;
+  abstract versoesMinuta(id: string): Promise<VersaoMinutaResumo[]>;
+  abstract versaoMinuta(id: string, numero: number): Promise<VersaoMinuta>;
 }

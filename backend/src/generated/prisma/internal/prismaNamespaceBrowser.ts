@@ -304,7 +304,9 @@ export const VersaoRespostaProcessoScalarFieldEnum = {
   revisaoDecisao: 'revisaoDecisao',
   decididaEm: 'decididaEm',
   revisaoPublicacao: 'revisaoPublicacao',
-  publicadaEm: 'publicadaEm'
+  publicadaEm: 'publicadaEm',
+  autorRef: 'autorRef',
+  origem: 'origem'
 } as const
 
 export type VersaoRespostaProcessoScalarFieldEnum = (typeof VersaoRespostaProcessoScalarFieldEnum)[keyof typeof VersaoRespostaProcessoScalarFieldEnum]

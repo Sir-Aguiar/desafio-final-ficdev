@@ -508,6 +508,13 @@ export type EnumDecisaoRespostaNullableFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel> | $Enums.DecisaoResposta | null
 }
 
+export type EnumOrigemMinutaNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.OrigemMinuta | Prisma.EnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  in?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel> | $Enums.OrigemMinuta | null
+}
+
 export type JsonNullableWithAggregatesFilter<$PrismaModel = never> =
 | Prisma.PatchUndefined<
     Prisma.Either<Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonNullableWithAggregatesFilterBase<$PrismaModel>>, 'path'>>,
@@ -543,6 +550,16 @@ export type EnumDecisaoRespostaNullableWithAggregatesFilter<$PrismaModel = never
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel>
   _max?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel>
+}
+
+export type EnumOrigemMinutaNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.OrigemMinuta | Prisma.EnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  in?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumOrigemMinutaNullableWithAggregatesFilter<$PrismaModel> | $Enums.OrigemMinuta | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel>
 }
 
 export type DecimalFilter<$PrismaModel = never> = {
@@ -1024,6 +1041,13 @@ export type NestedEnumDecisaoRespostaNullableFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel> | $Enums.DecisaoResposta | null
 }
 
+export type NestedEnumOrigemMinutaNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.OrigemMinuta | Prisma.EnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  in?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel> | $Enums.OrigemMinuta | null
+}
+
 export type NestedJsonNullableFilter<$PrismaModel = never> =
 | Prisma.PatchUndefined<
     Prisma.Either<Required<NestedJsonNullableFilterBase<$PrismaModel>>, Exclude<keyof Required<NestedJsonNullableFilterBase<$PrismaModel>>, 'path'>>,
@@ -1056,6 +1080,16 @@ export type NestedEnumDecisaoRespostaNullableWithAggregatesFilter<$PrismaModel =
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel>
   _max?: Prisma.NestedEnumDecisaoRespostaNullableFilter<$PrismaModel>
+}
+
+export type NestedEnumOrigemMinutaNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.OrigemMinuta | Prisma.EnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  in?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.OrigemMinuta[] | Prisma.ListEnumOrigemMinutaFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumOrigemMinutaNullableWithAggregatesFilter<$PrismaModel> | $Enums.OrigemMinuta | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumOrigemMinutaNullableFilter<$PrismaModel>
 }
 
 export type NestedDecimalFilter<$PrismaModel = never> = {

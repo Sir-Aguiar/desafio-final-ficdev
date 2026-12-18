@@ -203,6 +203,7 @@ export class PrismaProcessoRepository implements ProcessoRepository {
           processoId: atual.id,
           numero: (ultima?.numero ?? 0) + 1,
           conteudo: dados.conteudo,
+          origem: 'IA',
         },
       });
     });

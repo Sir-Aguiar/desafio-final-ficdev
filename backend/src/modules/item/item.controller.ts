@@ -17,6 +17,7 @@ import {
   HttpCode,
   Inject,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Put,
@@ -26,6 +27,8 @@ import {
   DecisaoDto,
   PedirComplementoDto,
   BuscarFontesDto,
+  MinutaDto,
+  RestaurarOriginalDto,
 } from './dto/revisao.dto.js';
 import { ItemService } from './item.service.js';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
@@ -109,6 +112,44 @@ export class ItemController {
       gestor.id,
       dados.trechos,
     );
+  }
+
+  @ApiOperation({ summary: 'Salva a minuta como nova versão (texto rico)' })
+  @Put(':id/minuta')
+  salvarMinuta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dados: MinutaDto,
+    @CurrentUser() gestor: AuthUser,
+  ) {
+    return this.itens.salvarMinuta(id, dados.versao, dados.texto, gestor.id);
+  }
+
+  @ApiOperation({ summary: 'Lista as versões da minuta' })
+  @Get(':id/minuta/versoes')
+  @Header('Cache-Control', 'no-store')
+  versoesMinuta(@Param('id', ParseUUIDPipe) id: string) {
+    return this.itens.versoesMinuta(id);
+  }
+
+  @ApiOperation({ summary: 'Lê uma versão da minuta' })
+  @Get(':id/minuta/versoes/:n')
+  @Header('Cache-Control', 'no-store')
+  versaoMinuta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('n', ParseIntPipe) n: number,
+  ) {
+    return this.itens.versaoMinuta(id, n);
+  }
+
+  @ApiOperation({ summary: 'Volta ao texto original da IA em nova versão' })
+  @Post(':id/minuta/restaurar-original')
+  @HttpCode(200)
+  restaurarOriginal(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dados: RestaurarOriginalDto,
+    @CurrentUser() gestor: AuthUser,
+  ) {
+    return this.itens.restaurarOriginal(id, dados.versao, gestor.id);
   }
 
   @ApiOperation({ summary: 'Registra decisao humana' })

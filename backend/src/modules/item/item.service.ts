@@ -92,4 +92,16 @@ export class ItemService {
   decidir(id: string, dados: Decisao, autor: string) {
     return this.itens.decidir(id, dados, autor);
   }
+  salvarMinuta(id: string, versao: number, texto: string, autor: string) {
+    return this.itens.salvarMinuta(id, versao, texto, autor);
+  }
+  restaurarOriginal(id: string, versao: number, autor: string) {
+    return this.itens.restaurarOriginal(id, versao, autor);
+  }
+  versoesMinuta(id: string) {
+    return this.itens.versoesMinuta(id);
+  }
+  versaoMinuta(id: string, numero: number) {
+    return this.itens.versaoMinuta(id, numero);
+  }
 }

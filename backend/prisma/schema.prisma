@@ -60,6 +60,13 @@ enum TipoPendencia {
   @@schema("operacao")
 }
 
+enum OrigemMinuta {
+  IA
+  GESTOR
+
+  @@schema("operacao")
+}
+
 enum DecisaoResposta {
   APROVADA
   REPROVADA
@@ -348,6 +355,8 @@ model VersaoRespostaProcesso {
   decididaEm        DateTime?        @db.Timestamptz(3)
   revisaoPublicacao Int?
   publicadaEm       DateTime?        @db.Timestamptz(3)
+  autorRef          String?          @db.Uuid
+  origem            OrigemMinuta?
   processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@unique([processoId, numero])
