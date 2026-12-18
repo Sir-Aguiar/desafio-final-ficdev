@@ -8,6 +8,7 @@ import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 import {
   ChatbotRepository,
   type OrientacaoRegistrada,
+  type EstadoFinalEntrega,
 } from './chatbot.repository.js';
 
 const select = {
@@ -66,6 +67,108 @@ export class PrismaChatbotRepository implements ChatbotRepository {
           where: { id: dados.id },
           select,
         });
+      }),
+    );
+  }
+
+  async listarEntregasPendentes(desde: Date, limite: number) {
+    const versoes = await persistir(() =>
+      this.prisma.versaoRespostaProcesso.findMany({
+        where: {
+          publicadaEm: { gte: desde },
+          OR: [
+            { entregaWhatsapp: null },
+            { entregaWhatsapp: { estado: 'PENDENTE' } },
+          ],
+          processo: {
+            protocolo: { not: null },
+            OR: [{ modalidade: null }, { modalidade: { not: 'ANONIMA' } }],
+            conteudo: { isNot: null },
+          },
+        },
+        orderBy: { publicadaEm: 'asc' },
+        take: limite,
+        select: {
+          processoId: true,
+          numero: true,
+          entregaWhatsapp: {
+            select: { id: true, tentativas: true, atualizadaEm: true },
+          },
+          processo: {
+            select: {
+              protocolo: true,
+              conteudo: { select: { sessaoRef: true } },
+            },
+          },
+        },
+      }),
+    );
+    return versoes.flatMap((v) => {
+      const { protocolo, conteudo } = v.processo;
+      return protocolo && conteudo
+        ? [
+            {
+              processoId: v.processoId,
+              versao: v.numero,
+              protocolo,
+              sessaoRef: conteudo.sessaoRef,
+              entrega: v.entregaWhatsapp,
+            },
+          ]
+        : [];
+    });
+  }
+
+  reservarEntrega(processoId: string, versao: number) {
+    return persistir(() =>
+      this.prisma.entregaWhatsapp.upsert({
+        where: { processoId_versao: { processoId, versao } },
+        create: { processoId, versao },
+        update: {},
+        select: {
+          id: true,
+          estado: true,
+          tentativas: true,
+          atualizadaEm: true,
+        },
+      }),
+    );
+  }
+
+  async iniciarTentativa(id: string, tentativasAnteriores: number) {
+    const { count } = await persistir(() =>
+      this.prisma.entregaWhatsapp.updateMany({
+        where: { id, estado: 'PENDENTE', tentativas: tentativasAnteriores },
+        data: { tentativas: { increment: 1 }, atualizadaEm: new Date() },
+      }),
+    );
+    return count === 1;
+  }
+
+  async falharTentativa(id: string, codigoErro: string) {
+    await persistir(() =>
+      this.prisma.entregaWhatsapp.update({
+        where: { id },
+        data: { codigoErro, atualizadaEm: new Date() },
+      }),
+    );
+  }
+
+  async concluirEntrega(
+    id: string,
+    estado: EstadoFinalEntrega,
+    codigoErro?: string,
+  ) {
+    const agora = new Date();
+    await persistir(() =>
+      this.prisma.entregaWhatsapp.update({
+        where: { id },
+        data: {
+          estado,
+          codigoErro: codigoErro ?? null,
+          atualizadaEm: agora,
+          enviadaEm: estado === 'ENVIADA' ? agora : null,
+        },
       }),
     );
   }

@@ -367,6 +367,7 @@ model VersaoRespostaProcesso {
   autorRef          String?          @db.Uuid
   origem            OrigemMinuta?
   processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
+  entregaWhatsapp   EntregaWhatsapp?
 
   @@unique([processoId, numero])
   @@schema("operacao")
@@ -505,5 +506,24 @@ model UsoOpenAi {
   versaoPrompt     String
 
   @@index([em])
+  @@schema("operacao")
+}
+
+/// Aviso de resposta publicada enviado pelo WhatsApp. Uma linha por versão publicada.
+/// Estados: PENDENTE, ENVIADA, FORA_DA_JANELA, SEM_CANAL, FALHOU. Nunca guarda texto nem número.
+model EntregaWhatsapp {
+  id           String   @id @default(uuid()) @db.Uuid
+  processoId   String   @db.Uuid
+  versao       Int
+  estado       String   @default("PENDENTE")
+  tentativas   Int      @default(0)
+  codigoErro   String?
+  criadaEm     DateTime @default(now()) @db.Timestamptz(3)
+  atualizadaEm DateTime @default(now()) @db.Timestamptz(3)
+  enviadaEm    DateTime? @db.Timestamptz(3)
+  resposta     VersaoRespostaProcesso @relation(fields: [processoId, versao], references: [processoId, numero], onDelete: Restrict)
+
+  @@unique([processoId, versao])
+  @@index([estado])
   @@schema("operacao")
 }

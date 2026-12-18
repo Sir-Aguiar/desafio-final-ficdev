@@ -252,6 +252,7 @@ describe('Operação no PostgreSQL', () => {
         'Categoria',
         'ConteudoProcesso',
         'Documento',
+        'EntregaWhatsapp',
         'EventoAuditoria',
         'JobIngestao',
         'MovimentacaoProcesso',

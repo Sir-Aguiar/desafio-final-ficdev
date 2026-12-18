@@ -71,7 +71,8 @@ export const ModelName = {
   RelatorioGerencial: 'RelatorioGerencial',
   Anexo: 'Anexo',
   AcessoAnexo: 'AcessoAnexo',
-  UsoOpenAi: 'UsoOpenAi'
+  UsoOpenAi: 'UsoOpenAi',
+  EntregaWhatsapp: 'EntregaWhatsapp'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -444,6 +445,21 @@ export const UsoOpenAiScalarFieldEnum = {
 } as const
 
 export type UsoOpenAiScalarFieldEnum = (typeof UsoOpenAiScalarFieldEnum)[keyof typeof UsoOpenAiScalarFieldEnum]
+
+
+export const EntregaWhatsappScalarFieldEnum = {
+  id: 'id',
+  processoId: 'processoId',
+  versao: 'versao',
+  estado: 'estado',
+  tentativas: 'tentativas',
+  codigoErro: 'codigoErro',
+  criadaEm: 'criadaEm',
+  atualizadaEm: 'atualizadaEm',
+  enviadaEm: 'enviadaEm'
+} as const
+
+export type EntregaWhatsappScalarFieldEnum = (typeof EntregaWhatsappScalarFieldEnum)[keyof typeof EntregaWhatsappScalarFieldEnum]
 
 
 export const SortOrder = {
