@@ -168,6 +168,15 @@ export const CATALOGOS: Record<string, CatalogoResposta> = {
         "instrumentado": true
       },
       {
+        "no": "CS.PASSO.CPF",
+        "rotulo": "Passo: CPF (regra fixa, sem IA)",
+        "macroetapa": "COLETA_DADOS",
+        "origem": "BACKEND",
+        "canal": null,
+        "nomeN8n": null,
+        "instrumentado": true
+      },
+      {
         "no": "CS.PASSO.TIPO",
         "rotulo": "Passo: Tipo",
         "macroetapa": "COLETA_DADOS",
@@ -716,6 +725,18 @@ export const CATALOGOS: Record<string, CatalogoResposta> = {
       },
       {
         "de": "CS.PASSO.CIENCIA",
+        "para": "CS.RESPOSTA"
+      },
+      {
+        "de": "CS.ORQUESTRAR",
+        "para": "CS.PASSO.CPF"
+      },
+      {
+        "de": "CS.CONTINGENCIA",
+        "para": "CS.PASSO.CPF"
+      },
+      {
+        "de": "CS.PASSO.CPF",
         "para": "CS.RESPOSTA"
       },
       {
