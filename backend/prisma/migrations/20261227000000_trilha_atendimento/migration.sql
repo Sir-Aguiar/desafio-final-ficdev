@@ -107,6 +107,6 @@ CREATE INDEX IF NOT EXISTS "SigiloAtendimento_marcadoEm_idx"
 -- A trilha é imutável pelo painel; só a retenção apaga (DELETE).
 GRANT SELECT, INSERT, UPDATE, DELETE ON operacao."PassoAtendimento" TO ficdev_node;
 GRANT SELECT, INSERT, UPDATE, DELETE ON operacao."AtendimentoTrilha" TO ficdev_node;
-GRANT SELECT, INSERT ON operacao."SigiloAtendimento" TO ficdev_node;
+GRANT SELECT, INSERT, DELETE ON operacao."SigiloAtendimento" TO ficdev_node;
 
 COMMIT;

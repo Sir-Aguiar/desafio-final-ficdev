@@ -84,7 +84,7 @@ export class TrilhaService implements OnModuleInit, OnModuleDestroy {
       }
       this.enfileirar(valido.data.atendimentoRef, () => this.gravar(valido.data));
     } catch (erro) {
-      this.registrarFalha('registrar', erro);
+      this.registrarFalha('registrar passo', erro);
     }
   }
 
@@ -121,7 +121,7 @@ export class TrilhaService implements OnModuleInit, OnModuleDestroy {
 
   private registrarFalha(acao: string, erro: unknown) {
     this.logger.error(
-      `Falha ao ${acao} passo da trilha (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
+      `Falha na trilha (${acao}): ${erro instanceof Error ? erro.name : 'desconhecida'}.`,
     );
   }
 
@@ -146,7 +146,7 @@ export class TrilhaService implements OnModuleInit, OnModuleDestroy {
         );
       return apagados;
     } catch (erro) {
-      this.registrarFalha('aplicar a retenção do', erro);
+      this.registrarFalha('retenção', erro);
       return null;
     }
   }

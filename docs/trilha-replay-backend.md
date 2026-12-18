@@ -108,6 +108,7 @@ Horários vêm em ISO UTC; a tela exibe em America/Cuiaba.
 - `desfecho` é `EM_ANDAMENTO` enquanto não há desfecho gravado. Coleta expirada ou abandonada termina com `EXPIRADO` ou `ABANDONADO`.
 - `noRemovido: true` quando o `no` não existe no catálogo da `versaoFluxo` gravada (a API não falha).
 - `resumo.macroetapas` vem sempre com as 7 macroetapas na ordem: `ENTRADA_CONSENTIMENTO`, `ROTEAMENTO`, `COLETA_DADOS`, `CONSULTA_ACERVO`, `RESPOSTA`, `REGISTRO_PROTOCOLO`, `REVISAO_HUMANA`. `status`: `CONCLUIDA`, `COM_FALHA`, `EM_ANDAMENTO` (última etapa de atendimento sem desfecho) ou `NAO_PERCORRIDA`. O resumo soma todos os passos do atendimento, não só o trecho devolvido, e confere com a linha do tempo.
+- `resumo.auditoria` traz contagens do `EventoAuditoria` do protocolo (`eventos`, `falhas`, `revisaoHumana`), lidas da auditoria que já existe (sem duplicar); `null` sem protocolo. A macroetapa `REVISAO_HUMANA` vira `CONCLUIDA` quando há revisão na auditoria, mesmo sem passos de trilha.
 - `fontes[].titulo` é o título do documento do acervo (texto público), nunca conteúdo da conversa.
 - `referencias` traz só `tipo` e `estado` (ex.: `ANEXO_RECEBIDO` com `ARQUIVO_EXCLUIDO`), nunca o arquivo.
 
@@ -137,7 +138,7 @@ Corpo estrito (campo fora do esquema: 400; texto livre não passa pelos formatos
 | `resultado` | `CONCLUIDA`, `FALHOU`, `NOVA_TENTATIVA`, `ENCAMINHADA`, `BLOQUEADA`, `CONTINGENCIA` | sim |
 | `versaoFluxo` | string curta | sim |
 | `sequencia` | inteiro | não (o servidor assume a próxima; se a informada já existir, também) |
-| `duracaoMs`, `passoAntes`, `passoDepois`, `decisao`, `ferramenta`, `tentativa{atual,maximo}`, `codigoErro`, `fontes[{documentoId,versao}]`, `referencias[{tipo,estado,id}]`, `fluxo`, `desfecho`, `processoId` | | não |
+| `duracaoMs`, `passoAntes`, `passoDepois`, `decisao`, `ferramenta`, `tentativa{atual,maximo}`, `codigoErro`, `fontes[{documentoId,versao}]`, `referencias[{tipo,estado,id}]`, `fluxo`, `desfecho`, `processoId`, `protocolo` (`MT-...`, o servidor o liga ao processo) | | não |
 | `modelo`, `tokensEntrada`, `tokensSaida`, `custoUsd` | números | só com `motor=OPENAI`, e os quatro juntos |
 | `sigilo` | `true` | não: o atendimento é denúncia |
 
@@ -159,3 +160,10 @@ A tabela e a API não têm campo de texto livre, nome ou telefone. `atendimentoR
 ## Retenção
 
 Passos com mais de 12 meses são apagados em lotes (rotina diária, idempotente, registra só contagens). A trilha é apagada junto com o atendimento (resumo e passos sem resumo).
+
+## Instrumentação (como os passos nascem)
+
+- Backend (`ConversaService`): um atendimento = um `atendimentoRef` UUID guardado no estado da conversa (Redis) enquanto há coleta ou resposta pendente; some quando o atendimento acaba ou vence. Por turno: `CS.MENSAGEM`, o caminho (`CS.ORQUESTRAR`, `CS.CONTINGENCIA`, `CS.DUVIDA`, `CS.CONSULTA_PROTOCOLO`, `CS.REGISTRO`...), `CS.PASSO.<PASSO>` e `CS.RESPOSTA`. Os passos do turno ficam guardados até o fim; se o atendimento for denúncia, nada é enviado e só a marca SIGILO é gravada.
+- n8n: o backend manda `atendimento_ref` (WF-01) e `trilha.ref` (WF-06) só em atendimento comum e com `TRILHA_ATIVA=true`. Cada nó marcado como instrumentado no catálogo tem um nó `Trilha <código>` (HTTP, timeout de 1,5 s, `onError: continueRegularOutput`, sem saída). Sem ref, o backend recusa com 400 e nada é gravado.
+- Tokens: a ferramenta `classificar` devolve `uso` (modelo, tokens, custo) e o WF-06 o repassa no passo `WF06.FERRAMENTA` (`motor=OPENAI`). `UsoOpenAi` não mudou.
+- Medição: com 1 milhão de passos (100 mil atendimentos) a lista leva ~40 ms; por isso a migration `20261227020000_trilha_agregado` não foi criada (só o mapa acumulado, F-97, pode precisar).
