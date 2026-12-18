@@ -10,9 +10,17 @@ import {
 import { RedisService } from '../../infra/redis/redis.service.js';
 import { ItemService, type NovoItem } from '../item/item.service.js';
 import { cenarios, TIPO_DENUNCIA } from '../item/item.js';
+import { VERSAO_FLUXO } from '../trilha/catalogo-nos.js';
 import { pareceDenuncia } from '../ia/protecao-denuncia.js';
 import { AnexoService } from '../anexo/anexo.service.js';
+import { TrilhaService } from '../trilha/trilha.service.js';
+import type { Canal, Desfecho } from '../trilha/trilha.tipos.js';
 import type { Minuta } from './minuta.js';
+import {
+  fluxoDaConversa,
+  MACROETAPA_DO_PASSO,
+  Turno,
+} from './trilha-conversa.js';
 import {
   avancar,
   avisoComPergunta,
@@ -20,6 +28,7 @@ import {
   avisoSomenteTexto,
   emColeta,
   MENU,
+  normalizar,
   type Conversa,
   type Passo,
 } from './conversa.js';
@@ -57,7 +66,9 @@ const CONTINGENCIA = 'Estou com uma instabilidade. Responda pelo menu.';
 const SEM_DUVIDAS = 'Não consigo responder dúvidas agora. Tente mais tarde.';
 
 /** `pergunta`: o workflow de dúvida espera uma resposta. */
-export type Duvida = () => Promise<string | { pergunta: string }>;
+export type Duvida = (
+  trilhaRef?: string,
+) => Promise<string | { pergunta: string }>;
 
 type Estado = {
   conversa: Conversa | null;
@@ -65,6 +76,8 @@ type Estado = {
   /** Quando há resposta pendente: prazo e para onde avisar o encerramento. */
   expiraEm?: number;
   destino?: string;
+  /** Atendimento da trilha (replay). `sigilo`: virou denúncia, nada mais é gravado. */
+  trilha?: { ref: string; canal: Canal; sigilo?: true };
 };
 
 const chaveDoEstado = (sessaoRef: string) => `chatbot:wa:conversa:${sessaoRef}`;
@@ -106,6 +119,9 @@ export class ConversaService {
     @Optional()
     @Inject(AnexoService)
     private readonly anexos?: AnexoService,
+    @Optional()
+    @Inject(TrilhaService)
+    private readonly trilha?: TrilhaService,
   ) {}
 
   /**
@@ -158,6 +174,26 @@ export class ConversaService {
 
       const venceu = !!estado.expiraEm && Date.now() > estado.expiraEm;
       const atual = venceu ? null : estado.conversa;
+      // Trilha: um atendimento novo quando o anterior venceu ou acabou.
+      if (venceu && estado.trilha && !estado.trilha.sigilo)
+        this.passoAvulso(estado.trilha, 'CS.ENCERRAMENTO', `exp.${mensagemId}`, {
+          decisao: 'PRAZO_VENCIDO',
+          desfecho: 'EXPIRADO',
+        });
+      const anterior = venceu ? undefined : estado.trilha;
+      const turno = new Turno(
+        anterior?.ref ?? randomUUID(),
+        web ? 'WEB' : 'WHATSAPP',
+        mensagemId,
+        !!anterior?.sigilo ||
+          atual?.tipo === TIPO_DENUNCIA ||
+          (texto !== null && pareceDenuncia(texto)),
+      );
+      turno.add({
+        no: 'CS.MENSAGEM',
+        macroetapa: 'ENTRADA_CONSENTIMENTO',
+        passoAntes: atual?.passo ?? 'livre',
+      });
       // A urgência (P-09) vem antes do limite, do schema e do workflow.
       // M-6: se o item já foi gravado, a coleta não vale mais.
       const gravado = await this.jaRegistrado(sessaoRef, atual);
@@ -165,8 +201,24 @@ export class ConversaService {
         texto === null ? null : avancar(gravado ? null : atual, texto);
       const urgente = fixo?.acao === 'responder' && fixo.urgente;
       const mensagens = await this.contarMensagem(sessaoRef);
-      if (!urgente && mensagens > LIMITE_MENSAGENS)
+      if (!urgente && mensagens > LIMITE_MENSAGENS) {
+        turno.add({
+          no: 'CS.LIMITE',
+          macroetapa: 'RESPOSTA',
+          resultado: 'BLOQUEADA',
+          decisao: 'LIMITE_MENSAGENS',
+        });
+        this.fecharTurno(turno);
         return web || mensagens === LIMITE_MENSAGENS + 1 ? AVISO_LIMITE : '';
+      }
+      if (urgente)
+        turno.add({
+          no: 'CS.URGENCIA',
+          macroetapa: 'RESPOSTA',
+          resultado: 'ENCAMINHADA',
+          decisao: 'URGENCIA',
+          desfecho: 'URGENCIA',
+        });
 
       let { conversa, resposta } = urgente
         ? { conversa: fixo.conversa, resposta: fixo.resposta }
@@ -179,6 +231,7 @@ export class ConversaService {
             orquestrar,
             destino,
             web,
+            turno,
           )));
       // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
       if (!urgente && !gravado)
@@ -207,10 +260,19 @@ export class ConversaService {
 
       const aguarda = !!conversa && conversa.passo !== 'livre';
       const expiraEm = Date.now() + INATIVIDADE_MS;
+      this.passoDaConversa(turno, atual, conversa, texto, !!urgente);
+      this.fecharTurno(turno);
       const novo: Estado = {
         conversa,
         ultima: { id: mensagemId, resposta },
         ...(aguarda && { expiraEm, destino }),
+        ...(aguarda && {
+          trilha: {
+            ref: turno.ref,
+            canal: turno.canal,
+            ...(turno.sigilo && { sigilo: true as const }),
+          },
+        }),
       };
       await this.redis.client.set(
         chave,
@@ -244,7 +306,15 @@ export class ConversaService {
           await this.redis.client.del(chave);
           await this.redis.client.zrem(PRAZOS, sessaoRef);
           await this.descartarAnexos(sessaoRef);
-          const destino = salvo && (JSON.parse(salvo) as Estado).destino;
+          const anterior = salvo ? (JSON.parse(salvo) as Estado) : null;
+          if (anterior?.trilha && !anterior.trilha.sigilo)
+            this.passoAvulso(
+              anterior.trilha,
+              'CS.ENCERRAMENTO',
+              `ina.${sessaoRef.slice(0, 8)}.${Math.floor(Number(prazo) / 1000)}`,
+              { decisao: 'INATIVIDADE', desfecho: 'EXPIRADO' },
+            );
+          const destino = anterior?.destino;
           if (destino) await avisar(destino, ENCERRADO_POR_TEMPO);
         });
       } catch (erro) {
@@ -331,6 +401,13 @@ export class ConversaService {
   /** Web: "Apagar esta conversa" (RN-67). Descarta coleta e anexos não confirmados. */
   async apagar(sessaoRef: string) {
     await this.comTrava(sessaoRef, async () => {
+      const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+      const trilha = salvo ? (JSON.parse(salvo) as Estado).trilha : undefined;
+      if (trilha && !trilha.sigilo)
+        this.passoAvulso(trilha, 'CS.ENCERRAMENTO', `apa.${randomUUID()}`, {
+          decisao: 'APAGADO_PELO_CIDADAO',
+          desfecho: 'CANCELADO',
+        });
       await this.redis.client.del(chaveDoEstado(sessaoRef));
       await this.redis.client.zrem(PRAZOS, sessaoRef);
       await this.descartarAnexos(sessaoRef);
@@ -357,7 +434,15 @@ export class ConversaService {
     const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
     const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
     const novo = novoItem(sessaoRef, estado?.conversa ?? null, estado?.destino);
-    return novo ? this.registrarComLimite(novo) : undefined;
+    if (!novo) return undefined;
+    const protocolo = await this.registrarComLimite(novo);
+    if (estado?.trilha && !estado.trilha.sigilo)
+      this.passoAvulso(estado.trilha, 'CS.REGISTRO', `reg.${novo.operacaoId}`, {
+        decisao: protocolo ? 'REGISTRAR' : 'LIMITE_DE_REGISTROS',
+        resultado: protocolo ? 'CONCLUIDA' : 'BLOQUEADA',
+        ...(protocolo ? { desfecho: 'REGISTRADO' as const, protocolo } : {}),
+      });
+    return protocolo;
   }
 
   /** O repositório projeta somente campos autorizados para este canal. */
@@ -396,6 +481,7 @@ export class ConversaService {
     orquestrar: Orquestrar,
     destino?: string,
     web = false,
+    turno?: Turno,
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
     const consulta = /^consultar\s+(MT-\S*)$/i.exec(texto?.trim() ?? '');
     if (consulta) {
@@ -404,6 +490,13 @@ export class ConversaService {
         consulta[1].toUpperCase(),
         web,
       ).catch(() => 'Não consegui consultar agora. Tente novamente.');
+      turno?.add({
+        no: 'CS.CONSULTA_PROTOCOLO',
+        macroetapa: 'CONSULTA_ACERVO',
+        fluxo: 'CONSULTA',
+        desfecho: 'CONSULTADO',
+        decisao: 'CONSULTAR_PROTOCOLO',
+      });
       return { conversa: atual, resposta };
     }
     // Complementos nunca seguem ao modelo ou a um fluxo de classificação.
@@ -412,6 +505,11 @@ export class ConversaService {
         /^complementar\s+(MT-[A-Z0-9]{1,40})\s+(\d{1,9})\s+([\s\S]{1,2000})$/i.exec(
           texto.trim(),
         );
+      turno?.add({
+        no: 'CS.COMPLEMENTO',
+        macroetapa: 'REGISTRO_PROTOCOLO',
+        decisao: 'COMPLEMENTAR',
+      });
       if (!partes)
         return {
           conversa: atual,
@@ -441,10 +539,12 @@ export class ConversaService {
       }
     }
     let decisao: Decisao;
+    const inicioFluxo = Date.now();
     try {
       decisao = await orquestrar({
         conversa: atual,
         registroDisponivel: await this.itens.disponivel(),
+        trilhaRef: this.refParaFluxo(turno),
       });
       // N-1: com coleta em andamento, o texto nunca vai ao workflow de dúvida.
       if (
@@ -454,12 +554,41 @@ export class ConversaService {
         throw new Error('Ação recusada.');
     } catch (erro) {
       this.registrarFalha('conduzir', erro);
-      return this.contingencia(sessaoRef, atual, texto, destino, web);
+      turno?.add({
+        no: 'CS.ORQUESTRAR',
+        macroetapa: 'ROTEAMENTO',
+        resultado: 'FALHOU',
+        codigoErro: 'WORKFLOW_INDISPONIVEL',
+        duracaoMs: Date.now() - inicioFluxo,
+      });
+      return this.contingencia(sessaoRef, atual, texto, destino, web, turno);
     }
+    turno?.add({
+      no: 'CS.ORQUESTRAR',
+      macroetapa: 'ROTEAMENTO',
+      duracaoMs: Date.now() - inicioFluxo,
+      decisao: decisao.acao === 'duvida' ? 'DUVIDA' : 'RESPONDER',
+    });
     const conversa = { ...decisao.conversa, atualizadoEm: Date.now() };
     if (decisao.acao !== 'duvida')
       return { conversa, resposta: decisao.resposta };
-    const orientacao = await duvida().catch(() => SEM_DUVIDAS);
+    const inicioDuvida = Date.now();
+    const duvidaStatus = { falhou: false };
+    const orientacao = await duvida(this.refParaFluxo(turno)).catch(() => {
+      duvidaStatus.falhou = true;
+      return SEM_DUVIDAS;
+    });
+    turno?.add({
+      no: 'CS.DUVIDA',
+      macroetapa: 'CONSULTA_ACERVO',
+      motor: 'OPENAI',
+      fluxo: 'DUVIDA',
+      resultado: duvidaStatus.falhou ? 'FALHOU' : 'CONCLUIDA',
+      ...(duvidaStatus.falhou
+        ? { codigoErro: 'DUVIDA_INDISPONIVEL' }
+        : { desfecho: 'ORIENTADO' as const }),
+      duracaoMs: Date.now() - inicioDuvida,
+    });
     // A-3: se o WF-01 perguntou algo, a próxima mensagem responde a ele.
     if (typeof orientacao !== 'string')
       return {
@@ -476,7 +605,15 @@ export class ConversaService {
     texto: string | null,
     destino?: string,
     web = false,
+    turno?: Turno,
   ): Promise<{ conversa: Conversa | null; resposta: string }> {
+    turno?.add({
+      no: 'CS.CONTINGENCIA',
+      macroetapa: 'ROTEAMENTO',
+      motor: 'LOCAL',
+      resultado: 'CONTINGENCIA',
+      decisao: 'MENU_LOCAL',
+    });
     if (texto === null)
       return { conversa: atual, resposta: avisoSomenteTexto(atual) };
     const noMenu = (aviso: string) => ({
@@ -484,18 +621,27 @@ export class ConversaService {
       resposta: `${aviso}\n\n${MENU}`,
     });
     const coletando = emColeta(atual);
-    if (!coletando && !(await this.itens.disponivel()))
+    if (!coletando && !(await this.itens.disponivel())) {
+      turno?.add({
+        no: 'CS.RESPOSTA',
+        macroetapa: 'RESPOSTA',
+        motor: 'LOCAL',
+        resultado: 'BLOQUEADA',
+        decisao: 'INDISPONIVEL',
+        desfecho: 'INDISPONIVEL',
+      });
       return {
         conversa: null,
         resposta: 'Atendimento indisponível agora. Tente mais tarde.',
       };
+    }
     if (!coletando && atual?.passo !== 'menu') return noMenu(CONTINGENCIA);
 
     const passo = avancar(atual, texto);
     if (passo.acao === 'duvida' || (!coletando && texto.trim() === '1'))
       return noMenu(SEM_DUVIDAS);
     if (passo.acao === 'registrar')
-      return this.registrar(sessaoRef, passo, destino);
+      return this.registrar(sessaoRef, passo, destino, turno);
     if (passo.acao === 'consultar') {
       try {
         return {
@@ -624,12 +770,21 @@ export class ConversaService {
     sessaoRef: string,
     { conversa }: Passo,
     destino?: string,
+    turno?: Turno,
   ) {
     const { fluxo } = conversa;
     try {
       const novo = novoItem(sessaoRef, conversa, destino);
       if (!novo) throw new Error('Dados incompletos.');
       const protocolo = await this.registrarComLimite(novo);
+      turno?.add({
+        no: 'CS.REGISTRO',
+        macroetapa: 'REGISTRO_PROTOCOLO',
+        motor: 'LOCAL',
+        decisao: protocolo ? 'REGISTRAR' : 'LIMITE_DE_REGISTROS',
+        resultado: protocolo ? 'CONCLUIDA' : 'BLOQUEADA',
+        ...(protocolo ? { desfecho: 'REGISTRADO' as const, protocolo } : {}),
+      });
       const conversaLivre: Conversa = {
         passo: 'livre',
         atualizadoEm: Date.now(),
@@ -646,12 +801,98 @@ export class ConversaService {
       };
     } catch (erro) {
       this.registrarFalha('registrar', erro);
+      turno?.add({
+        no: 'CS.REGISTRO',
+        macroetapa: 'REGISTRO_PROTOCOLO',
+        motor: 'LOCAL',
+        resultado: 'FALHOU',
+        codigoErro: 'REGISTRO_FALHOU',
+      });
       return {
         conversa,
         resposta:
           'Não consegui registrar agora. Seus dados foram mantidos: envie 1 para tentar de novo ou "cancelar".',
       };
     }
+  }
+
+  /** Passo fora de um turno (encerramento, registro pelo n8n). Só códigos e números. */
+  private passoAvulso(
+    trilha: NonNullable<Estado['trilha']>,
+    no: string,
+    sufixo: string,
+    dados: {
+      decisao: string;
+      desfecho?: Desfecho;
+      resultado?: 'CONCLUIDA' | 'BLOQUEADA';
+      protocolo?: string;
+    },
+  ) {
+    const { decisao, resultado, ...resto } = dados;
+    this.trilha?.registrarPasso({
+      resultado: resultado ?? 'CONCLUIDA',
+      chave: `be.${sufixo}`.slice(0, 100),
+      atendimentoRef: trilha.ref,
+      canal: trilha.canal,
+      origem: 'BACKEND',
+      no,
+      macroetapa: no === 'CS.REGISTRO' ? 'REGISTRO_PROTOCOLO' : 'RESPOSTA',
+      motor: 'LOCAL',
+      versaoFluxo: VERSAO_FLUXO,
+      decisao,
+      ...resto,
+    });
+  }
+
+  /** Passo do estado em que a conversa ficou, e a resposta ao cidadão. */
+  private passoDaConversa(
+    turno: Turno,
+    atual: Conversa | null,
+    conversa: Conversa | null,
+    texto: string | null,
+    urgente: boolean,
+  ) {
+    // A virada para denúncia descarta os passos deste turno e marca SIGILO.
+    if (conversa?.tipo === TIPO_DENUNCIA) turno.sigilo = true;
+    if (urgente || turno.sigilo) return;
+    const antes = atual?.passo ?? 'livre';
+    const comando = texto === null ? '' : normalizar(texto);
+    const recusou = antes === 'ciencia' && conversa?.passo === 'menu';
+    const cancelou = comando === 'cancelar' && emColeta(atual);
+    const decisao =
+      recusou
+        ? 'RECUSAR_CIENCIA'
+        : cancelou
+          ? 'CANCELAR'
+          : comando === 'menu'
+            ? 'ABRIR_MENU'
+            : conversa?.passo === antes
+              ? 'REPETIR'
+              : 'AVANCAR';
+    if (conversa) {
+      turno.add({
+        no: `CS.PASSO.${conversa.passo.toUpperCase()}`,
+        macroetapa: MACROETAPA_DO_PASSO[conversa.passo],
+        passoAntes: antes,
+        passoDepois: conversa.passo,
+        decisao,
+        fluxo: fluxoDaConversa(conversa),
+        ...((recusou || cancelou) && { desfecho: 'CANCELADO' as const }),
+      });
+    }
+    turno.add({ no: 'CS.RESPOSTA', macroetapa: 'RESPOSTA', decisao });
+  }
+
+  /** Só vai ao n8n o ref de atendimento comum, com a trilha ligada. */
+  private refParaFluxo(turno?: Turno) {
+    return turno && !turno.sigilo && this.trilha?.ativa ? turno.ref : undefined;
+  }
+
+  /** Envia os passos do turno, ou só a marca SIGILO. Nunca lança erro. */
+  private fecharTurno(turno: Turno) {
+    if (!this.trilha) return;
+    if (turno.sigilo) this.trilha.marcarSigilo(turno.ref, turno.canal);
+    else for (const passo of turno.passos) this.trilha.registrarPasso(passo);
   }
 
   // Sem o erro completo: ele pode carregar o texto do cidadão.

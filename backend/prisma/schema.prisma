@@ -527,3 +527,83 @@ model EntregaWhatsapp {
   @@index([estado])
   @@schema("operacao")
 }
+
+/// Passo do atendimento (replay no painel). Só códigos, ids e números: nenhum texto livre,
+/// nome, telefone ou conteúdo da conversa. `chave` torna a gravação idempotente.
+model PassoAtendimento {
+  id              String   @id @default(uuid()) @db.Uuid
+  chave           String   @unique
+  atendimentoRef  String   @db.Uuid
+  sequencia       Int
+  ocorridoEm      DateTime @default(now()) @db.Timestamptz(3)
+  duracaoMs       Int      @default(0)
+  canal           String
+  origem          String
+  no              String
+  macroetapa      String
+  passoAntes      String?
+  passoDepois     String?
+  decisao         String?
+  ferramenta      String?
+  motor           String
+  resultado       String
+  tentativa       Int?
+  tentativaMaximo Int?
+  codigoErro      String?
+  fontes          Json     @default("[]")
+  referencias     Json     @default("[]")
+  versaoFluxo     String
+  fluxo           String?
+  desfecho        String?
+  processoId      String?  @db.Uuid
+  modelo          String?
+  tokensEntrada   Int?
+  tokensSaida     Int?
+  custoUsd        Decimal? @db.Decimal(12, 6)
+
+  @@unique([atendimentoRef, sequencia])
+  @@index([ocorridoEm])
+  @@schema("operacao")
+}
+
+/// Resumo de cada atendimento com trilha, mantido junto com os passos.
+model AtendimentoTrilha {
+  atendimentoRef String   @id @db.Uuid
+  canal          String
+  iniciadoEm     DateTime @db.Timestamptz(3)
+  ultimoEm       DateTime @db.Timestamptz(3)
+  passos         Int      @default(0)
+  falhas         Int      @default(0)
+  tentativas     Int      @default(0)
+  fluxo          String?
+  desfecho       String?
+  processoId     String?  @db.Uuid
+  tokensEntrada  Int      @default(0)
+  tokensSaida    Int      @default(0)
+  custoUsd       Decimal  @default(0) @db.Decimal(14, 6)
+
+  @@index([iniciadoEm(sort: Desc)])
+  @@schema("operacao")
+}
+
+/// Atendimento que virou denúncia: só ref, canal e data. Nada dele é exibido nem agregado.
+model SigiloAtendimento {
+  atendimentoRef String   @id @db.Uuid
+  canal          String
+  marcadoEm      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([marcadoEm(sort: Desc)])
+  @@schema("operacao")
+}
+
+/// Quem abriu o detalhe de um atendimento no replay. Nunca guarda conteúdo.
+model AcessoReplay {
+  id             String   @id @default(uuid()) @db.Uuid
+  usuarioRef     String   @db.Uuid
+  atendimentoRef String   @db.Uuid
+  em             DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([atendimentoRef, em])
+  @@index([em])
+  @@schema("operacao")
+}

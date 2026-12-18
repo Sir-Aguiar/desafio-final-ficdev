@@ -105,6 +105,52 @@
         -100
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF02.ENTRADA.' + $runIndex, atendimentoRef: $json.atendimento_ref, canal: $json.canal, origem: 'WF-02', no: 'WF02.ENTRADA', macroetapa: 'CONSULTA_ACERVO', motor: 'REGRA', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-02-wf02-entrada",
+      "name": "Trilha WF02.ENTRADA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend-node:3000/v1/trilha/passos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chave: 'n8n.' + $execution.id + '.WF02.ACERVO.' + $runIndex, atendimentoRef: $('Entrada WF-02').first().json.atendimento_ref, canal: $('Entrada WF-02').first().json.canal, origem: 'WF-02', no: 'WF02.ACERVO', macroetapa: 'CONSULTA_ACERVO', motor: 'OPENAI', resultado: 'CONCLUIDA', versaoFluxo: '1' }) }}",
+        "options": {
+          "timeout": 1500
+        }
+      },
+      "id": "ficdev-trilha-wf-02-wf02-acervo",
+      "name": "Trilha WF02.ACERVO",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        140
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -124,6 +170,11 @@
         [
           {
             "node": "Consultar acervo?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF02.ENTRADA",
             "type": "main",
             "index": 0
           }
@@ -153,6 +204,11 @@
         [
           {
             "node": "Preparar decisão WF-02",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trilha WF02.ACERVO",
             "type": "main",
             "index": 0
           }

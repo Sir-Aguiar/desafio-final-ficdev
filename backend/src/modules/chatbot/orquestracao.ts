@@ -52,6 +52,8 @@ export type Decisao = z.infer<typeof decisaoDoFluxo>;
 export type Orquestrar = (contexto: {
   conversa: Conversa | null;
   registroDisponivel: boolean;
+  /** Atendimento da trilha (replay). Ausente em denúncia ou com a trilha desligada. */
+  trilhaRef?: string;
 }) => Promise<Decisao>;
 
 /** O que precisa estar guardado para gravar. */

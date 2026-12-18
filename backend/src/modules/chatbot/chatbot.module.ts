@@ -17,11 +17,20 @@ import { IaModule } from '../ia/ia.module.js';
 import { OpenaiModule } from '../../infra/openai/openai.module.js';
 import { AudioService } from './audio.service.js';
 import { RagModule } from '../rag/rag.module.js';
+import { TrilhaModule } from '../trilha/trilha.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
 
 @Module({
-  imports: [RedisModule, ItemModule, RagModule, AnexoModule, IaModule, OpenaiModule],
+  imports: [
+    RedisModule,
+    ItemModule,
+    RagModule,
+    AnexoModule,
+    IaModule,
+    OpenaiModule,
+    TrilhaModule,
+  ],
   controllers: [
     ChatbotController,
     FerramentasController,

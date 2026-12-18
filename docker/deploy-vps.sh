@@ -176,6 +176,9 @@ aplicar_migracao 20261223000000_job_ingestao 'operacao."JobIngestao"'
 aplicar_migracao 20261223000000_minuta_autor_origem 'operacao."VersaoRespostaProcesso"' origem
 aplicar_migracao 20261223010000_preveredito_confirmacao 'operacao."ConteudoProcesso"' vereditoConfirmado
 aplicar_migracao 20261224000000_entrega_whatsapp 'operacao."EntregaWhatsapp"'
+# Replay do atendimento: trilha de passos (só códigos e números), marca SIGILO e registro de acesso; idempotente.
+aplicar_migracao 20261227000000_trilha_atendimento 'operacao."PassoAtendimento"'
+aplicar_migracao 20261227010000_acesso_replay 'operacao."AcessoReplay"'
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

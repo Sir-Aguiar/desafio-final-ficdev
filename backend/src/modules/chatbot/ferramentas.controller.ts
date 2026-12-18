@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
 import { z } from 'zod';
-import { IaService } from '../ia/ia.service.js';
+import { IaService, type UsoDaChamada } from '../ia/ia.service.js';
 import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { BuscarTrechosDto } from '../rag/dto/buscar-trechos.dto.js';
 import { RagService } from '../rag/rag.service.js';
@@ -112,7 +112,13 @@ export class FerramentasController {
   @HttpCode(200)
   async classificar(@Body() corpo: unknown) {
     const dados = validar(classificacao, corpo);
-    const resultado = await this.ia.classificar(dados.canal, dados.texto);
-    return resultado ? { ok: true, ...resultado } : { ok: false };
+    let uso: UsoDaChamada | undefined;
+    const resultado = await this.ia.classificar(
+      dados.canal,
+      dados.texto,
+      (u) => (uso = u),
+    );
+    // `uso` só leva números ao passo do replay; o n8n o repassa à trilha.
+    return resultado ? { ok: true, ...resultado, uso } : { ok: false, uso };
   }
 }

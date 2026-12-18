@@ -710,3 +710,30 @@ Verificação:
 - backend-python 58 passed, 2 skipped; chat-streamlit 31 passed; `python -m unittest docker/test_deploy_master.py` 11 ok.
 
 Pendências: veredito de funcionamento só na VPS; isolar o Redis db de cada suíte de integração; testes manuais de WhatsApp/navegador não feitos aqui.
+
+## Replay do atendimento: trilha backend (fase 1), branch `feat/replay-trilha`
+
+Contrato, rotas, estados e exemplos: `docs/trilha-replay-backend.md`.
+
+| História | Situação | Onde |
+| --- | --- | --- |
+| F-80 | Feita | Migration `20261227000000_trilha_atendimento` (`PassoAtendimento` com `chave` única e `UNIQUE(atendimentoRef, sequencia)`, `AtendimentoTrilha` como resumo para a lista, `SigiloAtendimento`), com `SET LOCAL ROLE ficdev_app_owner`, CHECKs de formato (sem texto livre) e índices. Módulo `backend/src/modules/trilha/**`. `registrarPasso` nunca lança e não espera o banco (fila por atendimento). |
+| F-81 | Feita | `POST /v1/trilha/passos` com `ChatbotGuard`, esquema estrito (`passoSchema`), idempotente pela `chave`. Sequência assumida pelo servidor quando falta ou já existe. |
+| F-82 | Feita | `sigilo: true` ou virada no turno: marca SIGILO e não grava; passos antigos ficam no banco, nunca saem na API. Denúncia antiga sem marca (`ConteudoProcesso.tipo`) também vira SIGILO na lista e no detalhe. |
+| F-83 | Parcial | Modelo, tokens e custo no passo (só com `motor=OPENAI`, quatro juntos); soma no detalhe. Plumbing só da ferramenta `classificar` (`uso` na resposta e no WF-06). A geração do `responder` (RAG) ainda não devolve números: o passo `WF02.ACERVO` sai com `motor=OPENAI` sem tokens. `UsoOpenAi` intacto (teste de colunas). |
+| F-84 | Feita | `TrilhaService.executarRetencao`: a cada 6 h, em lotes de 1000, passos com mais de 12 meses, passos de processo apagado, resumos sem passo e marcas SIGILO antigas. Só contagens no log. Sem rota de edição ou exclusão. |
+| F-85 | Feita | `ConversaService` (turno, urgência, limite, contingência, dúvida, consulta, complemento, registro, encerramento por inatividade, apagar) e `trilha-conversa.ts`. Teste: resposta idêntica com trilha ligada, desligada e com o banco fora. |
+| F-86 | Feita (mínimo) | Nós `Trilha <código>` em WF-01 a WF-06 (11 nós), sem saída, `onError: continueRegularOutput`, timeout 1,5 s. WF-01 aceita `atendimento_ref`. Teste lê os JSON. |
+| F-87 | Feita | API só devolve códigos; `Cache-Control: no-store`; teste de integração varre as respostas por telefone, nome e relato. |
+| F-88 | Feita | Migration `20261227010000_acesso_replay`; o detalhe grava servidor e data (também SIGILO); lista e catálogo não gravam. |
+| F-89, F-90 | Feitas | `GET /painel/replay/atendimentos` e `/:ref` (COM_TRILHA, SEM_TRILHA, SIGILO), resumo por macroetapa, lacunas, `noRemovido`, trecho de até 500, `resumo.auditoria` lido de `EventoAuditoria`. |
+| F-94 | Feita | `n8n/catalogo-nos.json` (63 nós, 111 ligações) e cópia `trilha/catalogo-nos.ts`; teste compara com os JSON dos workflows e as duas cópias. `GET /painel/replay/catalogo`. |
+| F-97 | Não feita | Mapa acumulado (fase 3). `GET /painel/replay/mapa` não existe. Medição: lista com 1 milhão de passos em ~40 ms, então a migration `20261227020000_trilha_agregado` não foi criada. |
+
+Arquivos principais: `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261227000000_trilha_atendimento`, `20261227010000_acesso_replay`, `backend/src/modules/trilha/**`, `backend/src/modules/chatbot/{conversa.service,trilha-conversa,fluxo-n8n,orquestracao,ferramentas.controller,chatbot.module}.ts`, `backend/src/modules/ia/ia.service.ts`, `backend/src/config/env.schema.ts` (`TRILHA_ATIVA`), `n8n/workflows/WF-01..06.json`, `n8n/catalogo-nos.json`, `docker/deploy-vps.sh`, `.env.example`.
+
+Decisões: um atendimento é uma coleta ou resposta pendente (ref no Redis, vence com a conversa); o ref não deriva do telefone nem da sessão; o `protocolo` (MT-...) liga o passo ao processo; `ocorridoEm` é sempre do servidor; mapa e `GET /painel/replay/mapa` ficam para a fase 3.
+
+Como testar: `docs/trilha-replay-backend.md` (rotas) e, no backend, `npm test`, `npm run test:e2e`, `npm run test:integracao -- test/trilha.integration.ts` (com `TEST_POSTGRES_ADMIN_URL`, `TEST_POSTGRES_NODE_URL`, `TEST_REDIS_URL`). Reimportar WF-01 a WF-06 no n8n.
+
+Pendências: tokens do `responder` (RAG); anexo recebido na trilha (`referencias`) ainda sem emissor; instrumentar passos do `encerrarInativos` no web só ocorre se a sessão ainda está no Redis; WF-05 só emite o nó de entrada; veredito só na VPS.

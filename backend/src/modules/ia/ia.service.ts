@@ -25,7 +25,16 @@ export const classificacaoSchema = z.object({
 });
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
+/** Números da chamada, para o passo do replay. Nunca prompt nem resposta. */
+export type UsoDaChamada = {
+  modelo: string;
+  tokensEntrada: number;
+  tokensSaida: number;
+  custoUsd: number;
+};
+
 type Pedido = {
+  aoUsar?: (uso: UsoDaChamada) => void;
   canal: CanalDeUso;
   workflow: string;
   etapa: string;
@@ -65,7 +74,11 @@ export class IaService {
   ) {}
 
   /** `null` quando a IA não está disponível: quem chama usa as regras fixas. */
-  async classificar(canal: CanalDeUso, texto: string) {
+  async classificar(
+    canal: CanalDeUso,
+    texto: string,
+    aoUsar?: (uso: UsoDaChamada) => void,
+  ) {
     if (!consultaAdministrativa(texto)) return null;
     const bruto = await this.chamar(
       {
@@ -76,6 +89,7 @@ export class IaService {
         sistema: SISTEMA_CLASSIFICAR,
         usuario: `Mensagem do cidadão:\n"""\n${mascarar(texto)}\n"""`,
         maxTokens: 80,
+        aoUsar,
       },
       classificacaoSchema,
     );
@@ -179,6 +193,16 @@ export class IaService {
           ? 'TEMPO_ESGOTADO'
           : 'REDE';
     }
+    const custoEstimadoUsd =
+      (tokensEntrada * this.env.get('OPENAI_PRECO_ENTRADA') +
+        tokensSaida * this.env.get('OPENAI_PRECO_SAIDA')) /
+      1_000_000;
+    pedido.aoUsar?.({
+      modelo,
+      tokensEntrada,
+      tokensSaida,
+      custoUsd: custoEstimadoUsd,
+    });
     await this.uso.registrar({
       canal: pedido.canal,
       workflow: pedido.workflow,
@@ -186,10 +210,7 @@ export class IaService {
       modelo,
       tokensEntrada,
       tokensSaida,
-      custoEstimadoUsd:
-        (tokensEntrada * this.env.get('OPENAI_PRECO_ENTRADA') +
-          tokensSaida * this.env.get('OPENAI_PRECO_SAIDA')) /
-        1_000_000,
+      custoEstimadoUsd,
       duracaoMs: Date.now() - inicio,
       sucesso: !codigoErro,
       codigoErro,

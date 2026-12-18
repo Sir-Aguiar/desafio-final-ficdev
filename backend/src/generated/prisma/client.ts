@@ -152,3 +152,24 @@ export type UsoOpenAi = Prisma.UsoOpenAiModel
  * Estados: PENDENTE, ENVIADA, FORA_DA_JANELA, SEM_CANAL, FALHOU. Nunca guarda texto nem número.
  */
 export type EntregaWhatsapp = Prisma.EntregaWhatsappModel
+/**
+ * Model PassoAtendimento
+ * Passo do atendimento (replay no painel). Só códigos, ids e números: nenhum texto livre,
+ * nome, telefone ou conteúdo da conversa. `chave` torna a gravação idempotente.
+ */
+export type PassoAtendimento = Prisma.PassoAtendimentoModel
+/**
+ * Model AtendimentoTrilha
+ * Resumo de cada atendimento com trilha, mantido junto com os passos.
+ */
+export type AtendimentoTrilha = Prisma.AtendimentoTrilhaModel
+/**
+ * Model SigiloAtendimento
+ * Atendimento que virou denúncia: só ref, canal e data. Nada dele é exibido nem agregado.
+ */
+export type SigiloAtendimento = Prisma.SigiloAtendimentoModel
+/**
+ * Model AcessoReplay
+ * Quem abriu o detalhe de um atendimento no replay. Nunca guarda conteúdo.
+ */
+export type AcessoReplay = Prisma.AcessoReplayModel

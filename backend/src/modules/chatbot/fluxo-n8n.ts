@@ -48,7 +48,7 @@ export function fluxoN8n(entrada: Entrada) {
   };
 
   // Dúvida: WF-01 mascara, WF-02 busca no acervo e gera a resposta (até 5 trechos).
-  const duvida = async () => {
+  const duvida = async (trilhaRef?: string) => {
     const wf = await fetch(
       entrada.urlDuvida ?? 'http://n8n:5678/webhook/saude-mt-homologacao',
       {
@@ -60,6 +60,7 @@ export function fluxoN8n(entrada: Entrada) {
           canal,
           texto: texto?.slice(0, 500),
           evento: { tipo: 'ORIENTAR' },
+          ...(trilhaRef && { atendimento_ref: trilhaRef }),
         }),
         signal: AbortSignal.timeout(20_000),
         redirect: 'error',
@@ -91,6 +92,7 @@ export function fluxoN8n(entrada: Entrada) {
         canal,
         limite_texto: LIMITE_TEXTO,
         registro_disponivel: contexto.registroDisponivel,
+        ...(contexto.trilhaRef && { trilha: { ref: contexto.trilhaRef } }),
       }),
       signal: AbortSignal.timeout(12_000),
       redirect: 'error',

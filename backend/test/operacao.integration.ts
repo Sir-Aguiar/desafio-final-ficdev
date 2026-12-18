@@ -247,8 +247,10 @@ describe('Operação no PostgreSQL', () => {
     expect(tabelas.rows.map((t) => t.nome)).toEqual(
       [
         'AcessoAnexo',
+        'AcessoReplay',
         'Anexo',
         'Atendimento',
+        'AtendimentoTrilha',
         'Categoria',
         'ConteudoProcesso',
         'Documento',
@@ -256,6 +258,7 @@ describe('Operação no PostgreSQL', () => {
         'EventoAuditoria',
         'JobIngestao',
         'MovimentacaoProcesso',
+        'PassoAtendimento',
         'PendenciaProcesso',
         'Processo',
         'RecebimentoChatbot',
@@ -264,6 +267,7 @@ describe('Operação no PostgreSQL', () => {
         'RequisitoDocumental',
         'Servico',
         'ServicoCategoria',
+        'SigiloAtendimento',
         'TrechoDocumento',
         'UsoOpenAi',
         'User',

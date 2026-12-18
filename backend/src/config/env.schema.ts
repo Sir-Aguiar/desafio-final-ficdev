@@ -59,6 +59,11 @@ export const envSchema = z
     BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
     BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
     PGPASSWORD: z.string().min(1).optional(),
+    // Replay do atendimento: desliga só a gravação da trilha; o atendimento não muda.
+    TRILHA_ATIVA: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((valor) => valor === 'true'),
     PORT: z
       .string()
       .trim()

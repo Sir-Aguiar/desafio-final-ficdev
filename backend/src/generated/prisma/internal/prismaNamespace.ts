@@ -418,7 +418,11 @@ export const ModelName = {
   Anexo: 'Anexo',
   AcessoAnexo: 'AcessoAnexo',
   UsoOpenAi: 'UsoOpenAi',
-  EntregaWhatsapp: 'EntregaWhatsapp'
+  EntregaWhatsapp: 'EntregaWhatsapp',
+  PassoAtendimento: 'PassoAtendimento',
+  AtendimentoTrilha: 'AtendimentoTrilha',
+  SigiloAtendimento: 'SigiloAtendimento',
+  AcessoReplay: 'AcessoReplay'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -434,7 +438,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi" | "entregaWhatsapp"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi" | "entregaWhatsapp" | "passoAtendimento" | "atendimentoTrilha" | "sigiloAtendimento" | "acessoReplay"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2066,6 +2070,302 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    PassoAtendimento: {
+      payload: Prisma.$PassoAtendimentoPayload<ExtArgs>
+      fields: Prisma.PassoAtendimentoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PassoAtendimentoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PassoAtendimentoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        findFirst: {
+          args: Prisma.PassoAtendimentoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PassoAtendimentoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        findMany: {
+          args: Prisma.PassoAtendimentoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>[]
+        }
+        create: {
+          args: Prisma.PassoAtendimentoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        createMany: {
+          args: Prisma.PassoAtendimentoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PassoAtendimentoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>[]
+        }
+        delete: {
+          args: Prisma.PassoAtendimentoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        update: {
+          args: Prisma.PassoAtendimentoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        deleteMany: {
+          args: Prisma.PassoAtendimentoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PassoAtendimentoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PassoAtendimentoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>[]
+        }
+        upsert: {
+          args: Prisma.PassoAtendimentoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PassoAtendimentoPayload>
+        }
+        aggregate: {
+          args: Prisma.PassoAtendimentoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePassoAtendimento>
+        }
+        groupBy: {
+          args: Prisma.PassoAtendimentoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PassoAtendimentoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PassoAtendimentoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PassoAtendimentoCountAggregateOutputType> | number
+        }
+      }
+    }
+    AtendimentoTrilha: {
+      payload: Prisma.$AtendimentoTrilhaPayload<ExtArgs>
+      fields: Prisma.AtendimentoTrilhaFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AtendimentoTrilhaFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AtendimentoTrilhaFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        findFirst: {
+          args: Prisma.AtendimentoTrilhaFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AtendimentoTrilhaFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        findMany: {
+          args: Prisma.AtendimentoTrilhaFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>[]
+        }
+        create: {
+          args: Prisma.AtendimentoTrilhaCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        createMany: {
+          args: Prisma.AtendimentoTrilhaCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AtendimentoTrilhaCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>[]
+        }
+        delete: {
+          args: Prisma.AtendimentoTrilhaDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        update: {
+          args: Prisma.AtendimentoTrilhaUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        deleteMany: {
+          args: Prisma.AtendimentoTrilhaDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AtendimentoTrilhaUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AtendimentoTrilhaUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>[]
+        }
+        upsert: {
+          args: Prisma.AtendimentoTrilhaUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AtendimentoTrilhaPayload>
+        }
+        aggregate: {
+          args: Prisma.AtendimentoTrilhaAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAtendimentoTrilha>
+        }
+        groupBy: {
+          args: Prisma.AtendimentoTrilhaGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AtendimentoTrilhaGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AtendimentoTrilhaCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AtendimentoTrilhaCountAggregateOutputType> | number
+        }
+      }
+    }
+    SigiloAtendimento: {
+      payload: Prisma.$SigiloAtendimentoPayload<ExtArgs>
+      fields: Prisma.SigiloAtendimentoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SigiloAtendimentoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SigiloAtendimentoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        findFirst: {
+          args: Prisma.SigiloAtendimentoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SigiloAtendimentoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        findMany: {
+          args: Prisma.SigiloAtendimentoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>[]
+        }
+        create: {
+          args: Prisma.SigiloAtendimentoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        createMany: {
+          args: Prisma.SigiloAtendimentoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SigiloAtendimentoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>[]
+        }
+        delete: {
+          args: Prisma.SigiloAtendimentoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        update: {
+          args: Prisma.SigiloAtendimentoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        deleteMany: {
+          args: Prisma.SigiloAtendimentoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SigiloAtendimentoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SigiloAtendimentoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>[]
+        }
+        upsert: {
+          args: Prisma.SigiloAtendimentoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SigiloAtendimentoPayload>
+        }
+        aggregate: {
+          args: Prisma.SigiloAtendimentoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSigiloAtendimento>
+        }
+        groupBy: {
+          args: Prisma.SigiloAtendimentoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SigiloAtendimentoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SigiloAtendimentoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SigiloAtendimentoCountAggregateOutputType> | number
+        }
+      }
+    }
+    AcessoReplay: {
+      payload: Prisma.$AcessoReplayPayload<ExtArgs>
+      fields: Prisma.AcessoReplayFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AcessoReplayFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AcessoReplayFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        findFirst: {
+          args: Prisma.AcessoReplayFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AcessoReplayFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        findMany: {
+          args: Prisma.AcessoReplayFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>[]
+        }
+        create: {
+          args: Prisma.AcessoReplayCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        createMany: {
+          args: Prisma.AcessoReplayCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AcessoReplayCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>[]
+        }
+        delete: {
+          args: Prisma.AcessoReplayDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        update: {
+          args: Prisma.AcessoReplayUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        deleteMany: {
+          args: Prisma.AcessoReplayDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AcessoReplayUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AcessoReplayUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>[]
+        }
+        upsert: {
+          args: Prisma.AcessoReplayUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AcessoReplayPayload>
+        }
+        aggregate: {
+          args: Prisma.AcessoReplayAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAcessoReplay>
+        }
+        groupBy: {
+          args: Prisma.AcessoReplayGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AcessoReplayGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AcessoReplayCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AcessoReplayCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2474,6 +2774,79 @@ export const EntregaWhatsappScalarFieldEnum = {
 } as const
 
 export type EntregaWhatsappScalarFieldEnum = (typeof EntregaWhatsappScalarFieldEnum)[keyof typeof EntregaWhatsappScalarFieldEnum]
+
+
+export const PassoAtendimentoScalarFieldEnum = {
+  id: 'id',
+  chave: 'chave',
+  atendimentoRef: 'atendimentoRef',
+  sequencia: 'sequencia',
+  ocorridoEm: 'ocorridoEm',
+  duracaoMs: 'duracaoMs',
+  canal: 'canal',
+  origem: 'origem',
+  no: 'no',
+  macroetapa: 'macroetapa',
+  passoAntes: 'passoAntes',
+  passoDepois: 'passoDepois',
+  decisao: 'decisao',
+  ferramenta: 'ferramenta',
+  motor: 'motor',
+  resultado: 'resultado',
+  tentativa: 'tentativa',
+  tentativaMaximo: 'tentativaMaximo',
+  codigoErro: 'codigoErro',
+  fontes: 'fontes',
+  referencias: 'referencias',
+  versaoFluxo: 'versaoFluxo',
+  fluxo: 'fluxo',
+  desfecho: 'desfecho',
+  processoId: 'processoId',
+  modelo: 'modelo',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
+  custoUsd: 'custoUsd'
+} as const
+
+export type PassoAtendimentoScalarFieldEnum = (typeof PassoAtendimentoScalarFieldEnum)[keyof typeof PassoAtendimentoScalarFieldEnum]
+
+
+export const AtendimentoTrilhaScalarFieldEnum = {
+  atendimentoRef: 'atendimentoRef',
+  canal: 'canal',
+  iniciadoEm: 'iniciadoEm',
+  ultimoEm: 'ultimoEm',
+  passos: 'passos',
+  falhas: 'falhas',
+  tentativas: 'tentativas',
+  fluxo: 'fluxo',
+  desfecho: 'desfecho',
+  processoId: 'processoId',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
+  custoUsd: 'custoUsd'
+} as const
+
+export type AtendimentoTrilhaScalarFieldEnum = (typeof AtendimentoTrilhaScalarFieldEnum)[keyof typeof AtendimentoTrilhaScalarFieldEnum]
+
+
+export const SigiloAtendimentoScalarFieldEnum = {
+  atendimentoRef: 'atendimentoRef',
+  canal: 'canal',
+  marcadoEm: 'marcadoEm'
+} as const
+
+export type SigiloAtendimentoScalarFieldEnum = (typeof SigiloAtendimentoScalarFieldEnum)[keyof typeof SigiloAtendimentoScalarFieldEnum]
+
+
+export const AcessoReplayScalarFieldEnum = {
+  id: 'id',
+  usuarioRef: 'usuarioRef',
+  atendimentoRef: 'atendimentoRef',
+  em: 'em'
+} as const
+
+export type AcessoReplayScalarFieldEnum = (typeof AcessoReplayScalarFieldEnum)[keyof typeof AcessoReplayScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2947,6 +3320,10 @@ export type GlobalOmitConfig = {
   acessoAnexo?: Prisma.AcessoAnexoOmit
   usoOpenAi?: Prisma.UsoOpenAiOmit
   entregaWhatsapp?: Prisma.EntregaWhatsappOmit
+  passoAtendimento?: Prisma.PassoAtendimentoOmit
+  atendimentoTrilha?: Prisma.AtendimentoTrilhaOmit
+  sigiloAtendimento?: Prisma.SigiloAtendimentoOmit
+  acessoReplay?: Prisma.AcessoReplayOmit
 }
 
 /* Types for Logging */

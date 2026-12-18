@@ -72,7 +72,11 @@ export const ModelName = {
   Anexo: 'Anexo',
   AcessoAnexo: 'AcessoAnexo',
   UsoOpenAi: 'UsoOpenAi',
-  EntregaWhatsapp: 'EntregaWhatsapp'
+  EntregaWhatsapp: 'EntregaWhatsapp',
+  PassoAtendimento: 'PassoAtendimento',
+  AtendimentoTrilha: 'AtendimentoTrilha',
+  SigiloAtendimento: 'SigiloAtendimento',
+  AcessoReplay: 'AcessoReplay'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -460,6 +464,79 @@ export const EntregaWhatsappScalarFieldEnum = {
 } as const
 
 export type EntregaWhatsappScalarFieldEnum = (typeof EntregaWhatsappScalarFieldEnum)[keyof typeof EntregaWhatsappScalarFieldEnum]
+
+
+export const PassoAtendimentoScalarFieldEnum = {
+  id: 'id',
+  chave: 'chave',
+  atendimentoRef: 'atendimentoRef',
+  sequencia: 'sequencia',
+  ocorridoEm: 'ocorridoEm',
+  duracaoMs: 'duracaoMs',
+  canal: 'canal',
+  origem: 'origem',
+  no: 'no',
+  macroetapa: 'macroetapa',
+  passoAntes: 'passoAntes',
+  passoDepois: 'passoDepois',
+  decisao: 'decisao',
+  ferramenta: 'ferramenta',
+  motor: 'motor',
+  resultado: 'resultado',
+  tentativa: 'tentativa',
+  tentativaMaximo: 'tentativaMaximo',
+  codigoErro: 'codigoErro',
+  fontes: 'fontes',
+  referencias: 'referencias',
+  versaoFluxo: 'versaoFluxo',
+  fluxo: 'fluxo',
+  desfecho: 'desfecho',
+  processoId: 'processoId',
+  modelo: 'modelo',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
+  custoUsd: 'custoUsd'
+} as const
+
+export type PassoAtendimentoScalarFieldEnum = (typeof PassoAtendimentoScalarFieldEnum)[keyof typeof PassoAtendimentoScalarFieldEnum]
+
+
+export const AtendimentoTrilhaScalarFieldEnum = {
+  atendimentoRef: 'atendimentoRef',
+  canal: 'canal',
+  iniciadoEm: 'iniciadoEm',
+  ultimoEm: 'ultimoEm',
+  passos: 'passos',
+  falhas: 'falhas',
+  tentativas: 'tentativas',
+  fluxo: 'fluxo',
+  desfecho: 'desfecho',
+  processoId: 'processoId',
+  tokensEntrada: 'tokensEntrada',
+  tokensSaida: 'tokensSaida',
+  custoUsd: 'custoUsd'
+} as const
+
+export type AtendimentoTrilhaScalarFieldEnum = (typeof AtendimentoTrilhaScalarFieldEnum)[keyof typeof AtendimentoTrilhaScalarFieldEnum]
+
+
+export const SigiloAtendimentoScalarFieldEnum = {
+  atendimentoRef: 'atendimentoRef',
+  canal: 'canal',
+  marcadoEm: 'marcadoEm'
+} as const
+
+export type SigiloAtendimentoScalarFieldEnum = (typeof SigiloAtendimentoScalarFieldEnum)[keyof typeof SigiloAtendimentoScalarFieldEnum]
+
+
+export const AcessoReplayScalarFieldEnum = {
+  id: 'id',
+  usuarioRef: 'usuarioRef',
+  atendimentoRef: 'atendimentoRef',
+  em: 'em'
+} as const
+
+export type AcessoReplayScalarFieldEnum = (typeof AcessoReplayScalarFieldEnum)[keyof typeof AcessoReplayScalarFieldEnum]
 
 
 export const SortOrder = {
