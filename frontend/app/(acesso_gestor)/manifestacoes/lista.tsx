@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PainelIncorporado } from "@/components/gestor/PainelIncorporado";
 import { SeloDeStatus } from "@/components/gestor/SeloDeStatus";
+import { SeloIncompleto } from "@/components/gestor/SeloIncompleto";
 import { LegendaDeStatus } from "@/components/gestor/LegendaDeStatus";
 import { estiloDoEstado, rotulosDeFiltro, triagemDeStatus } from "@/components/gestor/status";
 import {
@@ -238,6 +239,7 @@ export function ListaDeItens() {
                                 estilo={triagemDeStatus[item.resultadoTriagem]}
                               />
                             )}
+                            <SeloIncompleto informacoesIncompletas={item.informacoesIncompletas} />
                           </div>
                         </TableCell>
                         <TableCell align="right">

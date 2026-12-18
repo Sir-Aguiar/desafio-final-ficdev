@@ -27,6 +27,7 @@ export type ResumoDaSolicitacao = {
   situacao: Situacao;
   estado?: string;
   resultadoTriagem: "VIAVEL" | "NAO_VIAVEL" | null;
+  informacoesIncompletas: boolean;
 };
 
 export class SemSessao extends Error {}
@@ -72,7 +73,8 @@ function resumoDaResposta(valor: unknown): ResumoDaSolicitacao {
     valor.resultadoTriagem === "VIAVEL" || valor.resultadoTriagem === "NAO_VIAVEL"
       ? valor.resultadoTriagem
       : null;
-  return { id, protocolo, cenario, tipo, municipio, abertoEm, situacao, estado, resultadoTriagem };
+  const informacoesIncompletas = valor.informacoesIncompletas === true;
+  return { id, protocolo, cenario, tipo, municipio, abertoEm, situacao, estado, resultadoTriagem, informacoesIncompletas };
 }
 
 async function chamar(caminho: string) {

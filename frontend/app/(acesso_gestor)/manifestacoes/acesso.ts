@@ -42,9 +42,16 @@ export type ResumoDoItem = {
   abertoEm: string;
   situacao: Situacao;
   resultadoTriagem: "VIAVEL" | "NAO_VIAVEL" | null;
+  informacoesIncompletas?: boolean;
 };
 
 export type Item = ResumoDoItem & {
+  preVeredito?: Veredito | null;
+  analise?: string | null;
+  fontes?: FonteDoPreVeredito[];
+  motivosIncompletosTexto?: string[];
+  preVereditoPendente?: boolean;
+  confirmacao?: ConfirmacaoDoVeredito | null;
   complementos: {
     orientacao: string;
     resposta: string | null;
@@ -104,6 +111,46 @@ export type Item = ResumoDoItem & {
 
 export class SemSessao extends Error {}
 
+/** Falha HTTP do servidor, com o código para tratar 409 e 422. */
+export class ErroApi extends Error {
+  constructor(
+    mensagem: string,
+    readonly status: number,
+  ) {
+    super(mensagem);
+  }
+}
+
+export type EsferaDaFonte = "ESTADUAL" | "NACIONAL" | "NAO_INFORMADA";
+
+export type FonteDoPreVeredito = {
+  documentoId: string;
+  titulo: string;
+  esfera: EsferaDaFonte;
+};
+
+export type ConfirmacaoDoVeredito = {
+  veredito: Veredito;
+  analise: string | null;
+  justificativa: string | null;
+  confirmadoPor: string | null;
+  confirmadoEm: string;
+};
+
+export type OrigemDaMinuta = "IA" | "GESTOR" | null;
+
+export type VersaoDaMinuta = {
+  numero: number;
+  autor: string | null;
+  origem: OrigemDaMinuta;
+  criadaEm: string;
+  decisao: string | null;
+  publicadaEm: string | null;
+  conteudo?: string;
+};
+
+export type RespostaDaMinuta = VersaoDaMinuta & { itemVersao: number };
+
 async function chamar(caminho: string, metodo = "GET", corpo?: object) {
   const resposta = await fetch(`/api/node/painel/${caminho}`, {
     method: metodo,
@@ -120,10 +167,14 @@ async function chamar(caminho: string, metodo = "GET", corpo?: object) {
   }
   if (!resposta.ok) {
     const falha = (await resposta.json().catch(() => null)) as {
+      message?: string | string[];
       error?: { message?: string };
     } | null;
-    throw new Error(
-      falha?.error?.message ?? "Não foi possível concluir. Tente de novo.",
+    const bruta = falha?.error?.message ?? falha?.message;
+    const mensagem = Array.isArray(bruta) ? bruta.join(" ") : bruta;
+    throw new ErroApi(
+      mensagem || "Não foi possível concluir. Tente de novo.",
+      resposta.status,
     );
   }
   return resposta;
@@ -273,4 +324,53 @@ export async function reprocessarAnexo(id: string): Promise<void> {
 
 export async function apagarAnexo(id: string): Promise<void> {
   await chamar(`anexos/${encodeURIComponent(id)}`, "DELETE");
+}
+
+const base = (id: string) => `itens/${encodeURIComponent(id)}`;
+
+export async function salvarMinuta(
+  item: Pick<Item, "id" | "versao">,
+  texto: string,
+): Promise<RespostaDaMinuta> {
+  return (
+    await chamar(`${base(item.id)}/minuta`, "PUT", { versao: item.versao, texto })
+  ).json();
+}
+
+export async function listarVersoesDaMinuta(id: string): Promise<VersaoDaMinuta[]> {
+  return (await chamar(`${base(id)}/minuta/versoes`)).json();
+}
+
+export async function buscarVersaoDaMinuta(
+  id: string,
+  numero: number,
+): Promise<VersaoDaMinuta> {
+  return (await chamar(`${base(id)}/minuta/versoes/${numero}`)).json();
+}
+
+export async function restaurarOriginalDaMinuta(
+  item: Pick<Item, "id" | "versao">,
+): Promise<RespostaDaMinuta> {
+  return (
+    await chamar(`${base(item.id)}/minuta/restaurar-original`, "POST", {
+      versao: item.versao,
+    })
+  ).json();
+}
+
+export async function confirmarVeredito(
+  item: Pick<Item, "id" | "versao">,
+  dados: {
+    veredito: Veredito;
+    analise?: string;
+    justificativa?: string;
+    frase: string;
+  },
+): Promise<Item> {
+  return (
+    await chamar(`${base(item.id)}/veredito/confirmar`, "POST", {
+      versao: item.versao,
+      ...dados,
+    })
+  ).json();
 }
