@@ -212,7 +212,9 @@ describe('conversa sem menu (WF-06)', () => {
   it('saúda com o aviso e sem menu', async () => {
     const resposta = await montar().enviar('oi');
     expect(resposta).toContain('Como posso ajudar?');
-    expect(resposta).toContain('dados fictícios');
+    expect(resposta).toContain('assistente virtual');
+    expect(resposta).toContain('OpenAI');
+    expect(resposta).not.toMatch(/prot[oó]tipo|fict[ií]c|homologa/i);
     expect(resposta).not.toContain('1.');
   });
 
@@ -362,6 +364,7 @@ describe('conversa sem menu (WF-06)', () => {
         'uso contínuo',
         'Maria Teste',
         'sim',
+        'pular',
         'não',
       ),
     ).resolves.toContain('Nada foi registrado');
@@ -557,14 +560,16 @@ describe('triagem com contato (E1.1)', () => {
     );
     await expect(
       conversar('sim', 'inicial', 'Sinop', 'Exemplol', 'uso contínuo'),
-    ).resolves.toContain('somente dados fictícios'.slice(8));
+    ).resolves.toContain('área da secretaria');
     await expect(conversar('não sei')).resolves.toContain('nome da pessoa');
     await expect(conversar('123')).resolves.toContain('nome da pessoa');
     await expect(conversar('Maria Teste')).resolves.toContain('destino-a');
     expect(redis.dados.get('chatbot:wa:conversa:a')).not.toContain(
       '"telefone":"destino-a"',
     );
-    const resumo = await conversar('sim');
+    await expect(conversar('sim')).resolves.toContain('documento de apoio');
+    const resumo = await conversar('pular');
+    expect(resumo).toContain('Documento de apoio: pendente');
     expect(resumo).toContain('Nome: Maria Teste');
     expect(resumo).toContain('Telefone: destino-a');
     expect(itens.registrar).not.toHaveBeenCalled();
@@ -586,6 +591,9 @@ describe('triagem com contato (E1.1)', () => {
     await expect(conversar('9999-0000')).resolves.toContain('com DDD');
     await expect(conversar('sim')).resolves.toContain('com DDD');
     await expect(conversar('(65) 99999-0000')).resolves.toContain(
+      'documento de apoio',
+    );
+    await expect(conversar('pular')).resolves.toContain(
       'Telefone: 65999990000',
     );
   });
@@ -606,6 +614,7 @@ describe('triagem com contato (E1.1)', () => {
       'uso contínuo',
       'Maria Teste',
       '1',
+      'pular',
       '1',
     ])
       resposta = await servico.responder(
@@ -679,9 +688,10 @@ describe('QA E1.1: defeitos corrigidos', () => {
       'Pessoa Fictícia',
       'sim, pode usar',
       'sim',
+      'pular',
     );
 
-    expect(resposta).toContain('Posso registrar?');
+    expect(resposta).toContain('Confira:');
   });
 });
 
@@ -695,9 +705,9 @@ describe('cenários da Parte 3', () => {
     const { conversar, itens } = montar();
     await expect(conversar(pedido, 'sim', 'sim')).resolves.toContain(pergunta);
     await conversar('não sei', 'Sinop', 'item fictício', 'situação fictícia');
-    await expect(conversar('Pessoa Fictícia', 'sim', 'sim')).resolves.toContain(
-      'MT-ABC',
-    );
+    await expect(
+      conversar('Pessoa Fictícia', 'sim', 'pular', 'sim'),
+    ).resolves.toContain('MT-ABC');
     expect(itens.registrar).toHaveBeenCalledWith(
       expect.objectContaining({
         cenario,

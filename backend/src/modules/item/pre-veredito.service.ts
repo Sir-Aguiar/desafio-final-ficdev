@@ -69,7 +69,10 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
     let trechos: { titulo: string; texto: string }[] = [];
     // Denúncia: sem busca e sem IA. Só o motor local (motivo f).
     // SES04 sem encaminhamento: retido, sem busca nem IA (motivo g).
-    const retido = item.solicitacao && item.encaminhamento === false;
+    const retido =
+      item.solicitacao &&
+      item.exigeEncaminhamento &&
+      item.encaminhamento === false;
     if (!item.denuncia && !retido) {
       try {
         // Consulta montada de dados estruturados (nunca do relato), sem o
@@ -111,6 +114,7 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
       detalhe: item.detalhe,
       indicacao: item.indicacao,
       encaminhamento: item.encaminhamento,
+      exigeEncaminhamento: item.exigeEncaminhamento,
       fontes,
     };
     let pre = motorLocal(entrada, agora);
@@ -126,7 +130,7 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
         cenario: item.rotulo,
         detalhe: item.detalhe ?? '',
         indicacao:
-          item.encaminhamento === true
+          item.exigeEncaminhamento && item.encaminhamento === true
             ? 'Encaminhamento médico anexado'
             : (item.indicacao ?? ''),
         trechos,

@@ -230,7 +230,7 @@ export class WhatsappController {
     const versao = this.env.get('WA_GRAPH_VERSION');
     if (!segredo || !chaveSessao || !hmlKey || !versao) {
       throw new ServiceUnavailableException(
-        'Canal de homologação ainda não configurado.',
+        'O serviço está temporariamente indisponível.',
       );
     }
     if (
@@ -246,7 +246,7 @@ export class WhatsappController {
       await this.canal.credenciais();
     if (!phoneId || !acesso) {
       throw new ServiceUnavailableException(
-        'Canal de homologação ainda não configurado.',
+        'O serviço está temporariamente indisponível.',
       );
     }
     const payload = lote.safeParse(req.body);

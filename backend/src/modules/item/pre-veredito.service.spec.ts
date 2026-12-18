@@ -11,10 +11,17 @@ const item = {
   rotulo: 'Medicamento de alto custo',
   detalhe: 'Exemplol',
   indicacao: 'Inicial',
+  encaminhamento: null as boolean | null,
+  exigeEncaminhamento: false,
 };
 
 function montar(
-  opcoes: { ia?: boolean; denuncia?: boolean; encaminhamento?: boolean } = {},
+  opcoes: {
+    ia?: boolean;
+    denuncia?: boolean;
+    encaminhamento?: boolean;
+    outro?: boolean;
+  } = {},
 ) {
   const gravados: { pre: PreVeredito; falha: boolean }[] = [];
   const repo = {
@@ -22,7 +29,8 @@ function montar(
       ...item,
       denuncia: !!opcoes.denuncia,
       ...(opcoes.encaminhamento !== undefined && {
-        servicoCodigo: 'SES04',
+        servicoCodigo: opcoes.outro ? 'SES01' : 'SES04',
+        exigeEncaminhamento: !opcoes.outro,
         encaminhamento: opcoes.encaminhamento,
       }),
     })),
@@ -148,6 +156,27 @@ describe('PreVereditoService', () => {
     });
     expect(ia.preVeredito.mock.calls[0]![0]).toMatchObject({
       indicacao: 'Encaminhamento médico anexado',
+    });
+  });
+
+  it('demais cenários sem documento de apoio: gera com IA, sem reter, e marca o motivo h', async () => {
+    const { servico, gravados, rag, ia } = montar({
+      ia: true,
+      encaminhamento: false,
+      outro: true,
+    });
+    await servico.gerar('id');
+    expect(rag.buscar).toHaveBeenCalled();
+    expect(ia.preVeredito.mock.calls[0]![0]).toMatchObject({
+      indicacao: 'Inicial',
+    });
+    expect(gravados[0]).toMatchObject({
+      falha: false,
+      pre: {
+        sugestao: 'VIAVEL',
+        informacoes_incompletas: true,
+        motivos_incompletos: ['h'],
+      },
     });
   });
 });

@@ -55,6 +55,21 @@ def textos(at):
 
 
 class App(unittest.TestCase):
+    def test_avisos_tratam_o_chat_como_producao_e_mantem_a_transparencia(self):
+        with tela(), digitar(None), gravar(None):
+            at = abrir()
+        legendas = " ".join(c.value for c in at.caption)
+        for proibido in ("protótipo", "prototipo", "fictício", "ficticio", "homologação"):
+            self.assertNotIn(proibido, legendas.lower())
+        for mantido in ("assistente virtual", "OpenAI", "192", "190", "denúncia", "15 minutos"):
+            self.assertIn(mantido, legendas)
+
+    def test_anexo_fica_habilitado_em_qualquer_etapa_para_o_documento_de_apoio(self):
+        with tela(), gravar(None), mock.patch("streamlit.chat_input", return_value=None) as entrada:
+            abrir()
+        self.assertTrue(entrada.call_args.kwargs.get("accept_file"))
+        self.assertIn("png", [e.lower().lstrip(".") for e in entrada.call_args.kwargs.get("file_type", [])])
+
     def test_gravacao_vira_mensagem_com_o_texto_entendido(self):
         with tela() as gravar_historico, digitar(None), gravar(None, Arquivo("audio/wav", b"RIFF")), mock.patch(
             "cliente.enviar_audio", return_value=("Resposta", "quero consulta", False)

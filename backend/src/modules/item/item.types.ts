@@ -66,10 +66,12 @@ export type ItemDetalhe = ItemResumo & {
     titulo: string;
     esfera: 'ESTADUAL' | 'NACIONAL' | 'NAO_INFORMADA';
   }[];
-  motivosIncompletos: ('a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g')[];
+  motivosIncompletos: ('a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h')[];
   motivosIncompletosTexto: string[];
   /** SES04: há imagem de encaminhamento anexada? `null` nos demais cenários. */
   encaminhamentoAnexado: boolean | null;
+  /** Há imagem de documento de apoio anexada? `null` em manifestação. */
+  documentoApoioAnexado: boolean | null;
   /** Aviso ao gestor enquanto a SES04 está sem encaminhamento; `null` caso contrário. */
   avisoSemEncaminhamento: string | null;
   /** Ainda sem pré-veredito e com tentativas restantes. */
@@ -128,8 +130,10 @@ export type DadosPreVeredito = {
   rotulo: string;
   detalhe: string | null;
   indicacao: string | null;
-  /** SES04: há encaminhamento anexado? `null` nos demais cenários. */
+  /** Há documento de apoio anexado? `null` em manifestação. */
   encaminhamento: boolean | null;
+  /** SES04: sem anexo o pré-veredito fica retido (motivo g). */
+  exigeEncaminhamento: boolean;
 };
 export type ConfirmarVeredito = {
   versao: number;

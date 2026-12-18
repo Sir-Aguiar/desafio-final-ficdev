@@ -1,4 +1,4 @@
-// Testes da SES04 no WF-06 (Parte 11, fatia 1B, integração). Rodar: node --test n8n/testes/wf06.ses04.test.mjs
+// Testes do documento de apoio (SES04 e demais solicitações) no WF-06 (Parte 11). Rodar: node --test n8n/testes/wf06.ses04.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,9 +7,9 @@ const wf = JSON.parse(readFileSync(new URL('../workflows/WF-06.json', import.met
 const codigo = wf.nodes.find((n) => n.name === 'Aplicar regras').parameters.jsCode;
 const TIPOS = { solicitacao: ['Inicial', 'Renovação'], manifestacao: ['Reclamação', 'Elogio'] };
 const CENARIOS = {
-  medicamento: { rotulo: 'Medicamento', indicacao: 'Tipo', detalhe: 'Medicamento', perguntaDetalhe: 'Qual medicamento?' },
-  consulta: { rotulo: 'Consulta', indicacao: 'Tipo', detalhe: 'Especialidade', perguntaDetalhe: 'Qual especialidade?' },
-  exame: { rotulo: 'Exame', indicacao: 'Indicado', detalhe: 'Exame', perguntaDetalhe: 'Qual exame?', perguntaIndicacao: 'O médico indicou o exame?' },
+  medicamento: { rotulo: 'Medicamento', indicacao: 'Tipo', detalhe: 'Medicamento', perguntaDetalhe: 'Qual medicamento?', documentoApoio: { rotulo: 'receita, laudo ou LME', pergunta: 'Você tem a receita, o laudo ou o LME? Se existir, pode ser também uma decisão judicial. Responda "pular" ou "não tenho".' } },
+  consulta: { rotulo: 'Consulta', indicacao: 'Tipo', detalhe: 'Especialidade', perguntaDetalhe: 'Qual especialidade?', documentoApoio: { rotulo: 'encaminhamento médico', pergunta: 'Você tem o documento de encaminhamento médico? Se existir, pode ser também uma decisão judicial. Responda "pular" ou "não tenho".' } },
+  exame: { rotulo: 'Exame', indicacao: 'Indicado', detalhe: 'Exame', perguntaDetalhe: 'Qual exame?', perguntaIndicacao: 'O médico indicou o exame?', documentoApoio: { rotulo: 'pedido médico', pergunta: 'Você tem o pedido médico do exame? Se existir, pode ser também uma decisão judicial. Responda "pular" ou "não tenho".' } },
 };
 
 function regras(conversa, texto) {
@@ -30,11 +30,22 @@ test('tipo: cenário com perguntaIndicacao continua sim/não/não sei', () => {
   assert.equal(s.conversa.tipo, 'Não sei');
 });
 
-test('telefone na SES04 leva ao passo encaminhamento; nos outros, ao resumo', () => {
-  const a = regras({ ...base, passo: 'telefone', cenario: 'consulta' }, '65 99999-0000');
-  assert.equal(a.conversa.passo, 'encaminhamento');
+test('telefone leva ao passo encaminhamento (documento de apoio) em todo cenário, com a pergunta do cenário', () => {
+  for (const cenario of ['medicamento', 'consulta', 'exame']) {
+    const a = regras({ ...base, passo: 'telefone', cenario }, '65 99999-0000');
+    assert.equal(a.conversa.passo, 'encaminhamento', cenario);
+  }
   const b = regras({ ...base, passo: 'telefone', cenario: 'exame' }, '65 99999-0000');
-  assert.equal(b.conversa.passo, 'resumo');
+  assert.match(b.resposta, /pedido médico do exame/);
+  assert.match(b.resposta, /decisão judicial/);
+});
+
+test('resumo dos demais cenários mostra Documento de apoio: anexado|pendente', () => {
+  const c = { ...base, cenario: 'exame', tipo: 'Sim', municipio: 'Sinop', medicamento: 'RX', texto: 'x', nome: 'A' };
+  const ir = (enc) => regras({ ...c, passo: 'telefone', encaminhamento: enc }, '65999990000');
+  assert.match(ir('anexado').resposta, /Documento de apoio: anexado/);
+  assert.match(ir('pendente').resposta, /Documento de apoio: pendente/);
+  assert.doesNotMatch(ir('pendente').resposta, /Encaminhamento anexado/);
 });
 
 test('passo encaminhamento preserva conversa.encaminhamento', () => {

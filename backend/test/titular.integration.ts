@@ -227,6 +227,7 @@ describe('Titular com CPF cifrado no PostgreSQL e no Redis', () => {
       `motivo, meu cpf é ${DIGITOS}`,
       'Maria Fictícia',
       '1',
+      'pular',
       '1',
     );
     expect(resposta).toContain('MT-');

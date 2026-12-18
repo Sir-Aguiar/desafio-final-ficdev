@@ -445,6 +445,106 @@ describe('SES04: encaminhamento anexado antes do pré-veredito (F-121)', () => {
     });
   });
 
+  describe.each([
+    ['SES01', '1', '1', 'whatsapp'],
+    ['SES05', '3', 'sim', 'web'],
+    ['SES06', '4', 'sim', 'whatsapp'],
+    ['SES08', '5', 'sim', 'web'],
+  ] as const)('documento de apoio na %s (%s)', (codigo, opcao, tipo, canal) => {
+    beforeAll(async () => {
+      const catalogo = modulo.get(CatalogoRepository);
+      const servico = await catalogo.criar({
+        codigo,
+        nome: codigo,
+        descricao: 'Dados sintéticos',
+      });
+      await catalogo.configurarCategoria({
+        servicoId: servico.id,
+        categoria: 'SOLICITACOES',
+        ativo: true,
+        acoes: ['ABRIR'],
+      });
+    });
+
+    const ate = (sessao: string) =>
+      conversar(
+        canal,
+        sessao,
+        'menu',
+        '2',
+        opcao,
+        '1',
+        CPF,
+        tipo,
+        'Sinop',
+        'item fictício',
+        'motivo fictício',
+        'Maria Fictícia',
+        '65999990000',
+      );
+
+    it('"pular": registra, o pré-veredito sai com o motivo h e a confirmação do gestor não é bloqueada', async () => {
+      const doc = await prisma.documento.create({
+        data: {
+          titulo: 'Protocolo estadual fictício',
+          tipo: 'NORMA',
+          servicoId: (
+            await prisma.servico.findFirstOrThrow({ where: { codigo } })
+          ).id,
+          autor: 'SES-MT',
+          tags: ['estadual'],
+          modeloEmbedding: 'text-embedding-3-small',
+          chaveArquivo: randomUUID(),
+          nomeArquivo: 'x.txt',
+          mimeType: 'text/plain',
+          tamanhoBytes: 10,
+        },
+      });
+      rag.buscar.mockResolvedValue({
+        trechos: [{ texto: 'Regra.', titulo: doc.titulo, documentoId: doc.id }],
+      });
+      const sessao = randomUUID();
+      const pedido = await ate(sessao);
+      expect(pedido).toContain('decisão judicial');
+      const resumo = await conversar(canal, sessao, 'pular');
+      expect(resumo).toContain('Documento de apoio: pendente');
+      expect(await conversar(canal, sessao, '1')).toContain('MT-');
+      expect(await conversa.lerMinuta(sessao)).toMatchObject({
+        indicacao: expect.stringContaining('pendente'),
+      });
+      const { id } = await processoDaSessao(sessao);
+      await pre.reprocessar(50);
+      const d = await itens.detalhar(id);
+      expect(d).toMatchObject({
+        informacoesIncompletas: true,
+        motivosIncompletos: ['h'],
+        documentoApoioAnexado: false,
+        encaminhamentoAnexado: null,
+        avisoSemEncaminhamento: null,
+      });
+      expect(d.preVeredito).not.toBeNull();
+      await itens.confirmarVeredito(
+        id,
+        { versao: d.versao, veredito: 'VIAVEL', frase: 'confirmo aptidão' },
+        await gestor(),
+      );
+    });
+
+    it('com a imagem: a ficha diz anexado e o motivo h não aparece', async () => {
+      const sessao = randomUUID();
+      await ate(sessao);
+      await enviarFoto(sessao);
+      const resumo = await conversar(canal, sessao, 'enviei');
+      expect(resumo).toContain('Documento de apoio: anexado');
+      expect(await conversar(canal, sessao, '1')).toContain('MT-');
+      const { id } = await processoDaSessao(sessao);
+      await pre.reprocessar(50);
+      const d = await itens.detalhar(id);
+      expect(d.motivosIncompletos).not.toContain('h');
+      expect(d).toMatchObject({ documentoApoioAnexado: true });
+    });
+  });
+
   it('o CPF não fica no banco (fora do Titular cifrado) nem no Redis, e o titular é achado só pelo hash', async () => {
     expect(levaCpf(await despejoDoBanco())).toBe(false);
     expect(levaCpf(await despejoDoRedis())).toBe(false);

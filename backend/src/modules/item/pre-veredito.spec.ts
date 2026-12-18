@@ -102,7 +102,7 @@ describe('pré-veredito local', () => {
   });
 
   describe('SES04: encaminhamento anexado (Parte 11)', () => {
-    const ses04 = { ...base, indicacao: 'Inicial' };
+    const ses04 = { ...base, indicacao: 'Inicial', exigeEncaminhamento: true };
 
     it('sem anexo: retido (sem veredito), motivo g e flag, mesmo com acervo completo (CA-CR-05)', () => {
       const entrada = { ...ses04, encaminhamento: false };
@@ -136,6 +136,30 @@ describe('pré-veredito local', () => {
       );
       expect(r.sugestao).toBe('NAO_VIAVEL');
       expect(r.motivos_incompletos).toEqual(['a']);
+    });
+
+    it('demais cenários: sem documento de apoio gera normalmente, com o motivo h e a flag', () => {
+      const r = motorLocal({ ...base, encaminhamento: false }, agora);
+      expect(r).toMatchObject({
+        sugestao: 'VIAVEL',
+        informacoes_incompletas: true,
+        motivos_incompletos: ['h'],
+      });
+      expect(podeUsarIa(['h'])).toBe(true);
+      const com = motorLocal({ ...base, encaminhamento: true }, agora);
+      expect(com).toMatchObject({
+        sugestao: 'VIAVEL',
+        informacoes_incompletas: false,
+        motivos_incompletos: [],
+      });
+    });
+
+    it('demais cenários: com documento, a resposta de indicação continua decidindo', () => {
+      const r = motorLocal(
+        { ...base, indicacao: 'Não', encaminhamento: true },
+        agora,
+      );
+      expect(r.sugestao).toBe('NAO_VIAVEL');
     });
 
     it('outros cenários e manifestação não são retidos (null)', () => {

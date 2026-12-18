@@ -52,7 +52,6 @@ import {
 
 // 24 h de prazo mais 24 h para o Redis apagar o que foi abandonado.
 const VALIDADE_SEGUNDOS = 48 * 60 * 60;
-const AVISO_PROTOTIPO = 'Este não é um protocolo oficial da SES.';
 
 // P-14 e P-15.
 const INATIVIDADE_MS = 10 * 60 * 1000;
@@ -110,7 +109,7 @@ const chaveDaUrgencia = (sessaoRef: string) =>
   `chatbot:wa:urgencia:${sessaoRef}`;
 
 const mensagemDeRegistro = (protocolo: string, fluxo?: string) =>
-  `Registrado. Protocolo: ${protocolo}\nUm servidor vai analisar. ${AVISO_PROTOTIPO}${
+  `Registrado. Protocolo: ${protocolo}\nUm servidor vai analisar.${
     fluxo === 'solicitacao' ? ` ${AVISO_TRIAGEM}` : ''
   }`;
 
@@ -566,7 +565,6 @@ export class ConversaService {
             'Esta resposta administrativa não garante atendimento nem substitui decisão oficial.',
           ]
         : []),
-      AVISO_PROTOTIPO,
     ].join('\n');
   }
 
@@ -673,7 +671,7 @@ export class ConversaService {
     const porta = portaDoCpf({ ...decisao.conversa, atualizadoEm: Date.now() });
     if (porta.resposta)
       return { conversa: porta.conversa, resposta: porta.resposta };
-    // Idem para o encaminhamento da SES04: o workflow não pula direto ao resumo.
+    // Idem para o documento de apoio: o workflow não pula direto ao resumo.
     const portaEnc = portaDoEncaminhamento(porta.conversa);
     const conversa = portaEnc.conversa;
     if (portaEnc.resposta) return { conversa, resposta: portaEnc.resposta };
@@ -899,7 +897,7 @@ export class ConversaService {
       await this.guardarMinuta(
         novo,
         protocolo,
-        novo.cenario && exigeEncaminhamento(novo.cenario)
+        novo.fluxo === 'solicitacao'
           ? await this.temEncaminhamentoDoItem(novo)
           : undefined,
       );
@@ -928,15 +926,13 @@ export class ConversaService {
     const dados = {
       protocolo,
       cenario: cenario.rotulo,
-      // SES04: a linha da indicação mostra o fato do anexo, não resposta do cidadão.
-      rotulo_indicacao:
-        encaminhamentoAnexado === undefined
-          ? rotuloDaIndicacao(novo.cenario ?? 'medicamento')
-          : 'Tipo; encaminhamento anexado',
-      indicacao:
-        encaminhamentoAnexado === undefined
-          ? novo.tipo
-          : `${novo.tipo}; ${encaminhamentoAnexado ? 'sim' : 'pendente'}`,
+      // A linha da indicação mostra o fato do anexo, não resposta do cidadão.
+      rotulo_indicacao: exigeEncaminhamento(novo.cenario ?? 'medicamento')
+        ? 'Tipo; encaminhamento anexado'
+        : `${rotuloDaIndicacao(novo.cenario ?? 'medicamento')}; documento de apoio`,
+      indicacao: exigeEncaminhamento(novo.cenario ?? 'medicamento')
+        ? `${novo.tipo}; ${encaminhamentoAnexado ? 'sim' : 'pendente'}`
+        : `${novo.tipo}; ${encaminhamentoAnexado ? 'anexado' : 'pendente'}`,
       municipio: novo.municipio,
       rotulo_detalhe: cenario.detalhe,
       detalhe: novo.medicamento!,

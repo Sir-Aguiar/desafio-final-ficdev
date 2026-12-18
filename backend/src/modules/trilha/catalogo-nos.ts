@@ -232,7 +232,7 @@ export const CATALOGOS: Record<string, CatalogoResposta> = {
       },
       {
         "no": "CS.PASSO.ENCAMINHAMENTO",
-        "rotulo": "Passo: Encaminhamento anexado (regra fixa, sem IA)",
+        "rotulo": "Passo: Documento de apoio (regra fixa, sem IA)",
         "macroetapa": "COLETA_DADOS",
         "origem": "BACKEND",
         "canal": null,

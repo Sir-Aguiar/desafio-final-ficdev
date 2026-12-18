@@ -181,6 +181,8 @@ function montar() {
     {
       vincular: vi.fn(async () => 0),
       descartar: vi.fn(async () => 0),
+      temEncaminhamentoDaColeta: vi.fn(async () => false),
+      temEncaminhamentoDaOperacao: vi.fn(async () => false),
     } as unknown as AnexoService,
     trilha,
     titulares as unknown as TitularService,
@@ -264,6 +266,7 @@ describe('ConversaService na etapa do CPF', () => {
       `motivo, meu cpf é ${CPF}`,
       'Maria Teste',
       '1',
+      'pular',
     ])
       await enviar(t);
     await enviar('1');

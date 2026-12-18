@@ -26,7 +26,12 @@ type DefinicaoDeCenario = {
   perguntaIndicacao?: string;
   /** SES04 (Parte 11): exige documento de encaminhamento ANEXADO antes do pré-veredito. */
   exigeEncaminhamento?: true;
+  /** Documento de apoio pedido depois dos dados (todo cenário de solicitação). */
+  documentoApoio: { rotulo: string; pergunta: string };
 };
+
+const FECHO_DOCUMENTO =
+  'Se existir, pode ser também uma decisão judicial. Envie a foto ou a imagem do documento e depois responda "enviei". Se não tiver o documento agora, responda "pular" ou "não tenho".';
 
 /** Cenários de solicitação (Parte 3). Reaproveitam a triagem do SES01. */
 export const cenarios = {
@@ -38,6 +43,10 @@ export const cenarios = {
     perguntaDetalhe:
       'Qual é o nome do medicamento? Se não souber, responda "não sei".',
     perguntaIndicacao: '',
+    documentoApoio: {
+      rotulo: 'receita, laudo ou LME',
+      pergunta: `Você tem a receita, o laudo ou o LME do medicamento? ${FECHO_DOCUMENTO}`,
+    },
   },
   consulta: {
     codigo: 'SES04',
@@ -45,6 +54,10 @@ export const cenarios = {
     detalhe: 'Especialidade',
     perguntaDetalhe: 'Qual especialidade? Se não souber, responda "não sei".',
     exigeEncaminhamento: true,
+    documentoApoio: {
+      rotulo: 'encaminhamento médico',
+      pergunta: `Você tem o documento de encaminhamento médico, de médico generalista ou de outro médico? ${FECHO_DOCUMENTO}`,
+    },
   },
   exame: {
     codigo: 'SES05',
@@ -53,6 +66,10 @@ export const cenarios = {
     indicacao: 'Tem pedido médico',
     perguntaDetalhe: 'Qual exame? Se não souber, responda "não sei".',
     perguntaIndicacao: 'Você tem pedido médico? (sim, não ou não sei)',
+    documentoApoio: {
+      rotulo: 'pedido médico',
+      pergunta: `Você tem o pedido médico do exame? ${FECHO_DOCUMENTO}`,
+    },
   },
   tfd: {
     codigo: 'SES06',
@@ -61,6 +78,10 @@ export const cenarios = {
     indicacao: 'Tem indicação médica',
     perguntaDetalhe: 'Qual tratamento? Se não souber, responda "não sei".',
     perguntaIndicacao: 'Você tem indicação médica? (sim, não ou não sei)',
+    documentoApoio: {
+      rotulo: 'indicação médica',
+      pergunta: `Você tem a indicação médica do tratamento? ${FECHO_DOCUMENTO}`,
+    },
   },
   transplante: {
     codigo: 'SES08',
@@ -70,6 +91,10 @@ export const cenarios = {
     perguntaDetalhe: 'Qual órgão ou tecido? Se não souber, responda "não sei".',
     perguntaIndicacao:
       'Você já tem acompanhamento ou indicação médica? (sim, não ou não sei)',
+    documentoApoio: {
+      rotulo: 'indicação médica ou laudo',
+      pergunta: `Você tem a indicação médica ou o laudo do transplante? ${FECHO_DOCUMENTO}`,
+    },
   },
 } as const satisfies Record<string, DefinicaoDeCenario>;
 
@@ -87,6 +112,10 @@ export const perguntaDaIndicacao = (cenario: Cenario): string =>
 /** Só a SES04 exige o encaminhamento anexado (Parte 11, RF-CR-10 a RF-CR-12). */
 export const exigeEncaminhamento = (cenario: Cenario): boolean =>
   !!(cenarios[cenario] as DefinicaoDeCenario).exigeEncaminhamento;
+
+/** Documento de apoio do cenário (rótulo e pergunta do passo `encaminhamento`). */
+export const documentoDeApoio = (cenario: Cenario) =>
+  (cenarios[cenario] as DefinicaoDeCenario).documentoApoio;
 
 /** Contrato do WF-06: todo cenário leva `indicacao` (a SES04 usa "Tipo", sem pergunta sim/não). */
 export const cenariosDoWorkflow = () =>
@@ -136,14 +165,16 @@ export function montarMinuta(dados: {
   municipio: string;
   medicamento?: string;
   descricao: string;
-  /** Só na SES04: derivado da existência do anexo, nunca de resposta do cidadão. */
+  /** Derivado da existência do anexo, nunca de resposta do cidadão. */
   encaminhamentoAnexado?: boolean;
 }) {
   const chave = dados.cenario ?? 'medicamento';
   const cenario = cenarios[chave];
   const encaminhamento = exigeEncaminhamento(chave)
     ? `\nEncaminhamento anexado: ${dados.encaminhamentoAnexado ? 'sim' : 'pendente'}`
-    : '';
+    : dados.encaminhamentoAnexado === undefined
+      ? ''
+      : `\nDocumento de apoio: ${dados.encaminhamentoAnexado ? 'anexado' : 'pendente'}`;
   return [
     `Triagem de viabilidade: ${cenario.rotulo} (${cenario.codigo})`,
     `${rotuloDaIndicacao(chave)}: ${dados.tipo}${encaminhamento}\nMunicípio: ${dados.municipio}\n${cenario.detalhe}: ${dados.medicamento ?? 'não informado'}\nMotivo: ${dados.descricao}`,

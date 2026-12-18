@@ -10,7 +10,16 @@ const campo = z
   })
   .nullable();
 
-export const motivosIncompletos = ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const;
+export const motivosIncompletos = [
+  'a',
+  'b',
+  'c',
+  'd',
+  'e',
+  'f',
+  'g',
+  'h',
+] as const;
 export const esferas = ['ESTADUAL', 'NACIONAL', 'NAO_INFORMADA'] as const;
 
 /**
@@ -22,7 +31,7 @@ export const preVereditoSchema = z.strictObject({
   sugestao: z.enum(['VIAVEL', 'NAO_VIAVEL']).nullable(),
   analise: z.string().trim().min(1).max(4000),
   informacoes_incompletas: z.boolean(),
-  motivos_incompletos: z.array(z.enum(motivosIncompletos)).max(7),
+  motivos_incompletos: z.array(z.enum(motivosIncompletos)).max(8),
   fontes: z
     .array(
       z.strictObject({

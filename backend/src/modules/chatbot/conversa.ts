@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   cenarios,
   chavesDeCenario,
+  documentoDeApoio,
   exigeEncaminhamento,
   perguntaDaIndicacao,
   rotuloDaIndicacao,
@@ -39,7 +40,7 @@ export type Conversa = {
     | 'texto'
     | 'nome'
     | 'telefone'
-    // SES04: pede o documento de encaminhamento ANEXADO (Parte 11, RF-CR-10).
+    // Documento de apoio ANEXADO (SES04: encaminhamento, exigido; demais solicitações: opcional).
     | 'encaminhamento'
     | 'resumo'
     | 'protocolo'
@@ -65,7 +66,7 @@ export type Conversa = {
   /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
   cpfTentativas?: number;
   /**
-   * SES04: como a etapa do encaminhamento terminou. `anexado` (havia arquivo) ou
+   * Como a etapa do documento de apoio terminou. `anexado` (havia arquivo) ou
    * `pendente` (cidadão sem o documento). Ausente: a etapa ainda não foi feita.
    * Só o fato, nunca o conteúdo do documento.
    */
@@ -102,18 +103,19 @@ export const MENU = `Como posso ajudar? Responda com o número.
 
 /** Texto aprovado pelo usuário (F-08). */
 export const TEXTO_ANEXOS =
-  'Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem. O áudio é lido primeiro por um programa local. Relato de denúncia, em qualquer momento da conversa, nunca vai a serviço externo (se a conversa virar denúncia, o áudio fica guardado como evidência); só uma pergunta sobre serviços pode ter o áudio enviado à OpenAI (serviço externo) para virar texto, e ele é apagado depois. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios.';
+  'Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem. O áudio é lido primeiro por um programa local. Relato de denúncia, em qualquer momento da conversa, nunca vai a serviço externo (se a conversa virar denúncia, o áudio fica guardado como evidência); só uma pergunta sobre serviços pode ter o áudio enviado à OpenAI (serviço externo) para virar texto, e ele é apagado depois. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle.';
 
-const CIENCIA = `Seus dados serão usados somente para analisar este registro. Isto é um protótipo: informe apenas dados fictícios.
+const CIENCIA = `Seus dados serão usados somente para analisar este registro.
 ${TEXTO_ANEXOS}
 Você aceita?
 1. Concordo
 2. Não concordo`;
 
-const PEDIDO_ENCAMINHAMENTO =
-  'Agora envie o documento de encaminhamento médico, como foto ou imagem, de médico generalista ou de outro médico. Depois de enviar, responda "enviei". Se não tiver o documento agora, responda "não tenho".';
 const ENCAMINHAMENTO_NAO_RECEBIDO =
-  'Ainda não recebi o arquivo do encaminhamento. Escrever que tem o documento não vale: envie a foto ou responda "não tenho".';
+  'Ainda não recebi o arquivo do documento. Escrever que tem o documento não vale: envie a foto ou responda "pular" ou "não tenho".';
+/** Demais cenários: o documento é de apoio, não bloqueia. */
+const SEM_DOCUMENTO_DE_APOIO =
+  'Certo, seguimos sem o documento de apoio. Você pode enviá-lo depois pelo complemento, com o protocolo e o CPF.';
 /** RF-CR-13: explica a necessidade e o caminho do complemento; não inventa veredito. */
 const SEM_ENCAMINHAMENTO =
   'Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois, pelo complemento com o protocolo e o CPF.';
@@ -121,7 +123,7 @@ const SEM_DOCUMENTO =
   /^(nao tenho|nao tenho agora|nao|sem documento|sem encaminhamento|depois|pular)$/;
 
 const TENTATIVAS_CPF = 3;
-const PEDIDO_CPF = `Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Ele é guardado cifrado, não é repetido por inteiro nesta conversa e você pode pedir a exclusão dos seus dados a qualquer momento. Isto é um protótipo: use somente um CPF fictício.
+const PEDIDO_CPF = `Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Ele é guardado cifrado, não é repetido por inteiro nesta conversa e você pode pedir a exclusão dos seus dados a qualquer momento.
 Se preferir não informar, responda "prefiro não informar": sem CPF eu só posso tirar dúvidas, não registro solicitação nem manifestação identificada.`;
 const CPF_ESGOTADO = `Não consegui conferir o CPF em ${TENTATIVAS_CPF} tentativas. Como prefere seguir?
 1. Seguir sem CPF (só dúvidas, nada será registrado)
@@ -133,7 +135,7 @@ const RECUSA_CPF =
 const SEM_CPF =
   'Certo. Sem o CPF não registro solicitação nem manifestação identificada, e nada foi coletado. Você segue só com informações e dúvidas.';
 
-const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Isto é um protótipo: informe apenas dados fictícios. Fotos e vídeos não são aceitos em denúncia por enquanto. Se você enviar áudio, um programa local lê a fala, o arquivo fica guardado como evidência e nunca vai à OpenAI nem a outro serviço externo.
+const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Fotos e vídeos não são aceitos em denúncia por enquanto. Se você enviar áudio, um programa local lê a fala, o arquivo fica guardado como evidência e nunca vai à OpenAI nem a outro serviço externo.
 Você concorda em continuar?
 1. Concordo
 2. Não concordo`;
@@ -141,7 +143,7 @@ Você concorda em continuar?
 export const AVISO_TRIAGEM =
   'Isto é uma triagem de viabilidade: não é o pedido formal e não garante atendimento.';
 const AVISO_CONTATO =
-  'Nome e telefone servem para a área da secretaria procurar você se o caso for viável. Use somente dados fictícios.';
+  'Nome e telefone servem para a área da secretaria procurar você se o caso for viável.';
 
 const RISCO_A_VIDA =
   'Você não está só. Ligue 188 (CVV) para conversar agora, de graça, a qualquer hora. Se houver perigo imediato, ligue 192 (SAMU).';
@@ -244,12 +246,14 @@ function pergunta(conversa: Conversa): string {
         ? 'Informe o telefone com DDD, por exemplo: 65 99999-0000.'
         : 'Posso usar o número [[telefone]] para contato?\n1. Sim\n2. Não';
     case 'encaminhamento':
-      return PEDIDO_ENCAMINHAMENTO;
+      return `Agora, o documento de apoio.\n${documentoDeApoio(conversa.cenario ?? 'medicamento').pergunta}`;
     case 'resumo':
       return `Confira:
 ${solicitacao ? rotuloDaIndicacao(conversa.cenario ?? 'medicamento') : 'Tipo'}: ${tipo}${
-        solicitacao && exigeEncaminhamento(conversa.cenario ?? 'medicamento')
-          ? `\nEncaminhamento anexado: ${conversa.encaminhamento === 'anexado' ? 'sim' : 'pendente'}`
+        solicitacao
+          ? exigeEncaminhamento(conversa.cenario ?? 'medicamento')
+            ? `\nEncaminhamento anexado: ${conversa.encaminhamento === 'anexado' ? 'sim' : 'pendente'}`
+            : `\nDocumento de apoio: ${conversa.encaminhamento === 'anexado' ? 'anexado' : 'pendente'}`
           : ''
       }
 Município: ${municipio}
@@ -481,9 +485,7 @@ export function avancar(
     case 'telefone': {
       const digitos = texto.replace(/[\s().-]/g, '');
       const confirmar = (telefone: string) =>
-        exigeEncaminhamento(conversa.cenario ?? 'medicamento')
-          ? ir({ passo: 'encaminhamento', telefone })
-          : ir({ passo: 'resumo', telefone, operacaoId: randomUUID() });
+        ir({ passo: 'encaminhamento', telefone });
       if (/^\d{10,11}$/.test(digitos)) return confirmar(digitos);
       if (/^(1|sim)$/.test(comando) && !conversa.recusouNumero)
         return confirmar('whatsapp');
@@ -507,7 +509,7 @@ export function avancar(
             encaminhamento: 'pendente',
             operacaoId: randomUUID(),
           },
-          `${SEM_ENCAMINHAMENTO}\n\n`,
+          `${exigeEncaminhamento(conversa.cenario ?? 'medicamento') ? SEM_ENCAMINHAMENTO : SEM_DOCUMENTO_DE_APOIO}\n\n`,
         );
       return ir({}, `${ENCAMINHAMENTO_NAO_RECEBIDO}\n\n`);
     }
@@ -574,7 +576,7 @@ export function portaDoCpf(conversa: Conversa): {
 }
 
 /**
- * Porta do encaminhamento (SES04) para a conversa que vem do n8n (WF-06): se o
+ * Porta do documento de apoio (todo cenário de solicitação) para a conversa que vem do n8n (WF-06): se o
  * workflow pulou a etapa e foi direto ao resumo, o backend a devolve ao passo
  * `encaminhamento`. Assim o pré-veredito nunca nasce de uma resposta de texto.
  */
@@ -584,7 +586,6 @@ export function portaDoEncaminhamento(conversa: Conversa): {
 } {
   const exige =
     conversa.fluxo === 'solicitacao' &&
-    exigeEncaminhamento(conversa.cenario ?? 'medicamento') &&
     conversa.passo === 'resumo' &&
     !conversa.encaminhamento;
   if (!exige) return { conversa };

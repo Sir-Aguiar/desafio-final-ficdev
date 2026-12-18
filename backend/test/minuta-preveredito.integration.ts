@@ -30,7 +30,13 @@ let users: UserRepository;
 let bancoCriado = false;
 
 async function novoItem(
-  opcoes: { solicitacao?: boolean; tipo?: string; medicamento?: string } = {},
+  opcoes: {
+    solicitacao?: boolean;
+    tipo?: string;
+    medicamento?: string;
+    /** Solicitação sem imagem de documento de apoio (motivo h). Por padrão há uma. */
+    semDocumento?: boolean;
+  } = {},
 ) {
   const dados = {
     operacaoId: randomUUID(),
@@ -49,6 +55,18 @@ async function novoItem(
   const { processoId: id } = await prisma.conteudoProcesso.findFirstOrThrow({
     where: { sessaoRef: dados.sessaoRef },
   });
+  if (opcoes.solicitacao && !opcoes.semDocumento)
+    await prisma.anexo.create({
+      data: {
+        sessaoRef: dados.sessaoRef,
+        processoId: id,
+        origemId: randomUUID(),
+        tipo: 'IMAGEM',
+        mimeType: 'image/png',
+        tamanhoBytes: 1,
+        chaveArquivo: randomUUID(),
+      },
+    });
   const autor = await users.criar({
     nome: 'Gestor fictício',
     email: randomUUID() + '@example.test',
@@ -332,6 +350,51 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
       await itens.listar({ page: 1, limit: 100 } as never)
     ).itens.find((i) => i.id === a.id);
     expect(resumo?.informacoesIncompletas).toBe(true);
+  });
+
+  it('documento de apoio ausente (SES01): gera normalmente, só com o motivo h, sem reter nem bloquear a confirmação', async () => {
+    const doc = await acervoEstadual();
+    rag.buscar.mockResolvedValue({
+      trechos: [{ texto: 'Regra.', titulo: doc.titulo, documentoId: doc.id }],
+    });
+    const { id, autor } = await novoItem({
+      solicitacao: true,
+      semDocumento: true,
+    });
+    await pre.gerar(id);
+    const d = await itens.detalhar(id);
+    expect(d).toMatchObject({
+      preVeredito: 'VIAVEL',
+      informacoesIncompletas: true,
+      motivosIncompletos: ['h'],
+      preVereditoPendente: false,
+      documentoApoioAnexado: false,
+      encaminhamentoAnexado: null,
+      avisoSemEncaminhamento: null,
+    });
+    expect(d.motivosIncompletosTexto).toEqual([
+      'Documento de apoio não anexado.',
+    ]);
+    const ok = await itens.confirmarVeredito(
+      id,
+      { versao: d.versao, veredito: 'VIAVEL', frase: 'confirmo aptidão' },
+      autor,
+    );
+    expect(ok.confirmacao).toMatchObject({ veredito: 'VIAVEL' });
+  });
+
+  it('com documento de apoio o motivo h não aparece', async () => {
+    const doc = await acervoEstadual();
+    rag.buscar.mockResolvedValue({
+      trechos: [{ texto: 'Regra.', titulo: doc.titulo, documentoId: doc.id }],
+    });
+    const { id } = await novoItem({ solicitacao: true });
+    await pre.gerar(id);
+    expect(await itens.detalhar(id)).toMatchObject({
+      informacoesIncompletas: false,
+      motivosIncompletos: [],
+      documentoApoioAnexado: true,
+    });
   });
 
   it('denúncia: só motor local, sem busca nem IA, motivo f', async () => {

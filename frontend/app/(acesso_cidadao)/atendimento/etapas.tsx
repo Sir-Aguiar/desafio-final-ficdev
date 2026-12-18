@@ -194,7 +194,7 @@ export function FormularioEtapa({
     }
     enviar(
       evento,
-      etapa.tipo === "CONFIRMAR" ? "Confirmar envio" : "Enviar dados de teste",
+      etapa.tipo === "CONFIRMAR" ? "Confirmar envio" : "Enviar dados",
     );
   }
 
@@ -204,7 +204,7 @@ export function FormularioEtapa({
       <fieldset disabled={ocupado} className="flex flex-col gap-4">
         {etapa.campos.some((campo) => campo.tipo === "uuid") && (
           <p className="text-sm text-muted">
-            Use somente referências UUID fictícias. Evite informar CPF, CNS e
+            Informe somente a referência (UUID). Evite informar CPF, CNS e
             dados de saúde.
           </p>
         )}
@@ -248,7 +248,7 @@ export function FormularioEtapa({
                   }
                   title={
                     campo.tipo === "uuid"
-                      ? "Informe um UUID de teste."
+                      ? "Informe um UUID válido."
                       : undefined
                   }
                   min={campo.tipo === "number" ? 1 : undefined}
@@ -261,7 +261,7 @@ export function FormularioEtapa({
         {etapa.ciencia && (
           <label className="flex items-start gap-2">
             <input name="ciencia" type="checkbox" className="mt-1" required />
-            Estou ciente do uso dos dados de teste na triagem.
+            Estou ciente do uso dos meus dados na triagem.
           </label>
         )}
         <div className="flex justify-end gap-2">

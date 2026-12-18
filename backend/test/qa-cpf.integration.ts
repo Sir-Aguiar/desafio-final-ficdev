@@ -370,6 +370,7 @@ describe('QA CPF (Parte 11, fatias 1A e 1B)', () => {
       'motivo',
       'Maria',
       '1',
+      'pular',
       '1',
       '1',
     ])
@@ -411,6 +412,7 @@ describe('QA CPF (Parte 11, fatias 1A e 1B)', () => {
       longo,
       'Maria',
       '1',
+      'pular',
       '1',
     );
     const p = await prisma.processo.findFirstOrThrow({
@@ -484,6 +486,7 @@ describe('QA CPF (Parte 11, fatias 1A e 1B)', () => {
           'motivo',
           'Maria',
           '1',
+          'pular',
           '1',
         ),
       ),
@@ -529,6 +532,7 @@ describe('QA CPF (Parte 11, fatias 1A e 1B)', () => {
       'motivo',
       'Maria',
       '1',
+      'pular',
       '1',
     );
     const protocolo = /MT-[A-Z0-9-]+/.exec(r)![0];
@@ -668,6 +672,7 @@ describe('QA CPF (Parte 11, fatias 1A e 1B)', () => {
       'meu cpf 529.982.247 - 25 ok',
       'Maria',
       '1',
+      'pular',
       '1',
     );
     const p = await prisma.processo.findFirstOrThrow({

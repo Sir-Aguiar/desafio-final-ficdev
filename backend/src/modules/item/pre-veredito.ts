@@ -12,6 +12,7 @@ export const rotulosDosMotivos: Record<MotivoIncompleto, string> = {
   e: 'Falha na busca ou na IA.',
   f: 'Denúncia: relato tratado só pelo motor local, sem verificação do fato.',
   g: 'Encaminhamento ausente: aguardando documento de encaminhamento anexado.',
+  h: 'Documento de apoio não anexado.',
 };
 
 const semAcento = (s: string | null | undefined) =>
@@ -45,8 +46,10 @@ export type EntradaPre = {
   detalhe: string | null;
   /** Resposta da pergunta de indicação (Sim, Não, Não sei, Inicial...). */
   indicacao: string | null;
-  /** SES04: há encaminhamento anexado? `null` nos demais cenários. */
+  /** Há documento de apoio anexado? `null` em manifestação. */
   encaminhamento?: boolean | null;
+  /** SES04: sem anexo retém o pré-veredito. Nos demais, só o motivo h. */
+  exigeEncaminhamento?: boolean;
   /** `null` quando a busca no acervo falhou. */
   fontes: PreVeredito['fontes'] | null;
   conflito?: boolean;
@@ -55,25 +58,28 @@ export type EntradaPre = {
 export function motivosDoPreVeredito(e: EntradaPre): MotivoIncompleto[] {
   if (e.denuncia) return ['f'];
   // SES04 sem anexo: retido, sem busca nem IA (Parte 11, RF-CR-12).
-  if (e.solicitacao && e.encaminhamento === false) return ['g'];
+  if (e.solicitacao && e.encaminhamento === false && e.exigeEncaminhamento)
+    return ['g'];
   const motivos: MotivoIncompleto[] = [];
   if (e.fontes === null) return ['e'];
   if (!e.fontes.length) motivos.push('a');
   else if (!e.fontes.some((f) => f.esfera === 'ESTADUAL')) motivos.push('b');
   // Na SES04 não há resposta de indicação: vale o anexo.
-  const semIndicacao = e.encaminhamento === true;
+  const semIndicacao = e.encaminhamento === true && !!e.exigeEncaminhamento;
   if (
     e.solicitacao &&
     (naoSabe(e.detalhe) || (!semIndicacao && naoSabe(e.indicacao)))
   )
     motivos.push('c');
   if (e.conflito) motivos.push('d');
+  // Demais cenários: sem documento de apoio o pré-veredito sai, só marcado como incompleto.
+  if (e.solicitacao && e.encaminhamento === false) motivos.push('h');
   return motivos;
 }
 
 /** A IA só entra quando o acervo permite concluir (nada além da fonte nacional). */
 export const podeUsarIa = (motivos: MotivoIncompleto[]) =>
-  motivos.every((m) => m === 'b');
+  motivos.every((m) => m === 'b' || m === 'h');
 
 const afirmativo = (s: string | null) =>
   /^(?:sim|inicial|renova)/.test(semAcento(s));
@@ -103,13 +109,16 @@ export function motorLocal(e: EntradaPre, agora: Date): PreVeredito {
       sugestao: 'NAO_VIAVEL',
       analise: `${INSUFICIENTE} A procedência da denúncia é alegação sem apuração: o relato não foi enviado à IA e o fato não é verificável pelo sistema.`,
     };
-  if (motivos.length)
+  // O motivo h só sinaliza: não decide o veredito sugerido.
+  const decisivos = motivos.filter((m) => m !== 'h');
+  if (decisivos.length)
     return {
       ...base,
       sugestao: 'NAO_VIAVEL',
       analise: `${INSUFICIENTE} ${motivos.map((m) => rotulosDosMotivos[m]).join(' ')}`,
     };
-  return e.encaminhamento === true || afirmativo(e.indicacao)
+  return (e.encaminhamento === true && !!e.exigeEncaminhamento) ||
+    afirmativo(e.indicacao)
     ? {
         ...base,
         sugestao: 'VIAVEL',

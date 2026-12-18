@@ -216,6 +216,23 @@ async function encaminhamentoDoProcesso(
 ): Promise<boolean | null> {
   const cenario = cenarioDoServico(servicoCodigo);
   if (!cenario || !exigeEncaminhamento(cenario)) return null;
+  return documentoDeApoioAnexado(cliente, processoId);
+}
+
+/** Todo cenário de solicitação: há imagem de documento de apoio não apagada no processo? */
+async function documentoDeApoioDoProcesso(
+  cliente: Pick<Prisma.TransactionClient, 'anexo'>,
+  processoId: string,
+  servicoCodigo: string,
+): Promise<boolean | null> {
+  if (!cenarioDoServico(servicoCodigo)) return null;
+  return documentoDeApoioAnexado(cliente, processoId);
+}
+
+async function documentoDeApoioAnexado(
+  cliente: Pick<Prisma.TransactionClient, 'anexo'>,
+  processoId: string,
+): Promise<boolean> {
   return (
     (await cliente.anexo.count({
       where: { processoId, excluidoEm: null, tipo: 'IMAGEM' },
@@ -717,6 +734,13 @@ export class PrismaItemRepository implements ItemRepository {
         item.processo.servicoCategoria.servico.codigo,
       ),
     );
+    const documentoApoioAnexado = await persistir(() =>
+      documentoDeApoioDoProcesso(
+        this.prisma,
+        id,
+        item.processo.servicoCategoria.servico.codigo,
+      ),
+    );
     const pre = dicionario?.pre_veredito ?? null;
     const confirmador = item.vereditoConfirmadoPor
       ? await persistir(() =>
@@ -743,6 +767,7 @@ export class PrismaItemRepository implements ItemRepository {
         (m) => rotulosDosMotivos[m],
       ),
       encaminhamentoAnexado,
+      documentoApoioAnexado,
       avisoSemEncaminhamento:
         encaminhamentoAnexado === false ? AVISO_SEM_ENCAMINHAMENTO : null,
       preVereditoPendente:
@@ -852,9 +877,12 @@ export class PrismaItemRepository implements ItemRepository {
       rotulo: solicitacao ? cenario.rotulo : 'Manifestação',
       detalhe: solicitacao ? item.medicamento : null,
       indicacao: solicitacao ? item.tipo : null,
+      exigeEncaminhamento: exigeEncaminhamento(
+        cenarioDoServico(p.servicoCategoria.servico.codigo) ?? 'medicamento',
+      ),
       encaminhamento: solicitacao
         ? await persistir(() =>
-            encaminhamentoDoProcesso(
+            documentoDeApoioDoProcesso(
               this.prisma,
               id,
               p.servicoCategoria.servico.codigo,
@@ -891,7 +919,7 @@ export class PrismaItemRepository implements ItemRepository {
             OR v.dicionario->'pre_veredito' = 'null'::jsonb
             OR (v.dicionario->'pre_veredito'->>'sugestao' IS NULL)
           )
-          -- SES04 retida (motivo g) só volta à fila quando houver anexo de encaminhamento.
+          -- SES04 retida (motivo g) só volta à fila quando houver anexo de encaminhamento (o motivo h não retém).
           AND NOT (
             COALESCE(v.dicionario->'pre_veredito'->'motivos_incompletos' @> '["g"]'::jsonb, false)
             AND NOT EXISTS (

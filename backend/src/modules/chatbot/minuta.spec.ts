@@ -57,7 +57,11 @@ describe('minuta em PDF', () => {
     guardar({ passo: 'resumo', ...conversa });
 
     await service.registrarConfirmado('s');
-    expect(await service.retirarMinuta('s')).toEqual(dados);
+    expect(await service.retirarMinuta('s')).toEqual({
+      ...dados,
+      rotulo_indicacao: 'Tem pedido médico; documento de apoio',
+      indicacao: 'Sim; pendente',
+    });
 
     await service.registrarConfirmado('s');
     expect(await service.retirarMinuta('s')).toBeNull();

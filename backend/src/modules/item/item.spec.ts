@@ -1,5 +1,6 @@
 import {
   exigeEncaminhamento,
+  documentoDeApoio,
   montarMinuta,
   perguntaDaIndicacao,
   situacaoDoItem,
@@ -41,6 +42,40 @@ describe('item', () => {
       'Encaminhamento anexado: sim',
     );
     expect(montarMinuta(base)).toContain('Encaminhamento anexado: pendente');
+  });
+
+  it.each(['medicamento', 'exame', 'tfd', 'transplante'] as const)(
+    'a minuta de %s mostra o documento de apoio (anexado ou pendente)',
+    (cenario) => {
+      const base = {
+        cenario,
+        tipo: 'Inicial',
+        municipio: 'Sinop',
+        descricao: 'm',
+      };
+      expect(montarMinuta({ ...base, encaminhamentoAnexado: true })).toContain(
+        'Documento de apoio: anexado',
+      );
+      expect(montarMinuta({ ...base, encaminhamentoAnexado: false })).toContain(
+        'Documento de apoio: pendente',
+      );
+      expect(montarMinuta(base)).not.toContain('Documento de apoio');
+    },
+  );
+
+  it('todo cenário tem o rótulo e a pergunta do documento de apoio, com a decisão judicial', () => {
+    for (const c of [
+      'medicamento',
+      'consulta',
+      'exame',
+      'tfd',
+      'transplante',
+    ] as const) {
+      const d = documentoDeApoio(c);
+      expect(d.rotulo).not.toBe('');
+      expect(d.pergunta).toContain('decisão judicial');
+      expect(d.pergunta).toContain('pular');
+    }
   });
 
   it('só a SES04 sai da pergunta sim/não/não sei', () => {

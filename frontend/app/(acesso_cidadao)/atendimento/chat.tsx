@@ -297,7 +297,7 @@ export default function Atendimento() {
                 )}
                 {(resposta.minuta_id || resposta.registro_interno_id) && (
                   <div className="rounded-control border border-black/15 p-4 text-sm">
-                    <strong>Referência interna de homologação</strong>
+                    <strong>Referência interna</strong>
                     <p className="mt-2 break-all">
                       {resposta.minuta_id ?? resposta.registro_interno_id}
                     </p>
