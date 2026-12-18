@@ -1,9 +1,29 @@
 import { atualizarPendencias } from '../../processo/pendencias.js';
 import { rotuloPublico, textoPublicavel } from '../publicacao.js';
+import {
+  LIMITE_MINUTA,
+  minutaParaTexto,
+  minutaParaWhatsapp,
+  sanitizarMinuta,
+} from '../minuta-rica.js';
 import { buscarFontes, validarFontes } from './fontes.js';
 import { ItemRepository } from './item.repository.js';
 import { lerDicionario, montarDicionario } from '../dicionario.js';
-import type { NovoItem, Decisao, ItemResumo } from '../item.types.js';
+import {
+  dicionarioSchema,
+  preVereditoSchema,
+  type PreVeredito,
+} from '../dto/dicionario.js';
+import { MAX_TENTATIVAS, rotulosDosMotivos } from '../pre-veredito.js';
+import type {
+  NovoItem,
+  Decisao,
+  ItemResumo,
+  VersaoMinuta,
+  VersaoMinutaResumo,
+  DadosPreVeredito,
+  ConfirmarVeredito,
+} from '../item.types.js';
 import { proximaMovimentacao } from '../../processo/movimentacao.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../../common/errors/application-error.js';
@@ -140,7 +160,19 @@ function resumir(registro: Registro): ItemResumo {
     abertoEm: processo.abertoEm,
     situacao,
     resultadoTriagem: registro.resultadoTriagem as Veredito | null,
+    informacoesIncompletas:
+      preDoRegistro(registro)?.informacoes_incompletas ?? false,
   };
+}
+
+/** Pré-veredito gravado no dicionário da versão mais recente (sem chamada extra). */
+function preDoRegistro(registro: Registro): PreVeredito | null {
+  const bruto = registro.processo.versoesResposta[0]?.dicionario;
+  const pre =
+    bruto && typeof bruto === 'object' && 'pre_veredito' in bruto
+      ? bruto.pre_veredito
+      : null;
+  return preVereditoSchema.safeParse(pre).data ?? null;
 }
 
 function publicacaoValida(
@@ -186,7 +218,11 @@ export class PrismaItemRepository implements ItemRepository {
           SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
             AND table_name = 'VersaoRespostaProcesso' AND column_name = 'dicionario') AND EXISTS (
             SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
-            AND table_name = 'PendenciaProcesso' AND column_name = 'complemento') AS pronto`;
+            AND table_name = 'PendenciaProcesso' AND column_name = 'complemento') AND EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
+            AND table_name = 'VersaoRespostaProcesso' AND column_name = 'origem') AND EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema = 'operacao'
+            AND table_name = 'ConteudoProcesso' AND column_name = 'vereditoConfirmado') AS pronto`;
       this.schemaPronto = linha?.pronto === true;
     } catch {
       return false;
@@ -316,7 +352,11 @@ export class PrismaItemRepository implements ItemRepository {
         : null;
     const liberada =
       publicada &&
-      textoPublicavel(item, publicada.conteudo, publicada.justificativa);
+      textoPublicavel(
+        item,
+        minutaParaTexto(publicada.conteudo),
+        publicada.justificativa,
+      );
     if (
       web &&
       item.tipo === TIPO_DENUNCIA &&
@@ -347,7 +387,7 @@ export class PrismaItemRepository implements ItemRepository {
           : rotuloPublico[p.situacao],
       atualizadoEm: p.movimentacoes[0]?.registradaEm ?? p.abertoEm,
       pendencias,
-      minuta_resposta: liberada ? publicada.conteudo : null,
+      minuta_resposta: liberada ? minutaParaWhatsapp(publicada.conteudo) : null,
     };
   }
 
@@ -526,6 +566,21 @@ export class PrismaItemRepository implements ItemRepository {
           data: {
             versao: { increment: 1 },
             textoResposta: ultima?.decisao ? '' : item.textoResposta,
+            // Complemento recebido: o veredito confirmado perde a validade e
+            // o pré-veredito é refeito (a versão anterior fica no histórico).
+            ...(pedir
+              ? {}
+              : {
+                  vereditoConfirmado: null,
+                  vereditoConfirmadoPor: null,
+                  vereditoConfirmadoEm: null,
+                  vereditoConfirmadoFrase: null,
+                  vereditoConfirmadoSobre: null,
+                  vereditoAnalise: null,
+                  preVereditoTentativas: 0,
+                  preVereditoProximaEm: null,
+                  preVereditoErro: null,
+                }),
           },
           include: incluirAtual,
         });
@@ -535,6 +590,8 @@ export class PrismaItemRepository implements ItemRepository {
           r,
           agora,
           ultima?.decisao ? [] : salvo?.fontes,
+          // O complemento do cidadão refaz o pré-veredito; o pedido do gestor não.
+          pedir ? (salvo?.pre_veredito ?? null) : null,
         );
         if (!d.success) {
           await registrarErro(tx, novo);
@@ -600,6 +657,7 @@ export class PrismaItemRepository implements ItemRepository {
           resposta,
           ultima?.criadaEm ?? item.processo.abertoEm,
           salvo?.fontes,
+          salvo?.pre_veredito ?? null,
         ).data ?? null;
     }
     const revisores = await persistir(() =>
@@ -613,9 +671,46 @@ export class PrismaItemRepository implements ItemRepository {
         cenarioDoServico(item.processo.servicoCategoria.servico.codigo) ??
           'medicamento'
       ];
+    const pre = dicionario?.pre_veredito ?? null;
+    const confirmador = item.vereditoConfirmadoPor
+      ? await persistir(() =>
+          this.prisma.user.findUnique({
+            where: { id: item.vereditoConfirmadoPor! },
+            select: { nome: true },
+          }),
+        )
+      : null;
     return {
       ...resumir(item),
       dicionario,
+      preVeredito: pre?.sugestao ?? null,
+      analise: pre?.analise ?? null,
+      fontes:
+        pre?.fontes.map((f) => ({
+          documentoId: f.documento_id,
+          titulo: f.titulo,
+          esfera: f.esfera,
+        })) ?? [],
+      informacoesIncompletas: pre?.informacoes_incompletas ?? false,
+      motivosIncompletos: pre?.motivos_incompletos ?? [],
+      motivosIncompletosTexto: (pre?.motivos_incompletos ?? []).map(
+        (m) => rotulosDosMotivos[m],
+      ),
+      preVereditoPendente:
+        !pre &&
+        !!dicionario &&
+        item.preVereditoTentativas < MAX_TENTATIVAS &&
+        !!item.processo.protocolo,
+      confirmacao:
+        item.vereditoConfirmado && item.vereditoConfirmadoEm
+          ? {
+              veredito: item.vereditoConfirmado as Veredito,
+              analise: item.vereditoAnalise,
+              justificativa: item.vereditoJustificativa,
+              confirmadoPor: confirmador?.nome ?? null,
+              confirmadoEm: item.vereditoConfirmadoEm,
+            }
+          : null,
       versoes: versoes.map((v) => ({
         numero: v.numero,
         dicionario: lerDicionario(item, v),
@@ -675,14 +770,301 @@ export class PrismaItemRepository implements ItemRepository {
     await this.gravar(id, dados.versao, dados.texto, autor, dados);
     return this.detalhar(id);
   }
+  async dadosPreVeredito(id: string): Promise<DadosPreVeredito | null> {
+    const item = await this.exigir(id);
+    const p = item.processo;
+    const ultima = p.versoesResposta[0];
+    const d = ultima?.dicionario != null ? lerDicionario(item, ultima) : null;
+    const refazer =
+      d?.pre_veredito?.sugestao === null &&
+      item.preVereditoTentativas < MAX_TENTATIVAS;
+    if (
+      !p.protocolo ||
+      !d ||
+      (d.pre_veredito && !refazer) ||
+      ![
+        'RECEBIDO',
+        'EM_TRIAGEM',
+        'EM_ANALISE',
+        'EM_REVISAO',
+        'EM_CORRECAO',
+      ].includes(p.situacao)
+    )
+      return null;
+    const solicitacao = p.servicoCategoria.categoriaCodigo === 'SOLICITACOES';
+    const cenario =
+      cenarios[
+        cenarioDoServico(p.servicoCategoria.servico.codigo) ?? 'medicamento'
+      ];
+    return {
+      denuncia: item.tipo === TIPO_DENUNCIA,
+      solicitacao,
+      servicoCodigo: p.servicoCategoria.servico.codigo,
+      rotulo: solicitacao ? cenario.rotulo : 'Manifestação',
+      detalhe: solicitacao ? item.medicamento : null,
+      indicacao: solicitacao ? item.tipo : null,
+    };
+  }
+
+  documentosDoAcervo(ids: string[]) {
+    return persistir(() =>
+      this.prisma.documento.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, tags: true, autor: true },
+      }),
+    );
+  }
+
+  async pendentesPreVeredito(limite: number) {
+    const linhas = await persistir(
+      () => this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT c."processoId" AS id
+        FROM operacao."ConteudoProcesso" c
+        JOIN operacao."Processo" p ON p.id = c."processoId"
+        JOIN LATERAL (
+          SELECT v.dicionario FROM operacao."VersaoRespostaProcesso" v
+          WHERE v."processoId" = c."processoId" ORDER BY v.numero DESC LIMIT 1
+        ) v ON true
+        WHERE p.protocolo IS NOT NULL
+          AND p.situacao IN ('RECEBIDO','EM_TRIAGEM','EM_ANALISE','EM_REVISAO','EM_CORRECAO')
+          AND v.dicionario IS NOT NULL
+          AND (
+            v.dicionario->'pre_veredito' IS NULL
+            OR v.dicionario->'pre_veredito' = 'null'::jsonb
+            OR (v.dicionario->'pre_veredito'->>'sugestao' IS NULL)
+          )
+          AND c."preVereditoTentativas" < ${MAX_TENTATIVAS}
+          AND (c."preVereditoProximaEm" IS NULL OR c."preVereditoProximaEm" <= now())
+        ORDER BY p."abertoEm" LIMIT ${limite}`,
+    );
+    return linhas.map((l) => l.id);
+  }
+
+  async gravarPreVeredito(
+    id: string,
+    pre: PreVeredito,
+    falha: boolean,
+    agora: Date,
+  ) {
+    await persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUnique({
+          where: { processoId: id },
+          include: incluirAtual,
+        });
+        const ultima = item?.processo.versoesResposta[0];
+        if (
+          !item ||
+          !ultima ||
+          item.preVereditoTentativas >= MAX_TENTATIVAS + 1
+        )
+          return;
+        const base =
+          ultima.dicionario != null ? lerDicionario(item, ultima) : null;
+        const completo = dicionarioSchema.safeParse(
+          base
+            ? { ...base, pre_veredito: pre }
+            : montarDicionario(item, ultima, ultima.criadaEm, [], pre).data,
+        );
+        if (!completo.success) return;
+        const tentativas = item.preVereditoTentativas + (falha ? 1 : 0);
+        await tx.versaoRespostaProcesso.update({
+          where: { id: ultima.id },
+          data: { dicionario: completo.data },
+        });
+        await tx.conteudoProcesso.update({
+          where: { processoId: id },
+          data: falha
+            ? {
+                preVereditoTentativas: tentativas,
+                preVereditoErro: 'FALHA_PRE_VEREDITO',
+                preVereditoProximaEm: new Date(
+                  agora.getTime() + 2 ** tentativas * 60_000,
+                ),
+              }
+            : { preVereditoErro: null, preVereditoProximaEm: null },
+        });
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: `previeredito:${id}:${ultima.numero}:${tentativas}:${falha ? 'f' : 'ok'}`,
+            referenciaId: id,
+            referenciaTipo:
+              item.processo.servicoCategoria.categoriaCodigo === 'SOLICITACOES'
+                ? 'SOLICITACAO'
+                : 'MANIFESTACAO',
+            etapa: 'VERIFICACAO_REGRAS',
+            executorTipo: 'SISTEMA',
+            resultado: falha ? 'FALHOU' : 'CONCLUIDA',
+            codigoErro: falha ? 'FALHA_PRE_VEREDITO' : undefined,
+            decisao: pre.sugestao ?? undefined,
+            detalhe: {
+              origem: pre.origem,
+              informacoesIncompletas: pre.informacoes_incompletas,
+              motivos: pre.motivos_incompletos,
+            },
+          },
+        });
+      }),
+    );
+  }
+
+  async confirmarVeredito(id: string, dados: ConfirmarVeredito, autor: string) {
+    await persistir(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.conteudoProcesso.findUnique({
+          where: { processoId: id },
+          include: incluirAtual,
+        });
+        if (!item) throw new ApplicationError(404, 'Item ausente.');
+        if (item.versao !== dados.versao)
+          throw new ApplicationError(409, 'Recarregue o item.');
+        const p = item.processo;
+        if (
+          !p.protocolo ||
+          p.modalidade === 'ANONIMA' ||
+          ![
+            'RECEBIDO',
+            'EM_TRIAGEM',
+            'EM_ANALISE',
+            'EM_REVISAO',
+            'EM_CORRECAO',
+          ].includes(p.situacao)
+        )
+          throw new ApplicationError(
+            422,
+            'O veredito só pode ser confirmado em item aberto para análise. Em item aprovado vale a reabertura ou a correção.',
+          );
+        if (dados.veredito === 'NAO_VIAVEL' && !dados.justificativa?.trim())
+          throw new ApplicationError(422, 'Informe justificativa.');
+        const ultima = p.versoesResposta[0];
+        const pre =
+          ultima?.dicionario != null
+            ? (lerDicionario(item, ultima)?.pre_veredito ?? null)
+            : null;
+        const analise = dados.analise?.trim() || null;
+        const agora = new Date();
+        await tx.conteudoProcesso.update({
+          where: { processoId: id },
+          data: {
+            versao: { increment: 1 },
+            vereditoConfirmado: dados.veredito,
+            vereditoConfirmadoPor: autor,
+            vereditoConfirmadoEm: agora,
+            vereditoConfirmadoFrase: dados.frase,
+            vereditoConfirmadoSobre: ultima?.numero ?? null,
+            vereditoAnalise: analise,
+            vereditoJustificativa: dados.justificativa?.trim() || null,
+          },
+        });
+        const incompleto = pre?.informacoes_incompletas ?? false;
+        await tx.eventoAuditoria.create({
+          data: {
+            chave: `veredito:${id}:${dados.versao}`,
+            referenciaId: id,
+            referenciaTipo:
+              p.servicoCategoria.categoriaCodigo === 'SOLICITACOES'
+                ? 'SOLICITACAO'
+                : 'MANIFESTACAO',
+            etapa: 'REVISAO_HUMANA',
+            executorTipo: 'SERVIDOR',
+            executorRef: autor,
+            resultado: 'CONCLUIDA',
+            decisao: incompleto
+              ? 'VEREDITO_CONFIRMADO_INFORMACAO_INCOMPLETA'
+              : 'VEREDITO_CONFIRMADO',
+            // Sem relato, nome, telefone nem texto da minuta.
+            detalhe: {
+              versaoPreVeredito: ultima?.numero ?? null,
+              vereditoSugeridoIa: pre?.sugestao ?? null,
+              vereditoConfirmado: dados.veredito,
+              alterouVeredito: (pre?.sugestao ?? null) !== dados.veredito,
+              alterouAnalise: analise !== null && analise !== pre?.analise,
+              flagAtiva: incompleto,
+              motivos: pre?.motivos_incompletos ?? [],
+              confirmadoComInformacaoIncompleta: incompleto,
+              fraseNormalizada: dados.frase,
+            },
+          },
+        });
+      }),
+    );
+    return this.detalhar(id);
+  }
+
+  async salvarMinuta(id: string, versao: number, texto: string, autor: string) {
+    await this.gravar(id, versao, texto, autor, undefined, undefined, {
+      validar: true,
+    });
+    return this.ultimaVersaoMinuta(id);
+  }
+  async restaurarOriginal(id: string, versao: number, autor: string) {
+    await this.gravar(id, versao, '', autor, undefined, undefined, {
+      restaurar: true,
+    });
+    return this.ultimaVersaoMinuta(id);
+  }
+  async versoesMinuta(id: string): Promise<VersaoMinutaResumo[]> {
+    const versoes = await this.versoes(id);
+    return versoes.map(({ conteudo: _conteudo, ...resumo }) => resumo);
+  }
+  async versaoMinuta(id: string, numero: number): Promise<VersaoMinuta> {
+    const versao = (await this.versoes(id)).find((v) => v.numero === numero);
+    if (!versao) throw new ApplicationError(404, 'Versão ausente.');
+    return versao;
+  }
+  private async ultimaVersaoMinuta(id: string) {
+    const [ultima] = await this.versoes(id);
+    const item = await persistir(() =>
+      this.prisma.conteudoProcesso.findUniqueOrThrow({
+        where: { processoId: id },
+        select: { versao: true },
+      }),
+    );
+    if (!ultima) throw new ApplicationError(404, 'Versão ausente.');
+    return { ...ultima, itemVersao: item.versao };
+  }
+  /** Da mais nova para a mais antiga. */
+  private async versoes(id: string): Promise<VersaoMinuta[]> {
+    await this.exigir(id);
+    const linhas = await persistir(() =>
+      this.prisma.versaoRespostaProcesso.findMany({
+        where: { processoId: id },
+        orderBy: { numero: 'desc' },
+      }),
+    );
+    const autores = await persistir(() =>
+      this.prisma.user.findMany({
+        where: { id: { in: linhas.flatMap((v) => v.autorRef ?? []) } },
+        select: { id: true, nome: true },
+      }),
+    );
+    return linhas.map((v) => ({
+      numero: v.numero,
+      autor: autores.find((a) => a.id === v.autorRef)?.nome ?? null,
+      origem: v.origem,
+      criadaEm: v.criadaEm,
+      decisao: v.decisao,
+      publicadaEm: v.publicadaEm,
+      conteudo: v.conteudo,
+    }));
+  }
   private async gravar(
     id: string,
     versao: number,
-    texto: string,
+    bruto: string,
     autor: string,
     dados?: Decisao,
     trechos = dados?.trechos,
+    opcoes: { validar?: boolean; restaurar?: boolean } = {},
   ) {
+    let texto = sanitizarMinuta(bruto);
+    if (minutaParaTexto(texto).length > LIMITE_MINUTA)
+      throw new ApplicationError(
+        422,
+        `O texto passa de ${LIMITE_MINUTA.toLocaleString('pt-BR')} caracteres.`,
+      );
     const valido = await persistir(() =>
       this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
@@ -704,11 +1086,32 @@ export class PrismaItemRepository implements ItemRepository {
         if (
           !item.processo.protocolo ||
           item.processo.modalidade === 'ANONIMA' ||
-          item.processo.situacao === 'AGUARDANDO_COMPLEMENTO'
+          item.processo.situacao === 'AGUARDANDO_COMPLEMENTO' ||
+          item.processo.situacao === 'ENCERRADO'
         )
           throw new ApplicationError(
             422,
             'Revisão indisponível para este item.',
+          );
+        if (opcoes.restaurar) {
+          const original = await tx.versaoRespostaProcesso.findFirst({
+            where: { processoId: id, origem: 'IA', NOT: { conteudo: '' } },
+            orderBy: { numero: 'asc' },
+          });
+          if (!original)
+            throw new ApplicationError(
+              422,
+              'Este item não tem texto original da IA.',
+            );
+          texto = original.conteudo;
+        }
+        if (
+          opcoes.validar &&
+          !textoPublicavel(item, minutaParaTexto(texto), null)
+        )
+          throw new ApplicationError(
+            422,
+            'Revise o texto: remova e-mail, telefone, nomes, trechos do relato, promessa de atendimento, "apto" ou "inapto" e orientação clínica.',
           );
         const anteriores = ultima?.dicionario
           ? (lerDicionario(item, ultima)?.fontes.map((f) => f.trecho_ref) ?? [])
@@ -759,6 +1162,16 @@ export class PrismaItemRepository implements ItemRepository {
             422,
             'Revise a resposta pública. Remova dados pessoais, relato, justificativa, veredito oficial ou promessa de atendimento.',
           );
+        if (
+          aprovar &&
+          solicitacao &&
+          (!item.vereditoConfirmado ||
+            item.vereditoConfirmado !== dados?.resultadoTriagem)
+        )
+          throw new ApplicationError(
+            422,
+            'Confirme o veredito digitando a frase antes de aprovar a resposta.',
+          );
         const fontes = await validarFontes(
           tx,
           item.processo.servicoCategoria.servicoId,
@@ -801,6 +1214,9 @@ export class PrismaItemRepository implements ItemRepository {
           resposta,
           agora,
           fontes,
+          ultima?.dicionario
+            ? (lerDicionario(item, ultima)?.pre_veredito ?? null)
+            : null,
         );
         if (
           !d.success ||
@@ -860,7 +1276,12 @@ export class PrismaItemRepository implements ItemRepository {
           });
         } else {
           await tx.versaoRespostaProcesso.create({
-            data: { processoId: id, ...data },
+            data: {
+              processoId: id,
+              ...data,
+              autorRef: autor,
+              origem: 'GESTOR',
+            },
           });
         }
         if (aprovar) await mover('RESPONDIDO');
@@ -893,7 +1314,10 @@ export class PrismaItemRepository implements ItemRepository {
               documentoId: f.documento_id,
               versao: f.versao,
             })),
-            decisao: dados?.resultadoTriagem ?? dados?.decisao,
+            decisao:
+              dados?.resultadoTriagem ??
+              dados?.decisao ??
+              `${opcoes.restaurar ? 'MINUTA_RESTAURADA' : 'MINUTA_EDITADA'}_V${numero}`,
           },
         });
         return true;

@@ -146,3 +146,43 @@ describe('IaService', () => {
     });
   });
 });
+
+describe('preVeredito', () => {
+  it('envia só dado mascarado, sem relato, e grava o uso sem conteúdo', async () => {
+    const { servico, usos } = montar();
+    const f = responderCom({
+      viavel: false,
+      analise: 'Falta a fonte estadual.',
+      conflito: true,
+    });
+    const r = await servico.preVeredito({
+      cenario: 'Medicamento de alto custo',
+      detalhe: 'Exemplol ligue 65 99999-0000',
+      indicacao: 'Inicial',
+      trechos: [{ titulo: 'Protocolo', texto: 'Regra do protocolo.' }],
+    });
+    expect(r).toEqual({
+      viavel: false,
+      analise: 'Falta a fonte estadual.',
+      conflito: true,
+    });
+    expect(enviado(f)).not.toContain('99999');
+    expect(enviado(f)).toContain('Regra do protocolo.');
+    expect(usos).toHaveLength(1);
+    expect(usos[0]).toMatchObject({ etapa: 'pre-veredito', sucesso: true });
+    expect(JSON.stringify(usos[0])).not.toContain('Regra do protocolo');
+  });
+
+  it('resposta fora do esquema devolve null', async () => {
+    const { servico } = montar();
+    responderCom({ viavel: 'talvez' });
+    expect(
+      await servico.preVeredito({
+        cenario: 'x',
+        detalhe: 'y',
+        indicacao: 'z',
+        trechos: [],
+      }),
+    ).toBeNull();
+  });
+});

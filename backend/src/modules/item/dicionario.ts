@@ -4,7 +4,11 @@ import type {
   Processo,
   VersaoRespostaProcesso,
 } from '../../generated/prisma/client.js';
-import { dicionarioSchema, type Dicionario } from './dto/dicionario.js';
+import {
+  dicionarioSchema,
+  type Dicionario,
+  type PreVeredito,
+} from './dto/dicionario.js';
 
 type Item = ConteudoProcesso & {
   processo: Processo & {
@@ -31,6 +35,7 @@ export function montarDicionario(
   resposta: Resposta,
   agora: Date,
   fontes: Dicionario['fontes'] = [],
+  preVeredito: PreVeredito | null = null,
 ) {
   const { processo, resultadoTriagem } = item;
   const pendencias = processo.pendencias.map((p) => ({
@@ -75,6 +80,7 @@ export function montarDicionario(
       ? { triagem: resultadoTriagem, motivo }
       : null,
     minuta_resposta: resposta.conteudo.trim() || null,
+    ...(preVeredito && { pre_veredito: preVeredito }),
     versao: resposta.numero,
     situacao: processo.situacao,
     revisao: resposta.decisao

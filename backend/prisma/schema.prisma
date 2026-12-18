@@ -60,6 +60,13 @@ enum TipoPendencia {
   @@schema("operacao")
 }
 
+enum OrigemMinuta {
+  IA
+  GESTOR
+
+  @@schema("operacao")
+}
+
 enum DecisaoResposta {
   APROVADA
   REPROVADA
@@ -192,6 +199,15 @@ model ConteudoProcesso {
   contatoTelefone String?
   veredito              String?
   vereditoJustificativa String?
+  preVereditoTentativas Int       @default(0)
+  preVereditoProximaEm  DateTime? @db.Timestamptz(3)
+  preVereditoErro       String?
+  vereditoAnalise       String?
+  vereditoConfirmado    String?
+  vereditoConfirmadoPor String?   @db.Uuid
+  vereditoConfirmadoEm  DateTime? @db.Timestamptz(3)
+  vereditoConfirmadoFrase String?
+  vereditoConfirmadoSobre Int?
   processo      Processo @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@schema("operacao")
@@ -348,6 +364,8 @@ model VersaoRespostaProcesso {
   decididaEm        DateTime?        @db.Timestamptz(3)
   revisaoPublicacao Int?
   publicadaEm       DateTime?        @db.Timestamptz(3)
+  autorRef          String?          @db.Uuid
+  origem            OrigemMinuta?
   processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
 
   @@unique([processoId, numero])
@@ -410,6 +428,7 @@ model EventoAuditoria {
   modelo         Json?
   codigoErro     String?
   decisao        String?
+  detalhe        Json?
 
   @@index([ocorridoEm])
   @@schema("operacao")

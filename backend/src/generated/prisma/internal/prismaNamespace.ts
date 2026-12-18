@@ -2244,7 +2244,9 @@ export const VersaoRespostaProcessoScalarFieldEnum = {
   revisaoDecisao: 'revisaoDecisao',
   decididaEm: 'decididaEm',
   revisaoPublicacao: 'revisaoPublicacao',
-  publicadaEm: 'publicadaEm'
+  publicadaEm: 'publicadaEm',
+  autorRef: 'autorRef',
+  origem: 'origem'
 } as const
 
 export type VersaoRespostaProcessoScalarFieldEnum = (typeof VersaoRespostaProcessoScalarFieldEnum)[keyof typeof VersaoRespostaProcessoScalarFieldEnum]
@@ -2628,6 +2630,20 @@ export type EnumDecisaoRespostaFieldRefInput<$PrismaModel> = FieldRefInputType<$
  * Reference to a field of type 'DecisaoResposta[]'
  */
 export type ListEnumDecisaoRespostaFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DecisaoResposta[]'>
+    
+
+
+/**
+ * Reference to a field of type 'OrigemMinuta'
+ */
+export type EnumOrigemMinutaFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'OrigemMinuta'>
+    
+
+
+/**
+ * Reference to a field of type 'OrigemMinuta[]'
+ */
+export type ListEnumOrigemMinutaFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'OrigemMinuta[]'>
     
 
 

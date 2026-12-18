@@ -64,6 +64,14 @@ export const TipoPendencia = {
 export type TipoPendencia = (typeof TipoPendencia)[keyof typeof TipoPendencia]
 
 
+export const OrigemMinuta = {
+  IA: 'IA',
+  GESTOR: 'GESTOR'
+} as const
+
+export type OrigemMinuta = (typeof OrigemMinuta)[keyof typeof OrigemMinuta]
+
+
 export const DecisaoResposta = {
   APROVADA: 'APROVADA',
   REPROVADA: 'REPROVADA',

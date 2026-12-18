@@ -51,6 +51,8 @@ export type VersaoRespostaProcessoMinAggregateOutputType = {
   decididaEm: Date | null
   revisaoPublicacao: number | null
   publicadaEm: Date | null
+  autorRef: string | null
+  origem: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoMaxAggregateOutputType = {
@@ -66,6 +68,8 @@ export type VersaoRespostaProcessoMaxAggregateOutputType = {
   decididaEm: Date | null
   revisaoPublicacao: number | null
   publicadaEm: Date | null
+  autorRef: string | null
+  origem: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoCountAggregateOutputType = {
@@ -82,6 +86,8 @@ export type VersaoRespostaProcessoCountAggregateOutputType = {
   decididaEm: number
   revisaoPublicacao: number
   publicadaEm: number
+  autorRef: number
+  origem: number
   _all: number
 }
 
@@ -111,6 +117,8 @@ export type VersaoRespostaProcessoMinAggregateInputType = {
   decididaEm?: true
   revisaoPublicacao?: true
   publicadaEm?: true
+  autorRef?: true
+  origem?: true
 }
 
 export type VersaoRespostaProcessoMaxAggregateInputType = {
@@ -126,6 +134,8 @@ export type VersaoRespostaProcessoMaxAggregateInputType = {
   decididaEm?: true
   revisaoPublicacao?: true
   publicadaEm?: true
+  autorRef?: true
+  origem?: true
 }
 
 export type VersaoRespostaProcessoCountAggregateInputType = {
@@ -142,6 +152,8 @@ export type VersaoRespostaProcessoCountAggregateInputType = {
   decididaEm?: true
   revisaoPublicacao?: true
   publicadaEm?: true
+  autorRef?: true
+  origem?: true
   _all?: true
 }
 
@@ -245,6 +257,8 @@ export type VersaoRespostaProcessoGroupByOutputType = {
   decididaEm: Date | null
   revisaoPublicacao: number | null
   publicadaEm: Date | null
+  autorRef: string | null
+  origem: $Enums.OrigemMinuta | null
   _count: VersaoRespostaProcessoCountAggregateOutputType | null
   _avg: VersaoRespostaProcessoAvgAggregateOutputType | null
   _sum: VersaoRespostaProcessoSumAggregateOutputType | null
@@ -284,6 +298,8 @@ export type VersaoRespostaProcessoWhereInput = {
   decididaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
   revisaoPublicacao?: Prisma.IntNullableFilter<"VersaoRespostaProcesso"> | number | null
   publicadaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
+  autorRef?: Prisma.UuidNullableFilter<"VersaoRespostaProcesso"> | string | null
+  origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
   processo?: Prisma.XOR<Prisma.ProcessoScalarRelationFilter, Prisma.ProcessoWhereInput>
 }
 
@@ -301,6 +317,8 @@ export type VersaoRespostaProcessoOrderByWithRelationInput = {
   decididaEm?: Prisma.SortOrderInput | Prisma.SortOrder
   revisaoPublicacao?: Prisma.SortOrderInput | Prisma.SortOrder
   publicadaEm?: Prisma.SortOrderInput | Prisma.SortOrder
+  autorRef?: Prisma.SortOrderInput | Prisma.SortOrder
+  origem?: Prisma.SortOrderInput | Prisma.SortOrder
   processo?: Prisma.ProcessoOrderByWithRelationInput
 }
 
@@ -322,6 +340,8 @@ export type VersaoRespostaProcessoWhereUniqueInput = Prisma.AtLeast<{
   decididaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
   revisaoPublicacao?: Prisma.IntNullableFilter<"VersaoRespostaProcesso"> | number | null
   publicadaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
+  autorRef?: Prisma.UuidNullableFilter<"VersaoRespostaProcesso"> | string | null
+  origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
   processo?: Prisma.XOR<Prisma.ProcessoScalarRelationFilter, Prisma.ProcessoWhereInput>
 }, "id" | "processoId_numero">
 
@@ -339,6 +359,8 @@ export type VersaoRespostaProcessoOrderByWithAggregationInput = {
   decididaEm?: Prisma.SortOrderInput | Prisma.SortOrder
   revisaoPublicacao?: Prisma.SortOrderInput | Prisma.SortOrder
   publicadaEm?: Prisma.SortOrderInput | Prisma.SortOrder
+  autorRef?: Prisma.SortOrderInput | Prisma.SortOrder
+  origem?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.VersaoRespostaProcessoCountOrderByAggregateInput
   _avg?: Prisma.VersaoRespostaProcessoAvgOrderByAggregateInput
   _max?: Prisma.VersaoRespostaProcessoMaxOrderByAggregateInput
@@ -363,6 +385,8 @@ export type VersaoRespostaProcessoScalarWhereWithAggregatesInput = {
   decididaEm?: Prisma.DateTimeNullableWithAggregatesFilter<"VersaoRespostaProcesso"> | Date | string | null
   revisaoPublicacao?: Prisma.IntNullableWithAggregatesFilter<"VersaoRespostaProcesso"> | number | null
   publicadaEm?: Prisma.DateTimeNullableWithAggregatesFilter<"VersaoRespostaProcesso"> | Date | string | null
+  autorRef?: Prisma.UuidNullableWithAggregatesFilter<"VersaoRespostaProcesso"> | string | null
+  origem?: Prisma.EnumOrigemMinutaNullableWithAggregatesFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoCreateInput = {
@@ -378,6 +402,8 @@ export type VersaoRespostaProcessoCreateInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
   processo: Prisma.ProcessoCreateNestedOneWithoutVersoesRespostaInput
 }
 
@@ -395,6 +421,8 @@ export type VersaoRespostaProcessoUncheckedCreateInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUpdateInput = {
@@ -410,6 +438,8 @@ export type VersaoRespostaProcessoUpdateInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
   processo?: Prisma.ProcessoUpdateOneRequiredWithoutVersoesRespostaNestedInput
 }
 
@@ -427,6 +457,8 @@ export type VersaoRespostaProcessoUncheckedUpdateInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoCreateManyInput = {
@@ -443,6 +475,8 @@ export type VersaoRespostaProcessoCreateManyInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUpdateManyMutationInput = {
@@ -458,6 +492,8 @@ export type VersaoRespostaProcessoUpdateManyMutationInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateManyInput = {
@@ -474,6 +510,8 @@ export type VersaoRespostaProcessoUncheckedUpdateManyInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoListRelationFilter = {
@@ -505,6 +543,8 @@ export type VersaoRespostaProcessoCountOrderByAggregateInput = {
   decididaEm?: Prisma.SortOrder
   revisaoPublicacao?: Prisma.SortOrder
   publicadaEm?: Prisma.SortOrder
+  autorRef?: Prisma.SortOrder
+  origem?: Prisma.SortOrder
 }
 
 export type VersaoRespostaProcessoAvgOrderByAggregateInput = {
@@ -526,6 +566,8 @@ export type VersaoRespostaProcessoMaxOrderByAggregateInput = {
   decididaEm?: Prisma.SortOrder
   revisaoPublicacao?: Prisma.SortOrder
   publicadaEm?: Prisma.SortOrder
+  autorRef?: Prisma.SortOrder
+  origem?: Prisma.SortOrder
 }
 
 export type VersaoRespostaProcessoMinOrderByAggregateInput = {
@@ -541,6 +583,8 @@ export type VersaoRespostaProcessoMinOrderByAggregateInput = {
   decididaEm?: Prisma.SortOrder
   revisaoPublicacao?: Prisma.SortOrder
   publicadaEm?: Prisma.SortOrder
+  autorRef?: Prisma.SortOrder
+  origem?: Prisma.SortOrder
 }
 
 export type VersaoRespostaProcessoSumOrderByAggregateInput = {
@@ -595,6 +639,10 @@ export type NullableEnumDecisaoRespostaFieldUpdateOperationsInput = {
   set?: $Enums.DecisaoResposta | null
 }
 
+export type NullableEnumOrigemMinutaFieldUpdateOperationsInput = {
+  set?: $Enums.OrigemMinuta | null
+}
+
 export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
   dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
@@ -608,6 +656,8 @@ export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUncheckedCreateWithoutProcessoInput = {
@@ -623,6 +673,8 @@ export type VersaoRespostaProcessoUncheckedCreateWithoutProcessoInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoCreateOrConnectWithoutProcessoInput = {
@@ -668,6 +720,8 @@ export type VersaoRespostaProcessoScalarWhereInput = {
   decididaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
   revisaoPublicacao?: Prisma.IntNullableFilter<"VersaoRespostaProcesso"> | number | null
   publicadaEm?: Prisma.DateTimeNullableFilter<"VersaoRespostaProcesso"> | Date | string | null
+  autorRef?: Prisma.UuidNullableFilter<"VersaoRespostaProcesso"> | string | null
+  origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoCreateManyProcessoInput = {
@@ -683,6 +737,8 @@ export type VersaoRespostaProcessoCreateManyProcessoInput = {
   decididaEm?: Date | string | null
   revisaoPublicacao?: number | null
   publicadaEm?: Date | string | null
+  autorRef?: string | null
+  origem?: $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUpdateWithoutProcessoInput = {
@@ -698,6 +754,8 @@ export type VersaoRespostaProcessoUpdateWithoutProcessoInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
@@ -713,6 +771,8 @@ export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
@@ -728,6 +788,8 @@ export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
   decididaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revisaoPublicacao?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
 }
 
 
@@ -746,6 +808,8 @@ export type VersaoRespostaProcessoSelect<ExtArgs extends runtime.Types.Extension
   decididaEm?: boolean
   revisaoPublicacao?: boolean
   publicadaEm?: boolean
+  autorRef?: boolean
+  origem?: boolean
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
@@ -763,6 +827,8 @@ export type VersaoRespostaProcessoSelectCreateManyAndReturn<ExtArgs extends runt
   decididaEm?: boolean
   revisaoPublicacao?: boolean
   publicadaEm?: boolean
+  autorRef?: boolean
+  origem?: boolean
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
@@ -780,6 +846,8 @@ export type VersaoRespostaProcessoSelectUpdateManyAndReturn<ExtArgs extends runt
   decididaEm?: boolean
   revisaoPublicacao?: boolean
   publicadaEm?: boolean
+  autorRef?: boolean
+  origem?: boolean
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
@@ -797,9 +865,11 @@ export type VersaoRespostaProcessoSelectScalar = {
   decididaEm?: boolean
   revisaoPublicacao?: boolean
   publicadaEm?: boolean
+  autorRef?: boolean
+  origem?: boolean
 }
 
-export type VersaoRespostaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"dicionario" | "id" | "processoId" | "numero" | "conteudo" | "criadaEm" | "decisao" | "revisorRef" | "justificativa" | "revisaoDecisao" | "decididaEm" | "revisaoPublicacao" | "publicadaEm", ExtArgs["result"]["versaoRespostaProcesso"]>
+export type VersaoRespostaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"dicionario" | "id" | "processoId" | "numero" | "conteudo" | "criadaEm" | "decisao" | "revisorRef" | "justificativa" | "revisaoDecisao" | "decididaEm" | "revisaoPublicacao" | "publicadaEm" | "autorRef" | "origem", ExtArgs["result"]["versaoRespostaProcesso"]>
 export type VersaoRespostaProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
 }
@@ -829,6 +899,8 @@ export type $VersaoRespostaProcessoPayload<ExtArgs extends runtime.Types.Extensi
     decididaEm: Date | null
     revisaoPublicacao: number | null
     publicadaEm: Date | null
+    autorRef: string | null
+    origem: $Enums.OrigemMinuta | null
   }, ExtArgs["result"]["versaoRespostaProcesso"]>
   composites: {}
 }
@@ -1266,6 +1338,8 @@ export interface VersaoRespostaProcessoFieldRefs {
   readonly decididaEm: Prisma.FieldRef<"VersaoRespostaProcesso", 'DateTime'>
   readonly revisaoPublicacao: Prisma.FieldRef<"VersaoRespostaProcesso", 'Int'>
   readonly publicadaEm: Prisma.FieldRef<"VersaoRespostaProcesso", 'DateTime'>
+  readonly autorRef: Prisma.FieldRef<"VersaoRespostaProcesso", 'String'>
+  readonly origem: Prisma.FieldRef<"VersaoRespostaProcesso", 'OrigemMinuta'>
 }
     
 

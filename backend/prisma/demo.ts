@@ -300,7 +300,7 @@ export function montarProcesso(
     },
   ];
   const pendencias: PendenciaProcesso[] = [];
-  const versoes: Omit<VersaoRespostaProcesso, 'dicionario'>[] = [];
+  const versoes: Omit<VersaoRespostaProcesso, 'dicionario' | 'autorRef' | 'origem'>[] = [];
 
   for (const [indice, etapa] of etapas.entries()) {
     const revisaoAtual = processo.revisao;
