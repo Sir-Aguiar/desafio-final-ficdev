@@ -30,7 +30,9 @@ export const MACROETAPA_DO_PASSO: Record<Conversa['passo'], Macroetapa> = {
   protocolo: 'CONSULTA_ACERVO',
 };
 
-export const fluxoDaConversa = (conversa: Conversa | null): Fluxo | undefined =>
+export const fluxoDaConversa = (
+  conversa: Conversa | null,
+): Fluxo | undefined =>
   conversa?.fluxo === 'solicitacao'
     ? 'SOLICITACAO'
     : conversa?.fluxo === 'manifestacao'
@@ -41,7 +43,13 @@ type Parcial = Pick<PassoEntrada, 'no' | 'macroetapa'> &
   Partial<
     Omit<
       PassoEntrada,
-      'chave' | 'atendimentoRef' | 'canal' | 'origem' | 'versaoFluxo' | 'no' | 'macroetapa'
+      | 'chave'
+      | 'atendimentoRef'
+      | 'canal'
+      | 'origem'
+      | 'versaoFluxo'
+      | 'no'
+      | 'macroetapa'
     >
   >;
 

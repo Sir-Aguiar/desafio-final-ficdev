@@ -77,8 +77,21 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
       try {
         const entrega =
           p.entrega ??
-          (await this.repositorio.reservarEntrega(p.processoId, p.versao));
+          (await this.repositorio.reservarEntrega(
+            p.processoId,
+            p.versao,
+            p.evento,
+          ));
         if (!podeTentarDeNovo(entrega, agora)) continue;
+        // Denúncia e manifestação sigilosa: sem aviso, para não expor o sigilo.
+        if (p.sigiloso) {
+          await this.repositorio.concluirEntrega(
+            entrega.id,
+            'SEM_CANAL',
+            'SIGILO',
+          );
+          continue;
+        }
         const contato = lerContato(
           await this.redis.client.get(chaveDaJanela(p.sessaoRef)),
         );
@@ -86,7 +99,12 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
           await this.repositorio.concluirEntrega(entrega.id, 'SEM_CANAL');
         else if (!janelaAberta(contato, agora))
           await this.repositorio.concluirEntrega(entrega.id, 'FORA_DA_JANELA');
-        else await this.enviarAviso(entrega, contato.de, p.protocolo);
+        else
+          await this.enviarAviso(
+            entrega,
+            contato.de,
+            mensagemDeEntrega(p.protocolo, p.manifestacao),
+          );
       } catch (erro) {
         // Sem a mensagem do erro: ela pode citar o destinatário.
         this.logger.error(
@@ -99,7 +117,7 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
   private async enviarAviso(
     entrega: { id: string; tentativas: number },
     destino: string,
-    protocolo: string,
+    mensagem: string,
   ) {
     if (
       !(await this.repositorio.iniciarTentativa(entrega.id, entrega.tentativas))
@@ -107,7 +125,7 @@ export class InatividadeService implements OnModuleInit, OnModuleDestroy {
       return;
     let codigo: string | null = null;
     try {
-      await this.avisar(destino, mensagemDeEntrega(protocolo), true);
+      await this.avisar(destino, mensagem, true);
     } catch (erro) {
       codigo = erro instanceof Error ? erro.message : 'ERRO_ENVIO';
     }

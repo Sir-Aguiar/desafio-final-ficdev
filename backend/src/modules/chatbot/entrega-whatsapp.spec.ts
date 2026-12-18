@@ -57,7 +57,11 @@ type Linha = {
   codigoErro?: string;
 };
 
-function montar(contato: { de: string; em: number } | null, agora: number) {
+function montar(
+  contato: { de: string; em: number } | null,
+  agora: number,
+  extra: { sigiloso?: boolean; manifestacao?: boolean } = {},
+) {
   const redis = redisFalso();
   if (contato)
     void redis.client.set(chaveDaJanela('sessao-1'), JSON.stringify(contato));
@@ -70,6 +74,9 @@ function montar(contato: { de: string; em: number } | null, agora: number) {
             {
               processoId: 'p1',
               versao: 1,
+              evento: 'PUBLICADA',
+              manifestacao: extra.manifestacao ?? false,
+              sigiloso: extra.sigiloso ?? false,
               protocolo: 'MT-1',
               sessaoRef: 'sessao-1',
               entrega: linhas.has('e1')
@@ -175,5 +182,28 @@ describe('entrega do aviso pelo WhatsApp', () => {
     );
     await expect(servico.entregarRespostas(agora)).resolves.toBeUndefined();
     expect(linhas.get('e1')?.codigoErro).toBe('REDE');
+  });
+
+  it('manifestação usa o texto próprio, sem situação nem conteúdo', async () => {
+    fetchFalso.mockResolvedValue({ ok: true, status: 200 });
+    const { servico } = montar({ de: '55', em: agora - 1 }, agora, {
+      manifestacao: true,
+    });
+    await servico.entregarRespostas(agora);
+    const corpo = JSON.parse(fetchFalso.mock.calls[0]![1].body as string);
+    expect(corpo.text.body).toContain('sua manifestação, protocolo MT-1');
+  });
+
+  it('denúncia e sigilo nunca recebem aviso, mesmo na janela', async () => {
+    const { servico, linhas } = montar({ de: '55', em: agora - 1 }, agora, {
+      manifestacao: true,
+      sigiloso: true,
+    });
+    await servico.entregarRespostas(agora);
+    expect(fetchFalso).not.toHaveBeenCalled();
+    expect(linhas.get('e1')).toMatchObject({
+      estado: 'SEM_CANAL',
+      codigoErro: 'SIGILO',
+    });
   });
 });

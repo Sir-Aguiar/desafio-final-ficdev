@@ -179,6 +179,7 @@ aplicar_migracao 20261224000000_entrega_whatsapp 'operacao."EntregaWhatsapp"'
 # Replay do atendimento: trilha de passos (só códigos e números), marca SIGILO e registro de acesso; idempotente.
 aplicar_migracao 20261227000000_trilha_atendimento 'operacao."PassoAtendimento"'
 aplicar_migracao 20261227010000_acesso_replay 'operacao."AcessoReplay"'
+aplicar_migracao 20261228000000_entrega_manifestacao 'operacao."EntregaWhatsapp"' evento
 
 if compose "$release" "$whatsapp_novo" up --detach --no-build --wait --wait-timeout 420 --remove-orphans; then
   if [[ "$whatsapp_novo" == "$whatsapp_enviado" ]]; then

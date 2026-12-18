@@ -176,10 +176,15 @@ export class ConversaService {
       const atual = venceu ? null : estado.conversa;
       // Trilha: um atendimento novo quando o anterior venceu ou acabou.
       if (venceu && estado.trilha && !estado.trilha.sigilo)
-        this.passoAvulso(estado.trilha, 'CS.ENCERRAMENTO', `exp.${mensagemId}`, {
-          decisao: 'PRAZO_VENCIDO',
-          desfecho: 'EXPIRADO',
-        });
+        this.passoAvulso(
+          estado.trilha,
+          'CS.ENCERRAMENTO',
+          `exp.${mensagemId}`,
+          {
+            decisao: 'PRAZO_VENCIDO',
+            desfecho: 'EXPIRADO',
+          },
+        );
       const anterior = venceu ? undefined : estado.trilha;
       const turno = new Turno(
         anterior?.ref ?? randomUUID(),
@@ -859,16 +864,15 @@ export class ConversaService {
     const comando = texto === null ? '' : normalizar(texto);
     const recusou = antes === 'ciencia' && conversa?.passo === 'menu';
     const cancelou = comando === 'cancelar' && emColeta(atual);
-    const decisao =
-      recusou
-        ? 'RECUSAR_CIENCIA'
-        : cancelou
-          ? 'CANCELAR'
-          : comando === 'menu'
-            ? 'ABRIR_MENU'
-            : conversa?.passo === antes
-              ? 'REPETIR'
-              : 'AVANCAR';
+    const decisao = recusou
+      ? 'RECUSAR_CIENCIA'
+      : cancelou
+        ? 'CANCELAR'
+        : comando === 'menu'
+          ? 'ABRIR_MENU'
+          : conversa?.passo === antes
+            ? 'REPETIR'
+            : 'AVANCAR';
     if (conversa) {
       turno.add({
         no: `CS.PASSO.${conversa.passo.toUpperCase()}`,

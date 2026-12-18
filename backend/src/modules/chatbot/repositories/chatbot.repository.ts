@@ -14,9 +14,16 @@ export type RecebimentoChatbot = {
   resumo: Prisma.JsonValue;
 };
 
+export type EventoEntrega = 'PUBLICADA' | 'REPROVADA';
+
 export type EntregaPendente = {
   processoId: string;
   versao: number;
+  evento: EventoEntrega;
+  /** Manifestação muda só o texto do aviso. */
+  manifestacao: boolean;
+  /** Denúncia ou manifestação sigilosa: nunca recebe aviso. */
+  sigiloso: boolean;
   protocolo: string;
   sessaoRef: string;
   entrega: { id: string; tentativas: number; atualizadaEm: Date } | null;
@@ -45,10 +52,11 @@ export abstract class ChatbotRepository {
     desde: Date,
     limite: number,
   ): Promise<EntregaPendente[]>;
-  /** Cria o registro da versão se não existir. Idempotente por processo e versão. */
+  /** Cria o registro da versão se não existir. Idempotente por processo, versão e evento. */
   abstract reservarEntrega(
     processoId: string,
     versao: number,
+    evento: EventoEntrega,
   ): Promise<{
     id: string;
     estado: string;

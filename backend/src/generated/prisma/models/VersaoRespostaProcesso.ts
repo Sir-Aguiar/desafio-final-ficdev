@@ -301,7 +301,7 @@ export type VersaoRespostaProcessoWhereInput = {
   autorRef?: Prisma.UuidNullableFilter<"VersaoRespostaProcesso"> | string | null
   origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
   processo?: Prisma.XOR<Prisma.ProcessoScalarRelationFilter, Prisma.ProcessoWhereInput>
-  entregaWhatsapp?: Prisma.XOR<Prisma.EntregaWhatsappNullableScalarRelationFilter, Prisma.EntregaWhatsappWhereInput> | null
+  entregasWhatsapp?: Prisma.EntregaWhatsappListRelationFilter
 }
 
 export type VersaoRespostaProcessoOrderByWithRelationInput = {
@@ -321,7 +321,7 @@ export type VersaoRespostaProcessoOrderByWithRelationInput = {
   autorRef?: Prisma.SortOrderInput | Prisma.SortOrder
   origem?: Prisma.SortOrderInput | Prisma.SortOrder
   processo?: Prisma.ProcessoOrderByWithRelationInput
-  entregaWhatsapp?: Prisma.EntregaWhatsappOrderByWithRelationInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappOrderByRelationAggregateInput
 }
 
 export type VersaoRespostaProcessoWhereUniqueInput = Prisma.AtLeast<{
@@ -345,7 +345,7 @@ export type VersaoRespostaProcessoWhereUniqueInput = Prisma.AtLeast<{
   autorRef?: Prisma.UuidNullableFilter<"VersaoRespostaProcesso"> | string | null
   origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
   processo?: Prisma.XOR<Prisma.ProcessoScalarRelationFilter, Prisma.ProcessoWhereInput>
-  entregaWhatsapp?: Prisma.XOR<Prisma.EntregaWhatsappNullableScalarRelationFilter, Prisma.EntregaWhatsappWhereInput> | null
+  entregasWhatsapp?: Prisma.EntregaWhatsappListRelationFilter
 }, "id" | "processoId_numero">
 
 export type VersaoRespostaProcessoOrderByWithAggregationInput = {
@@ -408,7 +408,7 @@ export type VersaoRespostaProcessoCreateInput = {
   autorRef?: string | null
   origem?: $Enums.OrigemMinuta | null
   processo: Prisma.ProcessoCreateNestedOneWithoutVersoesRespostaInput
-  entregaWhatsapp?: Prisma.EntregaWhatsappCreateNestedOneWithoutRespostaInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappCreateNestedManyWithoutRespostaInput
 }
 
 export type VersaoRespostaProcessoUncheckedCreateInput = {
@@ -427,7 +427,7 @@ export type VersaoRespostaProcessoUncheckedCreateInput = {
   publicadaEm?: Date | string | null
   autorRef?: string | null
   origem?: $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappUncheckedCreateNestedOneWithoutRespostaInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUncheckedCreateNestedManyWithoutRespostaInput
 }
 
 export type VersaoRespostaProcessoUpdateInput = {
@@ -446,7 +446,7 @@ export type VersaoRespostaProcessoUpdateInput = {
   autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
   processo?: Prisma.ProcessoUpdateOneRequiredWithoutVersoesRespostaNestedInput
-  entregaWhatsapp?: Prisma.EntregaWhatsappUpdateOneWithoutRespostaNestedInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUpdateManyWithoutRespostaNestedInput
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateInput = {
@@ -465,7 +465,7 @@ export type VersaoRespostaProcessoUncheckedUpdateInput = {
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappUncheckedUpdateOneWithoutRespostaNestedInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUncheckedUpdateManyWithoutRespostaNestedInput
 }
 
 export type VersaoRespostaProcessoCreateManyInput = {
@@ -655,18 +655,18 @@ export type NullableEnumOrigemMinutaFieldUpdateOperationsInput = {
   set?: $Enums.OrigemMinuta | null
 }
 
-export type VersaoRespostaProcessoCreateNestedOneWithoutEntregaWhatsappInput = {
-  create?: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput>
-  connectOrCreate?: Prisma.VersaoRespostaProcessoCreateOrConnectWithoutEntregaWhatsappInput
+export type VersaoRespostaProcessoCreateNestedOneWithoutEntregasWhatsappInput = {
+  create?: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregasWhatsappInput>
+  connectOrCreate?: Prisma.VersaoRespostaProcessoCreateOrConnectWithoutEntregasWhatsappInput
   connect?: Prisma.VersaoRespostaProcessoWhereUniqueInput
 }
 
-export type VersaoRespostaProcessoUpdateOneRequiredWithoutEntregaWhatsappNestedInput = {
-  create?: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput>
-  connectOrCreate?: Prisma.VersaoRespostaProcessoCreateOrConnectWithoutEntregaWhatsappInput
-  upsert?: Prisma.VersaoRespostaProcessoUpsertWithoutEntregaWhatsappInput
+export type VersaoRespostaProcessoUpdateOneRequiredWithoutEntregasWhatsappNestedInput = {
+  create?: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregasWhatsappInput>
+  connectOrCreate?: Prisma.VersaoRespostaProcessoCreateOrConnectWithoutEntregasWhatsappInput
+  upsert?: Prisma.VersaoRespostaProcessoUpsertWithoutEntregasWhatsappInput
   connect?: Prisma.VersaoRespostaProcessoWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateToOneWithWhereWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUpdateWithoutEntregaWhatsappInput>, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregaWhatsappInput>
+  update?: Prisma.XOR<Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateToOneWithWhereWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUpdateWithoutEntregasWhatsappInput>, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregasWhatsappInput>
 }
 
 export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
@@ -684,7 +684,7 @@ export type VersaoRespostaProcessoCreateWithoutProcessoInput = {
   publicadaEm?: Date | string | null
   autorRef?: string | null
   origem?: $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappCreateNestedOneWithoutRespostaInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappCreateNestedManyWithoutRespostaInput
 }
 
 export type VersaoRespostaProcessoUncheckedCreateWithoutProcessoInput = {
@@ -702,7 +702,7 @@ export type VersaoRespostaProcessoUncheckedCreateWithoutProcessoInput = {
   publicadaEm?: Date | string | null
   autorRef?: string | null
   origem?: $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappUncheckedCreateNestedOneWithoutRespostaInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUncheckedCreateNestedManyWithoutRespostaInput
 }
 
 export type VersaoRespostaProcessoCreateOrConnectWithoutProcessoInput = {
@@ -752,7 +752,7 @@ export type VersaoRespostaProcessoScalarWhereInput = {
   origem?: Prisma.EnumOrigemMinutaNullableFilter<"VersaoRespostaProcesso"> | $Enums.OrigemMinuta | null
 }
 
-export type VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoCreateWithoutEntregasWhatsappInput = {
   dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   numero: number
@@ -770,7 +770,7 @@ export type VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput = {
   processo: Prisma.ProcessoCreateNestedOneWithoutVersoesRespostaInput
 }
 
-export type VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoUncheckedCreateWithoutEntregasWhatsappInput = {
   dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: string
   processoId: string
@@ -788,23 +788,23 @@ export type VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput = {
   origem?: $Enums.OrigemMinuta | null
 }
 
-export type VersaoRespostaProcessoCreateOrConnectWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoCreateOrConnectWithoutEntregasWhatsappInput = {
   where: Prisma.VersaoRespostaProcessoWhereUniqueInput
-  create: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput>
+  create: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregasWhatsappInput>
 }
 
-export type VersaoRespostaProcessoUpsertWithoutEntregaWhatsappInput = {
-  update: Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregaWhatsappInput>
-  create: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregaWhatsappInput>
+export type VersaoRespostaProcessoUpsertWithoutEntregasWhatsappInput = {
+  update: Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregasWhatsappInput>
+  create: Prisma.XOR<Prisma.VersaoRespostaProcessoCreateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedCreateWithoutEntregasWhatsappInput>
   where?: Prisma.VersaoRespostaProcessoWhereInput
 }
 
-export type VersaoRespostaProcessoUpdateToOneWithWhereWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoUpdateToOneWithWhereWithoutEntregasWhatsappInput = {
   where?: Prisma.VersaoRespostaProcessoWhereInput
-  data: Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateWithoutEntregaWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregaWhatsappInput>
+  data: Prisma.XOR<Prisma.VersaoRespostaProcessoUpdateWithoutEntregasWhatsappInput, Prisma.VersaoRespostaProcessoUncheckedUpdateWithoutEntregasWhatsappInput>
 }
 
-export type VersaoRespostaProcessoUpdateWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoUpdateWithoutEntregasWhatsappInput = {
   dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   numero?: Prisma.IntFieldUpdateOperationsInput | number
@@ -822,7 +822,7 @@ export type VersaoRespostaProcessoUpdateWithoutEntregaWhatsappInput = {
   processo?: Prisma.ProcessoUpdateOneRequiredWithoutVersoesRespostaNestedInput
 }
 
-export type VersaoRespostaProcessoUncheckedUpdateWithoutEntregaWhatsappInput = {
+export type VersaoRespostaProcessoUncheckedUpdateWithoutEntregasWhatsappInput = {
   dicionario?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   id?: Prisma.StringFieldUpdateOperationsInput | string
   processoId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -872,7 +872,7 @@ export type VersaoRespostaProcessoUpdateWithoutProcessoInput = {
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappUpdateOneWithoutRespostaNestedInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUpdateManyWithoutRespostaNestedInput
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
@@ -890,7 +890,7 @@ export type VersaoRespostaProcessoUncheckedUpdateWithoutProcessoInput = {
   publicadaEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   autorRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   origem?: Prisma.NullableEnumOrigemMinutaFieldUpdateOperationsInput | $Enums.OrigemMinuta | null
-  entregaWhatsapp?: Prisma.EntregaWhatsappUncheckedUpdateOneWithoutRespostaNestedInput
+  entregasWhatsapp?: Prisma.EntregaWhatsappUncheckedUpdateManyWithoutRespostaNestedInput
 }
 
 export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
@@ -911,6 +911,35 @@ export type VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoInput = {
 }
 
 
+/**
+ * Count Type VersaoRespostaProcessoCountOutputType
+ */
+
+export type VersaoRespostaProcessoCountOutputType = {
+  entregasWhatsapp: number
+}
+
+export type VersaoRespostaProcessoCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  entregasWhatsapp?: boolean | VersaoRespostaProcessoCountOutputTypeCountEntregasWhatsappArgs
+}
+
+/**
+ * VersaoRespostaProcessoCountOutputType without action
+ */
+export type VersaoRespostaProcessoCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the VersaoRespostaProcessoCountOutputType
+   */
+  select?: Prisma.VersaoRespostaProcessoCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * VersaoRespostaProcessoCountOutputType without action
+ */
+export type VersaoRespostaProcessoCountOutputTypeCountEntregasWhatsappArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.EntregaWhatsappWhereInput
+}
+
 
 export type VersaoRespostaProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   dicionario?: boolean
@@ -929,7 +958,8 @@ export type VersaoRespostaProcessoSelect<ExtArgs extends runtime.Types.Extension
   autorRef?: boolean
   origem?: boolean
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
-  entregaWhatsapp?: boolean | Prisma.VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs>
+  entregasWhatsapp?: boolean | Prisma.VersaoRespostaProcesso$entregasWhatsappArgs<ExtArgs>
+  _count?: boolean | Prisma.VersaoRespostaProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["versaoRespostaProcesso"]>
 
 export type VersaoRespostaProcessoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -991,7 +1021,8 @@ export type VersaoRespostaProcessoSelectScalar = {
 export type VersaoRespostaProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"dicionario" | "id" | "processoId" | "numero" | "conteudo" | "criadaEm" | "decisao" | "revisorRef" | "justificativa" | "revisaoDecisao" | "decididaEm" | "revisaoPublicacao" | "publicadaEm" | "autorRef" | "origem", ExtArgs["result"]["versaoRespostaProcesso"]>
 export type VersaoRespostaProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
-  entregaWhatsapp?: boolean | Prisma.VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs>
+  entregasWhatsapp?: boolean | Prisma.VersaoRespostaProcesso$entregasWhatsappArgs<ExtArgs>
+  _count?: boolean | Prisma.VersaoRespostaProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type VersaoRespostaProcessoIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   processo?: boolean | Prisma.ProcessoDefaultArgs<ExtArgs>
@@ -1004,7 +1035,7 @@ export type $VersaoRespostaProcessoPayload<ExtArgs extends runtime.Types.Extensi
   name: "VersaoRespostaProcesso"
   objects: {
     processo: Prisma.$ProcessoPayload<ExtArgs>
-    entregaWhatsapp: Prisma.$EntregaWhatsappPayload<ExtArgs> | null
+    entregasWhatsapp: Prisma.$EntregaWhatsappPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     dicionario: runtime.JsonValue | null
@@ -1417,7 +1448,7 @@ readonly fields: VersaoRespostaProcessoFieldRefs;
 export interface Prisma__VersaoRespostaProcessoClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   processo<T extends Prisma.ProcessoDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ProcessoDefaultArgs<ExtArgs>>): Prisma.Prisma__ProcessoClient<runtime.Types.Result.GetResult<Prisma.$ProcessoPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
-  entregaWhatsapp<T extends Prisma.VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs>>): Prisma.Prisma__EntregaWhatsappClient<runtime.Types.Result.GetResult<Prisma.$EntregaWhatsappPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  entregasWhatsapp<T extends Prisma.VersaoRespostaProcesso$entregasWhatsappArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.VersaoRespostaProcesso$entregasWhatsappArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$EntregaWhatsappPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1863,9 +1894,9 @@ export type VersaoRespostaProcessoDeleteManyArgs<ExtArgs extends runtime.Types.E
 }
 
 /**
- * VersaoRespostaProcesso.entregaWhatsapp
+ * VersaoRespostaProcesso.entregasWhatsapp
  */
-export type VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+export type VersaoRespostaProcesso$entregasWhatsappArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   /**
    * Select specific fields to fetch from the EntregaWhatsapp
    */
@@ -1879,6 +1910,11 @@ export type VersaoRespostaProcesso$entregaWhatsappArgs<ExtArgs extends runtime.T
    */
   include?: Prisma.EntregaWhatsappInclude<ExtArgs> | null
   where?: Prisma.EntregaWhatsappWhereInput
+  orderBy?: Prisma.EntregaWhatsappOrderByWithRelationInput | Prisma.EntregaWhatsappOrderByWithRelationInput[]
+  cursor?: Prisma.EntregaWhatsappWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.EntregaWhatsappScalarFieldEnum | Prisma.EntregaWhatsappScalarFieldEnum[]
 }
 
 /**

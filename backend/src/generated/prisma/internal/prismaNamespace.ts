@@ -2765,6 +2765,7 @@ export const EntregaWhatsappScalarFieldEnum = {
   id: 'id',
   processoId: 'processoId',
   versao: 'versao',
+  evento: 'evento',
   estado: 'estado',
   tentativas: 'tentativas',
   codigoErro: 'codigoErro',

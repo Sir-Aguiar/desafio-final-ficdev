@@ -31,8 +31,8 @@ export const janelaAberta = (contato: UltimoContato, agora: number) =>
   agora - contato.em < JANELA_MS;
 
 /** Só aviso e protocolo: a situação e a resposta ficam na consulta por protocolo. */
-export const mensagemDeEntrega = (protocolo: string) =>
-  `Há uma atualização na sua solicitação, protocolo ${protocolo}. Para ver, envie uma mensagem aqui, escolha "Consultar um protocolo" e informe o número do protocolo.`;
+export const mensagemDeEntrega = (protocolo: string, manifestacao = false) =>
+  `Há uma atualização na sua ${manifestacao ? 'manifestação' : 'solicitação'}, protocolo ${protocolo}. Para ver, envie uma mensagem aqui, escolha "Consultar um protocolo" e informe o número do protocolo.`;
 
 export const podeTentarDeNovo = (
   entrega: { tentativas: number; atualizadaEm: Date },

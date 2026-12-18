@@ -367,7 +367,7 @@ model VersaoRespostaProcesso {
   autorRef          String?          @db.Uuid
   origem            OrigemMinuta?
   processo          Processo         @relation(fields: [processoId], references: [id], onDelete: Restrict)
-  entregaWhatsapp   EntregaWhatsapp?
+  entregasWhatsapp  EntregaWhatsapp[]
 
   @@unique([processoId, numero])
   @@schema("operacao")
@@ -515,6 +515,8 @@ model EntregaWhatsapp {
   id           String   @id @default(uuid()) @db.Uuid
   processoId   String   @db.Uuid
   versao       Int
+  /// PUBLICADA (versão aprovada e publicada) ou REPROVADA (decisão de reprovação ou correção).
+  evento       String   @default("PUBLICADA")
   estado       String   @default("PENDENTE")
   tentativas   Int      @default(0)
   codigoErro   String?
@@ -523,7 +525,7 @@ model EntregaWhatsapp {
   enviadaEm    DateTime? @db.Timestamptz(3)
   resposta     VersaoRespostaProcesso @relation(fields: [processoId, versao], references: [processoId, numero], onDelete: Restrict)
 
-  @@unique([processoId, versao])
+  @@unique([processoId, versao, evento])
   @@index([estado])
   @@schema("operacao")
 }

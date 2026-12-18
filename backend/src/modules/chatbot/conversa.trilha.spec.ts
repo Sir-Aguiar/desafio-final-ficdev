@@ -8,7 +8,11 @@ import { TrilhaService } from '../trilha/trilha.service.js';
 import { ConversaService } from './conversa.service.js';
 import type { Orquestrar } from './orquestracao.js';
 
-const NOMES_DOS_CIDADAOS = ['Maria Fictícia', '65999990000', 'relato sigiloso do cidadão'];
+const NOMES_DOS_CIDADAOS = [
+  'Maria Fictícia',
+  '65999990000',
+  'relato sigiloso do cidadão',
+];
 
 function montar({ trilha = true, repoFalha = false } = {}) {
   const redis = redisFalso();
@@ -24,7 +28,10 @@ function montar({ trilha = true, repoFalha = false } = {}) {
   const servico = new ConversaService(
     redis as unknown as RedisService,
     itens as unknown as ItemService,
-    { vincular: vi.fn(async () => 0), descartar: vi.fn(async () => 0) } as unknown as AnexoService,
+    {
+      vincular: vi.fn(async () => 0),
+      descartar: vi.fn(async () => 0),
+    } as unknown as AnexoService,
     trilha ? new TrilhaService(repo, env) : undefined,
   );
   const trilhaSvc = (servico as unknown as { trilha?: TrilhaService }).trilha;
@@ -55,11 +62,17 @@ const nos = (repo: RepoTrilhaMemoria) => repo.gravados.map((p) => p.no);
 describe('trilha da conversa (F-85)', () => {
   it('contingência: menu, manifestação e registro geram a sequência esperada', async () => {
     const { enviar, repo } = montar();
-    for (const t of ['menu', '3', '1', '1', 'Cuiabá', 'relato qualquer']) await enviar(t);
+    for (const t of ['menu', '3', '1', '1', 'Cuiabá', 'relato qualquer'])
+      await enviar(t);
     await enviar('1');
     // Sem n8n, cada turno falha na orquestração e cai na contingência.
     const turno = (passo: string, extra: string[] = []) => [
-      'CS.MENSAGEM', 'CS.ORQUESTRAR', 'CS.CONTINGENCIA', ...extra, passo, 'CS.RESPOSTA',
+      'CS.MENSAGEM',
+      'CS.ORQUESTRAR',
+      'CS.CONTINGENCIA',
+      ...extra,
+      passo,
+      'CS.RESPOSTA',
     ];
     expect(nos(repo)).toEqual([
       ...turno('CS.PASSO.MENU'),
@@ -71,15 +84,24 @@ describe('trilha da conversa (F-85)', () => {
       ...turno('CS.PASSO.MAIS', ['CS.REGISTRO']),
     ]);
     expect(repo.gravados.find((p) => p.no === 'CS.ORQUESTRAR')).toMatchObject({
-      resultado: 'FALHOU', codigoErro: 'WORKFLOW_INDISPONIVEL',
+      resultado: 'FALHOU',
+      codigoErro: 'WORKFLOW_INDISPONIVEL',
     });
     // Um só atendimento, canal WEB, e o registro leva o protocolo.
     expect(new Set(repo.gravados.map((p) => p.atendimentoRef)).size).toBe(1);
-    expect(new Set(repo.gravados.map((p) => p.canal))).toEqual(new Set(['WEB']));
+    expect(new Set(repo.gravados.map((p) => p.canal))).toEqual(
+      new Set(['WEB']),
+    );
     const registro = repo.gravados.find((p) => p.no === 'CS.REGISTRO');
-    expect(registro).toMatchObject({ desfecho: 'REGISTRADO', protocolo: 'MT-ABC123' });
+    expect(registro).toMatchObject({
+      desfecho: 'REGISTRADO',
+      protocolo: 'MT-ABC123',
+    });
     expect(repo.gravados.find((p) => p.no === 'CS.PASSO.TIPO')).toMatchObject({
-      passoAntes: 'ciencia', passoDepois: 'tipo', fluxo: 'MANIFESTACAO', macroetapa: 'COLETA_DADOS',
+      passoAntes: 'ciencia',
+      passoDepois: 'tipo',
+      fluxo: 'MANIFESTACAO',
+      macroetapa: 'COLETA_DADOS',
     });
   });
 
@@ -87,7 +109,9 @@ describe('trilha da conversa (F-85)', () => {
     const { enviar, repo } = montar();
     await enviar('menu', false);
     await enviar('2', false);
-    expect(new Set(repo.gravados.map((p) => p.canal))).toEqual(new Set(['WHATSAPP']));
+    expect(new Set(repo.gravados.map((p) => p.canal))).toEqual(
+      new Set(['WHATSAPP']),
+    );
     expect(nos(repo)).toContain('CS.PASSO.CENARIO');
     expect(repo.gravados.at(-2)).toMatchObject({ fluxo: 'SOLICITACAO' });
   });
@@ -101,21 +125,33 @@ describe('trilha da conversa (F-85)', () => {
     });
     await enviar('como funciona?');
     expect(nos(repo)).toEqual([
-      'CS.MENSAGEM', 'CS.ORQUESTRAR', 'CS.DUVIDA', 'CS.PASSO.MAIS', 'CS.RESPOSTA',
+      'CS.MENSAGEM',
+      'CS.ORQUESTRAR',
+      'CS.DUVIDA',
+      'CS.PASSO.MAIS',
+      'CS.RESPOSTA',
     ]);
     expect(repo.gravados[2]).toMatchObject({
-      motor: 'OPENAI', fluxo: 'DUVIDA', desfecho: 'ORIENTADO', macroetapa: 'CONSULTA_ACERVO',
+      motor: 'OPENAI',
+      fluxo: 'DUVIDA',
+      desfecho: 'ORIENTADO',
+      macroetapa: 'CONSULTA_ACERVO',
     });
     // O n8n recebe o ref do atendimento para a trilha dos nós.
-    expect(orquestrar.mock.calls[0]![0].trilhaRef).toBe(repo.gravados[0]!.atendimentoRef);
+    expect(orquestrar.mock.calls[0]![0].trilhaRef).toBe(
+      repo.gravados[0]!.atendimentoRef,
+    );
   });
 
   it('consulta de protocolo gera o passo de consulta com desfecho', async () => {
     const { enviar, repo } = montar();
     await enviar('consultar MT-ABC123');
     expect(nos(repo)).toContain('CS.CONSULTA_PROTOCOLO');
-    expect(repo.gravados.find((p) => p.no === 'CS.CONSULTA_PROTOCOLO')).toMatchObject({
-      fluxo: 'CONSULTA', desfecho: 'CONSULTADO',
+    expect(
+      repo.gravados.find((p) => p.no === 'CS.CONSULTA_PROTOCOLO'),
+    ).toMatchObject({
+      fluxo: 'CONSULTA',
+      desfecho: 'CONSULTADO',
     });
   });
 
@@ -124,14 +160,21 @@ describe('trilha da conversa (F-85)', () => {
     await enviar('é uma urgencia');
     expect(nos(repo).slice(0, 2)).toEqual(['CS.MENSAGEM', 'CS.URGENCIA']);
     expect(nos(repo)).not.toContain('CS.ORQUESTRAR');
-    expect(repo.gravados[1]).toMatchObject({ resultado: 'ENCAMINHADA', desfecho: 'URGENCIA' });
+    expect(repo.gravados[1]).toMatchObject({
+      resultado: 'ENCAMINHADA',
+      desfecho: 'URGENCIA',
+    });
   });
 
   it('"Não concordo": só passos técnicos mínimos, sem dados coletados', async () => {
     const { enviar, repo } = montar();
     for (const t of ['menu', '3', '2']) await enviar(t);
     const recusa = repo.gravados.find((p) => p.decisao === 'RECUSAR_CIENCIA');
-    expect(recusa).toMatchObject({ desfecho: 'CANCELADO', passoAntes: 'ciencia', passoDepois: 'menu' });
+    expect(recusa).toMatchObject({
+      desfecho: 'CANCELADO',
+      passoAntes: 'ciencia',
+      passoDepois: 'menu',
+    });
   });
 
   it('cancelar na coleta encerra com desfecho CANCELADO', async () => {
@@ -185,7 +228,18 @@ describe('denúncia (F-82)', () => {
 });
 
 describe('a trilha nunca muda a resposta ao cidadão (F-85)', () => {
-  const roteiro = ['menu', '3', '1', '1', 'Cuiabá', 'relato qualquer', '1', 'menu', '4', 'MT-ABC123'];
+  const roteiro = [
+    'menu',
+    '3',
+    '1',
+    '1',
+    'Cuiabá',
+    'relato qualquer',
+    '1',
+    'menu',
+    '4',
+    'MT-ABC123',
+  ];
   async function rodar(opcoes: Parameters<typeof montar>[0]) {
     const { enviar } = montar(opcoes);
     const respostas: string[] = [];

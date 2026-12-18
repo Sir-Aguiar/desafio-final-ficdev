@@ -49,3 +49,33 @@ Quando uma versão de resposta é publicada (aprovação que leva a `RESPONDIDO`
 - O cidadão que escreveu pelo WhatsApp mas informou outro telefone de contato recebe no número de origem (decisão do plano: número de origem).
 - Sem registro em `EventoAuditoria`: a própria tabela `EntregaWhatsapp` é o registro de tentativa, estado e erro. Se a auditoria central for exigida, é um acréscimo pequeno.
 - Atraso de até 30 s entre publicar e avisar (relógio existente).
+
+## Extensão: aviso de manifestação (branch `feat/aviso-manifestacao`, base integracao/v2 7bc04db)
+
+Decisão do usuário: o envio automático ao aprovar, reprovar ou atualizar é nosso, não do Kevin.
+
+### Eventos que geram aviso
+
+A tabela `EntregaWhatsapp` ganhou a coluna `evento` e a unicidade passou a ser (processo, versão, evento). Migration `20261228000000_entrega_manifestacao`, com a linha em `docker/deploy-vps.sh`.
+
+- `PUBLICADA`: a versão vigente foi aprovada e publicada (processo `RESPONDIDO`). Vale para solicitação e manifestação. Já cobria a manifestação aprovada; agora também usa texto próprio.
+- `REPROVADA`: a decisão do gestor sobre a versão vigente foi `REPROVADA` ou `CORRECAO_SOLICITADA`, sem publicação.
+- "Atualizada" significa nova versão vigente com decisão do gestor: uma nova versão publicada depois de uma reprovação ou de uma reabertura gera novo aviso `PUBLICADA` (outro número de versão), e uma nova reprovação gera novo aviso `REPROVADA`. Só a versão vigente do processo é avisada, no máximo um aviso por processo a cada varredura.
+- Não geram aviso: classificação, encaminhamento simulado e demais mudanças internas do gestor em `alterarManifestacao`, pois o cidadão não vê esses dados na consulta por protocolo. Encerramento e reabertura sem nova decisão também não. Se o PO quiser avisar essas mudanças, é um novo evento na mesma tabela.
+
+### Regras (as mesmas da solicitação)
+
+- Só se a conversa veio pelo WhatsApp e a janela de 24 h estiver aberta. Fora da janela: `FORA_DA_JANELA`. Sem canal: `SEM_CANAL`.
+- Idempotente por (processo, versão, evento). Até 3 tentativas com espera crescente. A publicação e a decisão não dependem do envio.
+- Texto: `Há uma atualização na sua manifestação, protocolo X. Para ver, envie uma mensagem aqui, escolha "Consultar um protocolo" e informe o número do protocolo.` Sem situação nem texto da resposta.
+- Denúncia (tipo `Denúncia`) e manifestação de modalidade `SIGILOSA`: nunca recebem aviso, mesmo com janela aberta. Registra `SEM_CANAL` com `codigoErro = SIGILO`. Anônima continua fora da varredura.
+- Correção: antes, uma denúncia aprovada pelo WhatsApp recebia aviso. Agora não.
+
+### Verificação
+
+`tsc` e lint ok. Unit: 54 arquivos, 663 testes ok (2 expected fail). E2E: 4 arquivos, 70 testes ok. Integração (Postgres 17 e Redis descartáveis em 58210 e 58211, removidos): `entrega-whatsapp`, `operacao`, `rag`, `seed` ok, 60 testes. A suíte de recuperação de senha (Mailpit) não foi rodada: não é afetada por esta mudança.
+
+### Pendências
+
+- O PO confirma a definição de "atualizada" acima.
+- Entrega real e texto em homologação com a Meta, como na primeira etapa.

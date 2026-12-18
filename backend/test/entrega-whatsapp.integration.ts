@@ -89,6 +89,43 @@ async function publicar(comJanela: { de: string; em: number } | null) {
   return { protocolo, processoId: conteudo.processoId, numero };
 }
 
+async function manifestar(
+  tipo: string,
+  decisao: 'APROVADA' | 'REPROVADA' | 'CORRECAO_SOLICITADA',
+  comJanela: { de: string; em: number } | null,
+) {
+  const sessaoRef = randomUUID();
+  const protocolo = await itens.registrar({
+    operacaoId: randomUUID(),
+    sessaoRef,
+    fluxo: 'manifestacao',
+    tipo,
+    municipio: 'Sinop',
+    relato: 'Relato sintético',
+  });
+  const { processoId } = await prisma.conteudoProcesso.findFirstOrThrow({
+    where: { sessaoRef },
+  });
+  const autor = await modulo.get(UserRepository).criar({
+    nome: 'Revisor fictício',
+    email: randomUUID() + '@example.test',
+    senhaHash: 'hash-ficticio',
+  });
+  await itens.decidir(
+    processoId,
+    {
+      versao: 1,
+      decisao,
+      texto: 'Resposta à manifestação',
+      justificativa: 'Motivo interno',
+    },
+    autor.id,
+  );
+  if (comJanela)
+    await redis.client.set(chaveDaJanela(sessaoRef), JSON.stringify(comJanela));
+  return { protocolo, processoId };
+}
+
 const entregas = (processoId: string) =>
   prisma.entregaWhatsapp.findMany({ where: { processoId } });
 
@@ -146,6 +183,17 @@ describe('entrega do aviso pelo WhatsApp (PostgreSQL e Redis reais)', () => {
     await catalogo.configurarCategoria({
       servicoId: s.id,
       categoria: 'SOLICITACOES',
+      ativo: true,
+      acoes: ['ABRIR'],
+    });
+    const m = await catalogo.criar({
+      codigo: 'SES09',
+      nome: 'SES09',
+      descricao: 'Dados sintéticos',
+    });
+    await catalogo.configurarCategoria({
+      servicoId: m.id,
+      categoria: 'MANIFESTACOES',
       ativo: true,
       acoes: ['ABRIR'],
     });
@@ -289,5 +337,80 @@ describe('entrega do aviso pelo WhatsApp (PostgreSQL e Redis reais)', () => {
       where: { id: processoId },
     });
     expect(processo.situacao).toBe('RESPONDIDO');
+  });
+
+  it('manifestação aprovada e reprovada: um aviso por evento, texto próprio, sem conteúdo', async () => {
+    vi.stubGlobal('fetch', fetchFalso);
+    fetchFalso.mockResolvedValue({ ok: true, status: 200 });
+    const agora = { de: '5565955554444', em: Date.now() };
+    const aprovada = await manifestar('Reclamação', 'APROVADA', agora);
+    const reprovada = await manifestar('Elogio', 'REPROVADA', {
+      ...agora,
+      de: '5565944443333',
+    });
+    await servico.entregarRespostas();
+    await servico.entregarRespostas();
+    expect(fetchFalso).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchFalso.mock.calls) {
+      const { text } = JSON.parse(init.body as string);
+      expect(text.body).toContain('sua manifestação, protocolo');
+      expect(text.body).not.toMatch(/Resposta à manifestação|Motivo interno/);
+    }
+    expect((await entregas(aprovada.processoId))[0]).toMatchObject({
+      evento: 'PUBLICADA',
+      estado: 'ENVIADA',
+    });
+    expect((await entregas(reprovada.processoId))[0]).toMatchObject({
+      evento: 'REPROVADA',
+      estado: 'ENVIADA',
+    });
+  });
+
+  it('manifestação fora da janela registra e não envia', async () => {
+    vi.stubGlobal('fetch', fetchFalso);
+    const { processoId } = await manifestar(
+      'Reclamação',
+      'CORRECAO_SOLICITADA',
+      {
+        de: '5565933332222',
+        em: Date.now() - JANELA_MS - 5000,
+      },
+    );
+    await servico.entregarRespostas();
+    expect(fetchFalso).not.toHaveBeenCalled();
+    expect((await entregas(processoId))[0]).toMatchObject({
+      evento: 'REPROVADA',
+      estado: 'FORA_DA_JANELA',
+    });
+  });
+
+  it('denúncia não recebe aviso mesmo na janela', async () => {
+    vi.stubGlobal('fetch', fetchFalso);
+    const { processoId } = await manifestar('Denúncia', 'APROVADA', {
+      de: '5565922221111',
+      em: Date.now(),
+    });
+    await servico.entregarRespostas();
+    expect(fetchFalso).not.toHaveBeenCalled();
+    expect((await entregas(processoId))[0]).toMatchObject({
+      estado: 'SEM_CANAL',
+      codigoErro: 'SIGILO',
+    });
+  });
+
+  it('o mesmo número de versão pode ter reprovação e depois publicação', async () => {
+    const { processoId } = await manifestar('Reclamação', 'REPROVADA', null);
+    await servico.entregarRespostas();
+    const [antes] = await entregas(processoId);
+    await expect(
+      prisma.entregaWhatsapp.create({
+        data: { processoId, versao: antes!.versao, evento: 'PUBLICADA' },
+      }),
+    ).resolves.toBeTruthy();
+    await expect(
+      prisma.entregaWhatsapp.create({
+        data: { processoId, versao: antes!.versao, evento: 'REPROVADA' },
+      }),
+    ).rejects.toThrow();
   });
 });

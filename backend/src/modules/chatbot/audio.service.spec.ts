@@ -345,15 +345,18 @@ describe('AudioService', () => {
       'o médico cobrou dinheiro de mim',
       'o enfermeiro me xingou na fila',
       'a médica bateu no meu filho',
-    ])('relato sem palavra-chave no passo de dúvida fica local: %s', async (texto) => {
-      const { servico, conversa, openai } = montar({
-        status: 200,
-        corpo: { texto },
-      });
-      conversa.motorDeAudio.mockResolvedValue('OPENAI');
-      await servico.atender(entrada(await arquivo(ogg)));
-      expect(openai.transcrever).not.toHaveBeenCalled();
-    });
+    ])(
+      'relato sem palavra-chave no passo de dúvida fica local: %s',
+      async (texto) => {
+        const { servico, conversa, openai } = montar({
+          status: 200,
+          corpo: { texto },
+        });
+        conversa.motorDeAudio.mockResolvedValue('OPENAI');
+        await servico.atender(entrada(await arquivo(ogg)));
+        expect(openai.transcrever).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       ['menu', 'LOCAL', 0],
