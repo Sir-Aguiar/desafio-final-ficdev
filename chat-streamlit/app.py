@@ -8,7 +8,7 @@ import logica
 
 AVISO_INICIAL = (
     "Converse com suas palavras, como no WhatsApp. Sou um assistente virtual. Para entender mensagens curtas que não reconheço, "
-    "uso um serviço externo de IA (OpenAI): ele recebe só esse texto, sem e-mails nem números longos. Perguntas sobre serviços também vão a ele, com trechos "
+    "uso um serviço externo de IA (OpenAI): ele recebe só esse texto, sem e-mails, números longos nem CPF. Perguntas sobre serviços também vão a ele, com trechos "
     "de documentos públicos. Para fazer uma denúncia, diga \"denúncia\": aí o relato não vai à IA. Em emergência, "
     "ligue 192 (saúde) ou 190 (polícia). O CPF só é pedido em solicitações e manifestações identificadas, nunca "
     "em denúncia; ele não vai à IA, fica cifrado e aparece aqui só mascarado. Envie \"menu\" para ver as opções."

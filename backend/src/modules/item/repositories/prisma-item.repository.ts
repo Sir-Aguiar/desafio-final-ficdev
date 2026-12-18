@@ -130,6 +130,8 @@ const SITUACOES_ABERTAS: readonly string[] = [
   'RECEBIDO',
   'EM_TRIAGEM',
   'EM_ANALISE',
+  'AGUARDANDO_COMPLEMENTO',
+  'ERRO_PROCESSAMENTO',
   'EM_REVISAO',
   'EM_CORRECAO',
 ];
@@ -483,6 +485,7 @@ export class PrismaItemRepository implements ItemRepository {
           sessaoRef: true,
           tipo: true,
           processoId: true,
+          vereditoConfirmado: true,
           processo: {
             select: {
               modalidade: true,
@@ -506,7 +509,8 @@ export class PrismaItemRepository implements ItemRepository {
       aceitaDocumento:
         p.servicoCategoria.categoriaCodigo === 'SOLICITACOES' &&
         !!cenarioDoServico(p.servicoCategoria.servico.codigo),
-      aberto: SITUACOES_ABERTAS.includes(p.situacao),
+      aberto:
+        SITUACOES_ABERTAS.includes(p.situacao) && !item.vereditoConfirmado,
     };
   }
 
@@ -516,10 +520,11 @@ export class PrismaItemRepository implements ItemRepository {
    */
   async documentoDeApoioRecebido(
     id: string,
-    anexoIds: string[],
+    sessaoRef: string,
+    desde: number,
     executorRef: string,
-  ) {
-    await persistir(() =>
+  ): Promise<string[] | 'fechado'> {
+    return persistir(() =>
       this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM operacao."Processo" WHERE id = ${id}::uuid FOR UPDATE`;
         const item = await tx.conteudoProcesso.findUnique({
@@ -527,7 +532,30 @@ export class PrismaItemRepository implements ItemRepository {
           include: incluirAtual,
         });
         const ultima = item?.processo.versoesResposta[0];
-        if (!item || !ultima) return;
+        if (!item || !ultima) return [];
+        // Reconferido já com a trava: o pedido pode ter sido confirmado ou encerrado depois do CPF.
+        if (
+          item.vereditoConfirmado ||
+          !SITUACOES_ABERTAS.includes(item.processo.situacao)
+        )
+          return 'fechado';
+        // Só a imagem recebida no complemento: a solta da coleta anterior fica de fora.
+        const soltos = await tx.anexo.findMany({
+          where: {
+            sessaoRef,
+            processoId: null,
+            excluidoEm: null,
+            tipo: 'IMAGEM',
+            recebidoEm: { gte: new Date(desde) },
+          },
+          select: { id: true },
+        });
+        if (!soltos.length) return [];
+        const anexoIds = soltos.map((a) => a.id);
+        await tx.anexo.updateMany({
+          where: { id: { in: anexoIds } },
+          data: { processoId: id },
+        });
         const d =
           ultima.dicionario != null ? lerDicionario(item, ultima) : null;
         const refeito = !!d?.pre_veredito;
@@ -562,6 +590,7 @@ export class PrismaItemRepository implements ItemRepository {
             },
           },
         });
+        return anexoIds;
       }),
     );
   }

@@ -44,11 +44,13 @@ export abstract class ItemRepository {
     aceitaDocumento: boolean;
     aberto: boolean;
   } | null>;
+  /** Liga as imagens do complemento e audita, na transação do processo. `fechado`: nada é ligado. */
   abstract documentoDeApoioRecebido(
     id: string,
-    anexoIds: string[],
+    sessaoRef: string,
+    desde: number,
     executorRef: string,
-  ): Promise<void>;
+  ): Promise<string[] | 'fechado'>;
   abstract pedirComplemento(
     id: string,
     versao: number,

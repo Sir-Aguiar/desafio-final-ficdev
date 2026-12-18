@@ -54,6 +54,8 @@ import {
 } from './orquestracao.js';
 
 // 24 h de prazo mais 24 h para o Redis apagar o que foi abandonado.
+const PEDIDO_FECHADO =
+  'Este pedido já foi analisado e não recebe mais documentos. Procure o canal oficial ou consulte o protocolo. Envie "menu" para outras opções.';
 const VALIDADE_SEGUNDOS = 48 * 60 * 60;
 
 // P-14 e P-15.
@@ -518,16 +520,26 @@ export class ConversaService {
     )
       return undefined;
     try {
-      const ids = await this.anexos.vincularDocumento(
+      const ids = await this.itens.documentoDeApoioRecebido(
+        conversa.processoComplemento,
         sessaoRef,
-        conversa.processoComplemento,
-      );
-      if (!ids.length) return undefined;
-      await this.itens.documentoDeApoioRecebido(
-        conversa.processoComplemento,
-        ids,
+        conversa.complementoDesde ?? 0,
         'complemento_cidadao',
       );
+      if (ids === 'fechado') {
+        await this.descartarAnexos(sessaoRef);
+        await this.redis.client.set(
+          chave,
+          JSON.stringify({
+            conversa: { passo: 'livre', atualizadoEm: Date.now() },
+          } satisfies Estado),
+          'EX',
+          VALIDADE_SEGUNDOS,
+        );
+        await this.redis.client.zrem(PRAZOS, sessaoRef);
+        return PEDIDO_FECHADO;
+      }
+      if (!ids.length) return undefined;
       // O relógio refaz de qualquer modo; aqui o resultado já fica pronto para o painel.
       await this.pre
         ?.gerar(conversa.processoComplemento)
@@ -901,12 +913,13 @@ export class ConversaService {
         return {
           conversa: fixo.conversa,
           resposta:
-            'Este pedido já foi decidido ou encerrado e não recebe mais documentos. Envie "menu" para outras opções.',
+            PEDIDO_FECHADO,
         };
       return {
         conversa: {
           passo: 'complemento_anexo',
           processoComplemento: achado.processoId,
+          complementoDesde: Date.now(),
           protocoloConsulta: protocolo,
           atualizadoEm: Date.now(),
         },

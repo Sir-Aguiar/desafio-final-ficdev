@@ -6,7 +6,7 @@ import type { AnexoService } from '../anexo/anexo.service.js';
 import type { ItemService } from '../item/item.service.js';
 import type { PreVereditoService } from '../item/pre-veredito.service.js';
 import type { TitularService } from '../titular/titular.service.js';
-import { avancar, type Conversa } from './conversa.js';
+import { avancar, EXEMPLO_PROTOCOLO, type Conversa } from './conversa.js';
 import { ConversaService, TENTATIVAS_CONSULTA } from './conversa.service.js';
 import type { Orquestrar } from './orquestracao.js';
 import { AVISOS_ANEXO } from './anexo-avisos.js';
@@ -30,7 +30,9 @@ function montar(canal: 'web' | 'whatsapp') {
           ? { processoId: PROCESSO, aceitaDocumento: true, aberto: true }
           : null,
     ),
-    documentoDeApoioRecebido: vi.fn(async () => undefined),
+    documentoDeApoioRecebido: vi.fn(
+      async (): Promise<string[] | 'fechado'> => ['anexo-1'],
+    ),
   };
   const titulares = {
     buscarPorCpf: vi.fn(async (cpf: string) =>
@@ -40,7 +42,6 @@ function montar(canal: 'web' | 'whatsapp') {
   const anexos = {
     vincular: vi.fn(async () => 0),
     descartar: vi.fn(async () => 0),
-    vincularDocumento: vi.fn(async () => ['anexo-1']),
   };
   const pre = { gerar: vi.fn(async () => undefined) };
   const servico = new ConversaService(
@@ -83,7 +84,7 @@ describe.each(['whatsapp', 'web'] as const)(
   'complemento com documento de apoio (%s)',
   (canal) => {
     it('protocolo, CPF do titular e imagem: vincula, refaz o pré-veredito e responde; nada vai ao n8n nem à IA', async () => {
-      const { enviar, servico, itens, anexos, pre, orquestrar, duvida } =
+      const { enviar, servico, itens, pre, orquestrar, duvida } =
         montar(canal);
       expect(await enviar('complementar MT-ABC123')).toContain(
         'CPF do titular',
@@ -102,10 +103,10 @@ describe.each(['whatsapp', 'web'] as const)(
       expect(await enviar('enviei')).toContain('Ainda não recebi a imagem');
       const final = await servico.conciliarAnexo('sessao', Date.now() - 1000);
       expect(final).toContain('juntei ao protocolo MT-ABC123');
-      expect(anexos.vincularDocumento).toHaveBeenCalledWith('sessao', PROCESSO);
       expect(itens.documentoDeApoioRecebido).toHaveBeenCalledWith(
         PROCESSO,
-        ['anexo-1'],
+        'sessao',
+        expect.any(Number),
         'complemento_cidadao',
       );
       expect(pre.gerar).toHaveBeenCalledWith(PROCESSO);
@@ -192,14 +193,32 @@ describe.each(['whatsapp', 'web'] as const)(
         aberto: false,
       });
       await enviar('complementar MT-ABC123');
-      expect(await enviar(CPF)).toContain('já foi decidido ou encerrado');
+      expect(await enviar(CPF)).toContain('já foi analisado');
+    });
+
+    it('pedido confirmado entre o CPF e a imagem: recusa, descarta a imagem e encerra a etapa', async () => {
+      const { enviar, servico, itens, anexos } = montar(canal);
+      await enviar('complementar MT-ABC123');
+      await enviar(CPF);
+      itens.documentoDeApoioRecebido.mockResolvedValueOnce('fechado');
+      expect(await servico.conciliarAnexo('sessao', Date.now())).toContain(
+        'já foi analisado',
+      );
+      expect(anexos.descartar).toHaveBeenCalledWith('sessao');
+      expect(await servico.situacaoParaAnexo('sessao', 'IMAGEM')).toBe(
+        'sem_coleta',
+      );
+    });
+
+    it('o exemplo de protocolo no texto tem o formato real', async () => {
+      expect(EXEMPLO_PROTOCOLO).toMatch(/^MT-[0-9A-HJKMNP-TV-Z]{12}$/);
     });
 
     it('falha ao juntar: mantém a etapa e pede a imagem de novo', async () => {
-      const { enviar, servico, anexos } = montar(canal);
+      const { enviar, servico, itens } = montar(canal);
       await enviar('complementar MT-ABC123');
       await enviar(CPF);
-      anexos.vincularDocumento.mockRejectedValueOnce(new Error('banco'));
+      itens.documentoDeApoioRecebido.mockRejectedValueOnce(new Error('banco'));
       expect(await servico.conciliarAnexo('sessao', Date.now())).toContain(
         'Não consegui juntar',
       );

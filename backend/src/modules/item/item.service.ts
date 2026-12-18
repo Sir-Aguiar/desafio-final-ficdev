@@ -51,8 +51,13 @@ export class ItemService {
       titularRef,
     );
   }
-  documentoDeApoioRecebido(id: string, anexoIds: string[], origem: string) {
-    return this.itens.documentoDeApoioRecebido(id, anexoIds, origem);
+  documentoDeApoioRecebido(
+    id: string,
+    sessaoRef: string,
+    desde: number,
+    origem: string,
+  ) {
+    return this.itens.documentoDeApoioRecebido(id, sessaoRef, desde, origem);
   }
   fontes(id: string, busca: string) {
     return this.itens.fontes(id, busca);

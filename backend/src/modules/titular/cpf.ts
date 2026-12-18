@@ -23,7 +23,8 @@ export function cpfValido(digitos: string): boolean {
  * formato ou os dígitos verificadores não conferem.
  */
 export function normalizarCpf(texto: string): string | null {
-  const limpo = texto.trim();
+  // Pontuação final da frase ("529.982.247-25.") não faz parte do CPF.
+  const limpo = texto.trim().replace(/[.,;:!?]+$/, '');
   if (!FORMATO.test(limpo)) return null;
   const digitos = limpo.replace(/\D/g, '');
   return cpfValido(digitos) ? digitos : null;

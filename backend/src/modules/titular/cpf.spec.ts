@@ -38,3 +38,11 @@ describe('CPF (F-101)', () => {
     expect(mascaraDoCpf('52998224725')).not.toContain('529');
   });
 });
+
+describe('pontuação final', () => {
+  it('aceita ponto final e afins depois do CPF', () => {
+    expect(normalizarCpf(' 529.982.247-25. ')).toBe('52998224725');
+    expect(normalizarCpf('52998224725!')).toBe('52998224725');
+    expect(normalizarCpf('529.982.247-2.')).toBeNull();
+  });
+});

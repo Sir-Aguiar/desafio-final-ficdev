@@ -203,3 +203,12 @@ Duas decisões do usuário.
 - QA-CPF2-08 (Baixo, corrigido): PDF (e outro `document`) no WhatsApp recebe "Só aceito imagem como documento. Não consigo ler PDF nem outros arquivos: envie uma foto do documento." mais a pergunta atual, sem baixar nem passar pelo workflow. O Streamlit já não oferece PDF no seletor.
 - Seguem como estavam: QA-CPF-04 (PDF fora), QA-CPF-05 (titular órfão), QA-CPF-06 (CPF ditado em áudio), QA-CPF-07 (CHECK `NOT VALID`).
 
+
+## Correções do QA da integração CPF, ciclo 3 (integração CPF v5, 18/12/2026)
+- QA-CPF3-01 (Alto, corrigido): pedido com veredito confirmado (`vereditoConfirmado`) ou fechado não recebe documento pelo complemento. A checagem roda no passo do CPF e de novo dentro da transação de `documentoDeApoioRecebido` (já com `FOR UPDATE`), no momento de ligar a imagem; se o pedido fechou entre o CPF e a imagem, nada é ligado, a imagem solta é descartada, não há auditoria de anexo e o cidadão recebe "Este pedido já foi analisado e não recebe mais documentos. Procure o canal oficial ou consulte o protocolo."
+- QA-CPF3-02 (Médio, corrigido): `AGUARDANDO_COMPLEMENTO` e `ERRO_PROCESSAMENTO` contam como abertos (`SITUACOES_ABERTAS`); o texto de pedido fechado só aparece para pedido realmente fechado.
+- QA-CPF3-03 (Médio, limitação aceita): trocar de sessão zera o bloqueio de 5 erros do complemento (e da consulta); depende do cabeçalho `X-Cidadao-IP` e do limite de 150 mensagens por IP, como em QA-CPF2-04.
+- QA-CPF3-04 (Baixo, corrigido): só a imagem recebida depois da abertura da etapa do complemento (`complementoDesde`) é ligada ao processo; a imagem solta de coleta anterior da mesma sessão fica de fora.
+- QA-CPF3-05 (Baixo, corrigido): CPF com pontuação final ("529.982.247-25.") é aceito (`normalizarCpf`), no complemento e na consulta.
+- QA-CPF3-06 (Baixo, corrigido): o exemplo do comando usa o formato real do protocolo (`EXEMPLO_PROTOCOLO`, MT- mais 12 caracteres sem hífen).
+- QA-CPF3-07 (Baixo, corrigido): o aviso de transparência (Streamlit e WF-06/WhatsApp) diz "sem e-mails, números longos nem CPF".

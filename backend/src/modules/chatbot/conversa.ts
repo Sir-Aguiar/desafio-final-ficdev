@@ -68,6 +68,8 @@ export type Conversa = {
   protocoloConsulta?: string;
   /** Processo já conferido pelo titular, à espera da imagem do documento de apoio. */
   processoComplemento?: string;
+  /** Instante (ms) em que a etapa da imagem abriu: só imagem recebida depois disso entra no processo. */
+  complementoDesde?: number;
   /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
   cpfTentativas?: number;
   /**
@@ -118,14 +120,17 @@ Você aceita?
 1. Concordo
 2. Não concordo`;
 
+/** Formato real do protocolo (MT- + 12 caracteres do alfabeto de gerarProtocolo, sem hífen). */
+export const EXEMPLO_PROTOCOLO = 'MT-7K2M9QX4R8TA';
+
 const ENCAMINHAMENTO_NAO_RECEBIDO =
   'Ainda não recebi o arquivo do documento. Escrever que tem o documento não vale: envie a foto ou responda "pular" ou "não tenho".';
 /** Demais cenários: o documento é de apoio, não bloqueia. */
 const SEM_DOCUMENTO_DE_APOIO =
-  'Certo, seguimos sem o documento de apoio. Depois de registrar, você pode enviá-lo: envie "complementar" e o protocolo (por exemplo, complementar MT-2026-0000001), informe o CPF do titular e mande a foto do documento.';
+  `Certo, seguimos sem o documento de apoio. Depois de registrar, você pode enviá-lo: envie "complementar" e o protocolo (por exemplo, complementar ${EXEMPLO_PROTOCOLO}), informe o CPF do titular e mande a foto do documento.`;
 /** RF-CR-13: explica a necessidade e o caminho do complemento; não inventa veredito. */
 const SEM_ENCAMINHAMENTO =
-  'Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois: envie "complementar" e o protocolo (por exemplo, complementar MT-2026-0000001), informe o CPF do titular e mande a foto do documento.';
+  `Sem o documento de encaminhamento a verificação de viabilidade não é feita. Você pode registrar assim mesmo e enviar o documento depois: envie "complementar" e o protocolo (por exemplo, complementar ${EXEMPLO_PROTOCOLO}), informe o CPF do titular e mande a foto do documento.`;
 const SEM_DOCUMENTO =
   /^(nao tenho|nao tenho agora|nao|sem documento|sem encaminhamento|depois|pular)$/;
 
