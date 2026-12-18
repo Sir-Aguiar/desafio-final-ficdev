@@ -15,7 +15,7 @@ export type Indicador = {
   id: string;
   nome: string;
   tipo: "fluxo" | "estoque";
-  valor: number;
+  valor: number | null;
   unidade: string;
   n: number | null;
   denominador: string;
@@ -41,8 +41,13 @@ export type DecisaoRevisao = {
 export type Relatorio = {
   id: string;
   periodo: { inicio: string; fim: string };
-  filtros: { categoria: CodigoCategoria | null };
-  versaoDados: { extraidoEm: string; ultimoEventoEm: string };
+  filtros: {
+    categoria?: CodigoCategoria | null;
+    categorias?: string[];
+    situacoes?: string[];
+  };
+  versaoIndicadores?: string;
+  versaoDados: { extraidoEm: string; ultimoEventoEm: string | null };
   geradoEm: string;
   situacao: SituacaoRelatorio;
   indicadores: Indicador[];
@@ -71,7 +76,12 @@ export function mensagemDaFalha(error: unknown) {
   return new FalhaRelatorio("Não foi possível concluir. Tente de novo.");
 }
 
-async function api(caminho: string, method = "GET", body?: object) {
+async function api(
+  caminho: string,
+  method = "GET",
+  body?: object,
+  pdf = false,
+) {
   const { lerToken, removerToken } = await import("../../login/acesso");
   const r = await fetch(`/api/node/painel/${caminho}`, {
     method,
@@ -93,10 +103,18 @@ async function api(caminho: string, method = "GET", body?: object) {
       e?.error?.message ?? "Falha ao consultar relatorios.",
     );
   }
-  return r.json();
+  return pdf ? r.blob() : r.json();
 }
-export function nomeDaCategoria(categoria: CodigoCategoria | null) {
-  return categoria ?? "Todas as categorias";
+export function nomeDaCategoria(f: Relatorio["filtros"]) {
+  return f.categorias?.join(", ") || f.categoria || "Todas as categorias";
+}
+export function obterPdf(id: string, previa: boolean): Promise<Blob> {
+  return api(
+    "relatorios/" + id + "/pdf" + (previa ? "?previa=1" : ""),
+    "GET",
+    undefined,
+    true,
+  );
 }
 export async function listarRelatorios(
   situacao: SituacaoRelatorio | null,
@@ -106,9 +124,16 @@ export async function listarRelatorios(
 export async function obterRelatorio(id: string): Promise<Relatorio> {
   return api(`relatorios/${id}`);
 }
-export async function gerarMinuta(dados: GerarForm): Promise<string> {
-  void dados;
-  throw new FalhaRelatorio("Geracao depende do DAN-11.");
+export async function gerarMinuta(
+  dados: GerarForm,
+  anterior?: Relatorio,
+): Promise<string> {
+  const r = await api("relatorios/gerar", "POST", {
+    ...dados,
+    relatorioId: anterior?.id,
+    versaoEsperada: anterior?.versoes.at(-1)?.versao,
+  });
+  return r.id;
 }
 export async function salvarVersao(
   id: string,

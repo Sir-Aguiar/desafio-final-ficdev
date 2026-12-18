@@ -5,9 +5,95 @@ import { persistir } from '../../../infra/prisma/db.js';
 import { ApplicationError } from '../../../common/errors/application-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { RelatorioRepository } from './relatorio.repository.js';
+import { extrair } from './extrair.js';
+import type { GerarDto } from '../dto/gerar.dto.js';
+import { hash, conferir } from '../snapshot.js';
 @Injectable()
 export class PrismaRelatorioRepository implements RelatorioRepository {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  async gerar(d: GerarDto, autor: string) {
+    // Uma transação concorrente pode ter iniciado antes do commit da primeira.
+    try {
+      return await this.gravarGeracao(d, autor);
+    } catch (error) {
+      if (
+        !d.relatorioId &&
+        error instanceof ApplicationError &&
+        error.status === 409
+      )
+        return this.gravarGeracao(d, autor);
+      throw error;
+    }
+  }
+  private async gravarGeracao(d: GerarDto, autor: string) {
+    const chave = 'rf08:' + hash([d.inicio, d.fim, d.categorias, d.situacoes]);
+    const salvo = await persistir(() =>
+      this.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chave}))`;
+          const atual = await tx.relatorioGerencial.findUnique({
+            where: d.relatorioId ? { id: d.relatorioId } : { chave },
+          });
+          if (d.relatorioId && !atual)
+            throw new ApplicationError(404, 'Relatório ausente.');
+          const antigas = (atual?.versoes ?? []) as Prisma.JsonObject[];
+          const ultima = antigas.at(-1);
+          if (
+            d.relatorioId &&
+            (ultima?.versao !== d.versaoEsperada ||
+              !['EM_CORRECAO', 'REPROVADO'].includes(atual!.situacao))
+          )
+            throw new ApplicationError(409, 'Recarregue o relatório.');
+          const { pacote, texto, assinatura } = await extrair(tx, d);
+          if (atual && ultima?.assinatura === assinatura && !d.relatorioId)
+            return atual;
+          const id = atual?.id ?? crypto.randomUUID();
+          const valido = conferir(texto, pacote);
+          await tx.eventoAuditoria.create({
+            data: {
+              chave: crypto.randomUUID(),
+              referenciaId: id,
+              referenciaTipo: 'RELATORIO',
+              etapa: 'GERACAO',
+              executorTipo: 'SERVIDOR',
+              executorRef: autor,
+              ferramenta: 'gerar_minuta_gerencial',
+              resultado: valido ? 'CONCLUIDA' : 'FALHA',
+              codigoErro: valido ? null : 'NUMERO_INVALIDO',
+            },
+          });
+          if (!valido) return null;
+          const versao = {
+            versao: antigas.length + 1,
+            texto,
+            autor,
+            origem: 'GERADA',
+            criadaEm: pacote.versaoDados.extraidoEm,
+            pacote,
+            assinatura,
+          };
+          const data = {
+            chave,
+            pacote,
+            versoes: [...antigas, versao],
+            geradoEm: new Date(versao.criadaEm),
+            situacao: 'AGUARDANDO_REVISAO',
+            publicadaVersao: null,
+          };
+          if (!atual)
+            return tx.relatorioGerencial.create({ data: { id, ...data } });
+          return tx.relatorioGerencial.update({
+            where: { id, revisao: atual.revisao },
+            data: { ...data, revisao: { increment: 1 } },
+          });
+        },
+        { isolationLevel: 'RepeatableRead' },
+      ),
+    );
+    if (!salvo)
+      throw new ApplicationError(422, 'Números inconsistentes na minuta.');
+    return salvo;
+  }
   async bloquear(id: string) {
     await persistir(() =>
       this.db.eventoAuditoria.create({
