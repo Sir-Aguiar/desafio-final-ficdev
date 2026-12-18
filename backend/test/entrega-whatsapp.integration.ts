@@ -61,10 +61,15 @@ async function publicar(comJanela: { de: string; em: number } | null) {
     email: randomUUID() + '@example.test',
     senhaHash: 'hash-ficticio',
   });
+  const confirmado = await itens.confirmarVeredito(
+    conteudo.processoId,
+    { versao: 1, veredito: 'VIAVEL', frase: 'confirmo aptidao' },
+    autor.id,
+  );
   await itens.decidir(
     conteudo.processoId,
     {
-      versao: 1,
+      versao: confirmado.versao,
       decisao: 'APROVADA',
       texto: 'Orientação publicada com segurança',
       resultadoTriagem: 'VIAVEL',

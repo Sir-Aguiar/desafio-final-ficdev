@@ -690,3 +690,23 @@ Leitura: 10 conversas de texto cabem folgadas na meta de ~300 MB. Um upload de 5
 - **Docs:** `docs/audio.md`, `docs/decisoes.md`, `docs/retomada.md`.
 - **Checks:** backend `tsc` ok, lint sem achados, `npm test` 456 passados (2 expected fail), e2e 61, integração `operacao`/`rag`/`seed` 50 passados (PostgreSQL pgvector e Redis descartáveis, removidos; `recuperacao-senha` exige SMTP e não rodou); backend-python pytest 58; chat-streamlit 30 testes; frontend `tsc`, `eslint`, `build` ok.
 - **Pendências:** homologação real (OpenAI, WhatsApp, `st.audio_input` em navegador real com permissão de microfone); a espera do Streamlit pelo áudio local pode chegar a ~5,5 min.
+
+## Integração gestor v1
+
+Branch `integracao/gestor-v1` (a partir de `feat/chat-streamlit` 3251d22). Merges: B (minuta-preveredito), F (dicionario-agente), E (entrega-whatsapp-resposta), A (tabelas-status), C (minuta-front), D (deploy-master). A ordem real foi B, F, E, A, C, D (E antes de A/C por um deploy do merge interrompido por alterações locais em `docs/`; sem efeito no resultado).
+
+Conflitos e ajustes:
+- `prisma-chatbot.repository.ts`: imports de `OrientacaoRegistrada` (F) e `EstadoFinalEntrega` (E) mantidos juntos.
+- `backend/src/generated/prisma`: conflitos em `class.ts` e `VersaoRespostaProcesso.ts` resolvidos regenerando o client (`prisma generate`).
+- `docker/deploy-vps.sh`: acrescentadas `20261223000000_minuta_autor_origem` (coluna `origem`) e `20261223010000_preveredito_confirmacao` (coluna `vereditoConfirmado`), entre `job_ingestao` e `entrega_whatsapp`. As migrations são aditivas e idempotentes; reaplicadas duas vezes sem erro.
+- `PUT itens/:id/texto` já aceita `LIMITE_MINUTA` (20.000); a minuta rica usa `PUT .../minuta` (até 4x). Nenhum `maxLength` de 3000 restante.
+- `backend/test/entrega-whatsapp.integration.ts`: o helper de publicação agora confirma o veredito (`confirmarVeredito`) antes de aprovar, exigido pela regra da trilha B.
+
+Verificação:
+- backend: `tsc --noEmit` ok; `npm run lint` ok; unit 583 passed (2 expected fail); e2e 61 passed.
+- integração (Postgres 17 + pgvector, Redis, Mailpit descartáveis em 25434/26384/21025/28025, removidos): 73 passed com `--no-file-parallelism`. Em paralelo, `entrega-whatsapp` falha porque `recuperacao-senha` faz `flushdb` no mesmo Redis (db 14); pendência de teste, não de produto.
+- migrations aplicadas do zero (todas, em ordem) sem erro.
+- frontend: `tsc` ok, `eslint` ok, `next build` ok; testes `node --test` 14 passed (Node 24 em container; o Node 22 local não tem strip-types).
+- backend-python 58 passed, 2 skipped; chat-streamlit 31 passed; `python -m unittest docker/test_deploy_master.py` 11 ok.
+
+Pendências: veredito de funcionamento só na VPS; isolar o Redis db de cada suíte de integração; testes manuais de WhatsApp/navegador não feitos aqui.
