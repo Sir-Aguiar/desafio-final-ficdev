@@ -10,7 +10,7 @@ INATIVIDADE_MS = 10 * 60 * 1000
 MAXIMO_ANEXO_BYTES = 50 * 1024 * 1024
 ANEXO_ENVIADO = "Anexo enviado"
 CATEGORIAS = {"image": "IMAGEM", "audio": "AUDIO", "video": "VIDEO"}
-EXTENSOES = ["jpg", "jpeg", "png", "webp", "mp3", "wav", "ogg", "m4a", "amr", "mp4", "webm", "3gp"]
+EXTENSOES = ["jpg", "jpeg", "png", "webp", "mp3", "wav", "ogg", "m4a", "mp4", "webm", "3gp"]
 
 
 def nova_sessao() -> str:

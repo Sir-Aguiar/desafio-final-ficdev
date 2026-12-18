@@ -58,6 +58,21 @@ class Cliente(unittest.TestCase):
         self.assertEqual(opcoes["params"], {"sessao": SESSAO, "mensagem": SESSAO, "tipo": "IMAGEM"})
         self.assertEqual(opcoes["headers"]["Content-Type"], "application/octet-stream")
 
+    def test_audio_devolve_texto_entendido_so_se_aceito(self):
+        corpo = {"resposta": "ok", "transcricao": "quero consulta", "aceito": True, "minuta": False}
+        with mock.patch("requests.request", return_value=resposta(corpo=corpo)) as r:
+            self.assertEqual(cliente.enviar_audio(SESSAO, SESSAO, b"RIFF"), ("ok", "quero consulta", False))
+        self.assertEqual(r.call_args.kwargs["params"], {"sessao": SESSAO, "mensagem": SESSAO})
+        self.assertTrue(r.call_args.args[1].endswith("/audio"))
+        corpo = {"resposta": "ok", "transcricao": None, "aceito": False, "minuta": False}
+        with mock.patch("requests.request", return_value=resposta(corpo=corpo)):
+            self.assertEqual(cliente.enviar_audio(SESSAO, SESSAO, b"RIFF"), ("ok", None, False))
+
+    def test_audio_com_resposta_invalida_falha(self):
+        with mock.patch("requests.request", return_value=resposta(corpo={})):
+            with self.assertRaises(cliente.Falha):
+                cliente.enviar_audio(SESSAO, SESSAO, b"RIFF")
+
     def test_minuta_indisponivel(self):
         with mock.patch("requests.request", return_value=resposta(404)):
             self.assertIsNone(cliente.minuta(SESSAO))

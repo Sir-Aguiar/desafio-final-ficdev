@@ -79,3 +79,10 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 - **Limite por IP no chat web (150 mensagens em 10 min).** A decisão 5 da Parte 5 dizia "sem limite por IP em mensagem". A F-46 e o CA-ST-17 exigem que duas pessoas em IPs diferentes não se bloqueiem, o que só faz sentido com algum limite por IP. Foi implementado um teto folgado, com hash do IP no Redis, que nunca barra urgência. Sinalizado ao PO para confirmar ou remover.
 - **Anexo web.** `POST /chatbot/web/anexo?sessao&mensagem&tipo` recebe o arquivo cru (octet-stream), com teto de 50 MB lido aos poucos (e conferido antes pelo `Content-Length`), e usa o mesmo `situacaoParaAnexo`, `guardar` (tipo real, nome gerado, fila) e `conciliarAnexo` do WhatsApp. Os textos de recusa estão em `anexo-avisos.ts`, compartilhados.
 - **Inferência no WF-06 (regras, não OpenAI nova).** A lista de serviços não era a única saída por falta de modelo: frases com mais de duas palavras que não estavam no vocabulário administrativo caíam direto no menu. Foram ampliadas as regras (especialidades, exames, desempate entre até três serviços, município dito na frase). O vocabulário administrativo que protege o envio à OpenAI não foi ampliado. Vale igual para WhatsApp e web (paridade testada).
+
+## Áudio no chatbot (17/12/2026, decisão do usuário)
+
+- Denúncia e contexto incerto: transcrição local (Whisper do backend-python); o áudio fica na infraestrutura e, em denúncia, é evidência. Nada vai à OpenAI.
+- Contextos claramente de outro assunto (menu, dúvida, protocolo, solicitação): transcrição pela OpenAI (`OPENAI_TRANSCRICAO_*`), registrada em `UsoOpenAi` sem conteúdo; o áudio é apagado depois.
+- Limites: 5 minutos, 50 MB (25 MB no caminho da OpenAI); ogg/opus, mp3, m4a, webm, wav. Duração conferida na entrada nos dois canais.
+- Aviso de privacidade atualizado (ciência, denúncia, tela do chat). Detalhes em `docs/audio.md`.

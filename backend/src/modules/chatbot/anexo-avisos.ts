@@ -6,7 +6,7 @@ export const AVISOS_ANEXO = {
     'Só recebo arquivos durante uma solicitação ou manifestação. Envie "menu" para começar uma.',
   responder_antes: 'Responda a pergunta atual e depois envie o arquivo.',
   denuncia:
-    'Arquivos não são aceitos em denúncia por enquanto. Descreva em texto.',
+    'Fotos e vídeos não são aceitos em denúncia por enquanto. Descreva em texto ou envie um áudio.',
   DOWNLOAD:
     'Não consegui baixar o arquivo. Envie uma versão menor ou escreva em texto.',
   TIPO: 'Não consegui ler esse arquivo. Envie outro ou escreva em texto.',

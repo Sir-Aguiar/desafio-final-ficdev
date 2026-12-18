@@ -40,6 +40,11 @@ def digitar(*entradas):
     return mock.patch("streamlit.chat_input", side_effect=lambda *a, **k: fila.pop(0) if fila else None)
 
 
+def gravar(*gravacoes):
+    fila = list(gravacoes)
+    return mock.patch("streamlit.audio_input", side_effect=lambda *a, **k: fila.pop(0) if fila else None)
+
+
 def abrir():
     return AppTest.from_file("app.py", default_timeout=10).run()
 
@@ -49,6 +54,35 @@ def textos(at):
 
 
 class App(unittest.TestCase):
+    def test_gravacao_vira_mensagem_com_o_texto_entendido(self):
+        with tela() as gravar_historico, digitar(None), gravar(None, Arquivo("audio/wav", b"RIFF")), mock.patch(
+            "cliente.enviar_audio", return_value=("Resposta", "quero consulta", False)
+        ) as enviar:
+            at = abrir()
+            at.run()
+        enviar.assert_called_once()
+        self.assertEqual(enviar.call_args.args[2], b"RIFF")
+        self.assertEqual([m["t"] for m in at.session_state.mensagens], ["Áudio: “quero consulta”", "Resposta"])
+        self.assertEqual(at.session_state.gravacoes, 1)
+        self.assertEqual(len(at.exception), 0)
+
+    def test_audio_anexado_vai_ao_endpoint_de_audio(self):
+        with tela(), digitar(None, Entrada("", [Arquivo("audio/ogg", b"OggS")])), gravar(), mock.patch(
+            "cliente.enviar_audio", return_value=("Resposta", "oi", False)
+        ) as audio, mock.patch("cliente.enviar_anexo") as anexo:
+            at = abrir()
+            at.run()
+        audio.assert_called_once()
+        anexo.assert_not_called()
+
+    def test_audio_nao_entendido_nao_vira_mensagem_do_cidadao(self):
+        with tela(), digitar(None), gravar(None, Arquivo("audio/wav", b"RIFF")), mock.patch(
+            "cliente.enviar_audio", return_value=("Não consegui entender o áudio.", None, False)
+        ):
+            at = abrir()
+            at.run()
+        self.assertEqual([m["t"] for m in at.session_state.mensagens], ["Não consegui entender o áudio."])
+
     def test_espera_o_navegador_responder(self):
         with tela(None):
             at = abrir()

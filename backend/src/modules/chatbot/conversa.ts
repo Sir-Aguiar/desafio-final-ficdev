@@ -67,7 +67,7 @@ export const MENU = `Como posso ajudar? Responda com o número.
 
 /** Texto aprovado pelo usuário (F-08). */
 export const TEXTO_ANEXOS =
-  'Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem e a fala do áudio, sem enviar nada a terceiros. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios.';
+  'Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem. O áudio vira texto de dois modos: em denúncia, por um programa local, e o áudio nunca vai a serviço externo; nos demais assuntos, ele é enviado à OpenAI (serviço externo) para virar texto e depois é apagado. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios.';
 
 const CIENCIA = `Seus dados serão usados somente para analisar este registro. Isto é um protótipo: informe apenas dados fictícios.
 ${TEXTO_ANEXOS}
@@ -75,7 +75,7 @@ Você aceita?
 1. Concordo
 2. Não concordo`;
 
-const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Isto é um protótipo: informe apenas dados fictícios. Arquivos não são aceitos em denúncia por enquanto.
+const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Isto é um protótipo: informe apenas dados fictícios. Fotos e vídeos não são aceitos em denúncia por enquanto. Se você enviar áudio, um programa local lê a fala, o arquivo fica guardado como evidência e nunca vai à OpenAI nem a outro serviço externo.
 Você concorda em continuar?
 1. Concordo
 2. Não concordo`;

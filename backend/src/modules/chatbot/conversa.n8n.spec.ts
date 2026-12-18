@@ -9,6 +9,7 @@ import {
   tiposDeManifestacao,
   tiposDeSolicitacao,
 } from '../item/item.js';
+import { TEXTO_ANEXOS } from './conversa.js';
 import { ConversaService, type Duvida } from './conversa.service.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
 
@@ -148,6 +149,14 @@ function montar(
 
 describe('conversa sem menu (WF-06)', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('o aviso de anexos e áudio do WF-06 é o mesmo do serviço e diz quando o áudio vai à OpenAI', () => {
+    const codigo = workflow.nodes.find((n) => n.name === 'Aplicar regras')!
+      .parameters.jsCode!;
+    expect(codigo).toContain(TEXTO_ANEXOS);
+    expect(TEXTO_ANEXOS).toContain('enviado à OpenAI');
+    expect(TEXTO_ANEXOS).toContain('nunca vai a serviço externo');
+  });
 
   it('não grava execuções no n8n', () => {
     expect(workflow.settings).toMatchObject({

@@ -11,6 +11,8 @@ TEMPO_LIMITE_ANEXO_S = 60
 FALHA_PADRAO = "Sua mensagem continua aqui. Tente enviar de novo."
 FALHA_LIMITE = "Muitas mensagens em pouco tempo. Aguarde alguns minutos e tente de novo."
 FALHA_ANEXO = "Não consegui enviar o arquivo. Tente de novo ou escreva em texto."
+FALHA_AUDIO = "Não consegui enviar o áudio. Tente de novo ou escreva em texto."
+TEMPO_LIMITE_AUDIO_S = 330  # transcrição local de até 5 min, mais a fila
 
 
 class Falha(Exception):
@@ -96,6 +98,33 @@ def enviar_anexo(
     except ValueError:
         pass
     raise Falha(FALHA_ANEXO)
+
+
+def enviar_audio(
+    sessao: str, mensagem: str, conteudo: bytes, ip: str | None = None
+) -> tuple[str, str | None, bool]:
+    """Devolve (resposta, texto entendido do áudio ou None se não foi lido, há minuta). O backend decide o motor."""
+    resposta = _chamar(
+        "POST",
+        "audio",
+        ip,
+        TEMPO_LIMITE_AUDIO_S,
+        tipo="application/octet-stream",
+        params={"sessao": sessao, "mensagem": mensagem},
+        data=conteudo,
+    )
+    try:
+        corpo = resposta.json()
+        if isinstance(corpo.get("resposta"), str):
+            transcricao = corpo.get("transcricao")
+            return (
+                corpo["resposta"],
+                transcricao if isinstance(transcricao, str) and corpo.get("aceito") is True else None,
+                corpo.get("minuta") is True,
+            )
+    except ValueError:
+        pass
+    raise Falha(FALHA_AUDIO)
 
 
 def apagar(sessao: str) -> None:

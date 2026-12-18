@@ -673,3 +673,13 @@ Leitura: 10 conversas de texto cabem folgadas na meta de ~300 MB. Um upload de 5
 - Integração com Postgres e Redis descartáveis: **não executada** (sem acesso ao Docker, nem Postgres ou Redis locais).
 - Frontend: depois de `npm ci --ignore-scripts` (faltavam `axios` e `@superset-ui/embedded-sdk` em `node_modules`), `tsc --noEmit`, `eslint .` e `npm run build` passaram. `npm test` do front falha porque o Node do ambiente não tem suporte a TypeScript (`--experimental-strip-types`).
 - Chat Streamlit: `python -m unittest discover -s tests` 25 testes aprovados.
+
+## Parte 8: áudio no chatbot (17/12/2026)
+
+- **Backend:** `audio.service`, `transcricao.service` (OpenAI), `backend-python/audio.py` (`/audio/duracao`, `/audio/transcrever`, `/midia/duracao`) e as specs já estavam no wip e passam; `POST /chatbot/web/audio`, áudio do WhatsApp, `motorDeAudio`, `env.schema`, `compose.yaml` e `.env.example` conferidos. 5 minutos checados na entrada: áudio (Python) e vídeo (`anexo.service`, F-49) nos dois canais.
+- **Textos:** `TEXTO_ANEXOS`, `CIENCIA_DENUNCIA`, `AVISOS_ANEXO.denuncia` (`conversa.ts`, `anexo-avisos.ts`), WF-06 e `docs/backlog.md` dizem quando o áudio vai à OpenAI e que em denúncia nunca vai. Spec `conversa.n8n.spec.ts` garante paridade WF-06 x serviço.
+- **n8n:** WF-06 (aviso) e WF-01 (tipos de áudio aceitos na normalização de teste: mp4, webm, wav). WF-02 não muda. Reimportar WF-01 e WF-06 no n8n.
+- **Streamlit:** `cliente.enviar_audio`; `st.audio_input` em "Gravar um áudio" e anexo de áudio no chat vão a `/chatbot/web/audio`; mostra "Áudio: “texto entendido”" só se foi lido; `AVISO_AUDIO` na tela. Testes AppTest novos.
+- **Docs:** `docs/audio.md`, `docs/decisoes.md`, `docs/retomada.md`.
+- **Checks:** backend `tsc` ok, lint sem achados, `npm test` 456 passados (2 expected fail), e2e 61, integração `operacao`/`rag`/`seed` 50 passados (PostgreSQL pgvector e Redis descartáveis, removidos; `recuperacao-senha` exige SMTP e não rodou); backend-python pytest 58; chat-streamlit 30 testes; frontend `tsc`, `eslint`, `build` ok.
+- **Pendências:** homologação real (OpenAI, WhatsApp, `st.audio_input` em navegador real com permissão de microfone); a espera do Streamlit pelo áudio local pode chegar a ~5,5 min.

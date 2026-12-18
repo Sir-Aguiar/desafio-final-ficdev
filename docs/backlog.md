@@ -583,7 +583,7 @@ Não são limite de negócio. Protegem a VPS de 2 vCPU e 4 GB.
 
 ## Texto da ciência (aprovado pelo usuário)
 
-> Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem e a fala do áudio, sem enviar nada a terceiros. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios. Você aceita?
+> Se você enviar foto, áudio ou vídeo, o arquivo será guardado em servidor do projeto, e só servidores autorizados poderão vê-lo. Um programa local lerá o texto da imagem. O áudio vira texto de dois modos: em denúncia, por um programa local, e o áudio nunca vai a serviço externo; nos demais assuntos, ele é enviado à OpenAI (serviço externo) para virar texto e depois é apagado. Esse texto é automático e pode ter erros. O arquivo fica guardado por 90 dias depois que o seu pedido for decidido, e depois é apagado. Em denúncia, os dados de localização da foto serão removidos, mas sua voz ou seu rosto podem identificar você. O WhatsApp (Meta) também guarda o arquivo, fora do nosso controle. Envie só dados fictícios. Você aceita?
 
 ## Fatias e ordem de entrega
 

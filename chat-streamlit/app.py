@@ -13,6 +13,10 @@ AVISO_INICIAL = (
     "de documentos públicos. Para fazer uma denúncia, diga \"denúncia\": aí o relato não vai à IA. Em emergência, "
     "ligue 192 (saúde) ou 190 (polícia). Envie \"menu\" para ver as opções."
 )
+AVISO_AUDIO = (
+    "Áudio (até 5 minutos): em denúncia, um programa local lê a fala, o arquivo fica guardado como evidência e "
+    "nunca vai à OpenAI. Nos outros assuntos, o áudio é enviado à OpenAI para virar texto e depois é apagado."
+)
 AVISO_GUARDA = (
     "A conversa fica guardada neste navegador por até 15 minutos depois que você fechar a aba. "
     "\"Apagar esta conversa\" remove tudo. Para acompanhar, envie \"consultar\" e o protocolo."
@@ -95,6 +99,23 @@ def enviar_texto(texto: str) -> bool:
     return True
 
 
+def enviar_voz(arquivo) -> bool:
+    """Áudio vira mensagem: mostra o que foi entendido para o cidadão corrigir se foi mal lido."""
+    with st.chat_message("assistant"):
+        with st.spinner("Lendo o áudio..."):
+            try:
+                texto, entendido, minuta = cliente.enviar_audio(
+                    estado.sid, logica.nova_sessao(), arquivo.getvalue(), ip_atual()
+                )
+            except cliente.Falha as falha:
+                st.error(falha.mensagem)
+                return False
+    if entendido:
+        acrescentar("c", f"Áudio: “{entendido}”")
+    acrescentar("r", texto, minuta and logica.tem_protocolo(texto))
+    return True
+
+
 def enviar_arquivo(arquivo) -> bool:
     categoria = logica.categoria_do_anexo(arquivo.type)
     if not categoria:
@@ -103,6 +124,8 @@ def enviar_arquivo(arquivo) -> bool:
     if arquivo.size > logica.MAXIMO_ANEXO_BYTES:
         st.warning("O arquivo passa de 50 MB. Envie um menor.")
         return False
+    if categoria == "AUDIO":
+        return enviar_voz(arquivo)
     with st.chat_message("assistant"):
         with st.spinner("Enviando o arquivo..."):
             try:
@@ -141,6 +164,14 @@ for posicao, mensagem in enumerate(estado.mensagens):
             st.download_button("Baixar minuta", pdf, "minuta.pdf", "application/pdf", key=f"minuta_{posicao}")
         else:
             st.caption(MINUTA_INDISPONIVEL)
+
+with st.expander("Gravar um áudio"):
+    st.caption(AVISO_AUDIO)
+    gravacao = st.audio_input("Fale sua mensagem", key=f"gravacao_{estado.get('gravacoes', 0)}")
+    if gravacao is not None and enviar_voz(gravacao):
+        # Troca a chave do widget: a gravação enviada não é reenviada no próximo ciclo.
+        estado.gravacoes = estado.get("gravacoes", 0) + 1
+        st.rerun()
 
 entrada = st.chat_input("Escreva sua mensagem", accept_file=True, file_type=logica.EXTENSOES)
 if entrada:
