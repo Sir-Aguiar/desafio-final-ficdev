@@ -148,7 +148,7 @@
       "typeVersion": 4.2,
       "position": [
         0,
-        240
+        -240
       ],
       "onError": "continueRegularOutput"
     }
