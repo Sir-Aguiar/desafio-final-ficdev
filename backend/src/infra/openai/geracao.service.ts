@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
+import { mascararCpf } from '../../modules/ia/mascarar.js';
 import {
   UsoOpenAiService,
   type CanalDeUso,
@@ -68,8 +69,8 @@ export class GeracaoService {
             ? { response_format: { type: 'json_object' } }
             : {}),
           messages: [
-            { role: 'system', content: instrucoes },
-            { role: 'user', content: entrada },
+            { role: 'system', content: mascararCpf(instrucoes) },
+            { role: 'user', content: mascararCpf(entrada) },
           ],
         }),
       });

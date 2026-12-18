@@ -252,6 +252,13 @@ export type StringNullableFilter<$PrismaModel = never> = {
   not?: Prisma.NestedStringNullableFilter<$PrismaModel> | string | null
 }
 
+export type EnumCpfStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.CpfStatus | Prisma.EnumCpfStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel> | $Enums.CpfStatus
+}
+
 export type DateTimeNullableFilter<$PrismaModel = never> = {
   equals?: Date | string | Prisma.DateTimeFieldRefInput<$PrismaModel> | null
   in?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel> | null
@@ -317,6 +324,16 @@ export type StringNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedStringNullableFilter<$PrismaModel>
 }
 
+export type EnumCpfStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.CpfStatus | Prisma.EnumCpfStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumCpfStatusWithAggregatesFilter<$PrismaModel> | $Enums.CpfStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel>
+}
+
 export type DateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
   equals?: Date | string | Prisma.DateTimeFieldRefInput<$PrismaModel> | null
   in?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel> | null
@@ -329,6 +346,23 @@ export type DateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedDateTimeNullableFilter<$PrismaModel>
   _max?: Prisma.NestedDateTimeNullableFilter<$PrismaModel>
+}
+
+export type BytesFilter<$PrismaModel = never> = {
+  equals?: runtime.Bytes | Prisma.BytesFieldRefInput<$PrismaModel>
+  in?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  notIn?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBytesFilter<$PrismaModel> | runtime.Bytes
+}
+
+export type BytesWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: runtime.Bytes | Prisma.BytesFieldRefInput<$PrismaModel>
+  in?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  notIn?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBytesWithAggregatesFilter<$PrismaModel> | runtime.Bytes
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedBytesFilter<$PrismaModel>
+  _max?: Prisma.NestedBytesFilter<$PrismaModel>
 }
 
 export type JsonFilter<$PrismaModel = never> =
@@ -853,6 +887,13 @@ export type NestedEnumModalidadeNullableFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumModalidadeNullableFilter<$PrismaModel> | $Enums.Modalidade | null
 }
 
+export type NestedEnumCpfStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.CpfStatus | Prisma.EnumCpfStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel> | $Enums.CpfStatus
+}
+
 export type NestedDateTimeNullableFilter<$PrismaModel = never> = {
   equals?: Date | string | Prisma.DateTimeFieldRefInput<$PrismaModel> | null
   in?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel> | null
@@ -928,6 +969,16 @@ export type NestedStringNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedStringNullableFilter<$PrismaModel>
 }
 
+export type NestedEnumCpfStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.CpfStatus | Prisma.EnumCpfStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.CpfStatus[] | Prisma.ListEnumCpfStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumCpfStatusWithAggregatesFilter<$PrismaModel> | $Enums.CpfStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumCpfStatusFilter<$PrismaModel>
+}
+
 export type NestedDateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
   equals?: Date | string | Prisma.DateTimeFieldRefInput<$PrismaModel> | null
   in?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel> | null
@@ -940,6 +991,23 @@ export type NestedDateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedDateTimeNullableFilter<$PrismaModel>
   _max?: Prisma.NestedDateTimeNullableFilter<$PrismaModel>
+}
+
+export type NestedBytesFilter<$PrismaModel = never> = {
+  equals?: runtime.Bytes | Prisma.BytesFieldRefInput<$PrismaModel>
+  in?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  notIn?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBytesFilter<$PrismaModel> | runtime.Bytes
+}
+
+export type NestedBytesWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: runtime.Bytes | Prisma.BytesFieldRefInput<$PrismaModel>
+  in?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  notIn?: runtime.Bytes[] | Prisma.ListBytesFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBytesWithAggregatesFilter<$PrismaModel> | runtime.Bytes
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedBytesFilter<$PrismaModel>
+  _max?: Prisma.NestedBytesFilter<$PrismaModel>
 }
 
 export type NestedJsonFilter<$PrismaModel = never> =

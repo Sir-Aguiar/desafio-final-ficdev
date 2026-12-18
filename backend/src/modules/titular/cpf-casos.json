@@ -1,0 +1,28 @@
+{
+  "descricao": "Tabela de casos do CPF (F-101, RF-CR-02). A mesma tabela vale no backend (TypeScript), no n8n (nó de código) e no Streamlit. Só CPFs fictícios.",
+  "validos": [
+    { "entrada": "529.982.247-25", "digitos": "52998224725" },
+    { "entrada": "52998224725", "digitos": "52998224725" },
+    { "entrada": "529 982 247 25", "digitos": "52998224725" },
+    { "entrada": "529.982.24725", "digitos": "52998224725" },
+    { "entrada": "529-982-247-25", "digitos": "52998224725" },
+    { "entrada": "  529.982.247-25  ", "digitos": "52998224725" },
+    { "entrada": "111.444.777-35", "digitos": "11144477735" },
+    { "entrada": "123.456.789-09", "digitos": "12345678909" },
+    { "entrada": "000.000.001-91", "digitos": "00000000191" }
+  ],
+  "invalidos": [
+    { "entrada": "529.982.247-26", "motivo": "digito verificador errado" },
+    { "entrada": "529.982.247-35", "motivo": "primeiro verificador errado" },
+    { "entrada": "000.000.000-00", "motivo": "sequencia repetida" },
+    { "entrada": "11111111111", "motivo": "sequencia repetida" },
+    { "entrada": "99999999999", "motivo": "sequencia repetida" },
+    { "entrada": "5299822472", "motivo": "10 digitos" },
+    { "entrada": "529982247255", "motivo": "12 digitos" },
+    { "entrada": "529.982.247-2a", "motivo": "letra" },
+    { "entrada": "529,982,247-25", "motivo": "separador invalido" },
+    { "entrada": "", "motivo": "vazio" },
+    { "entrada": "meu cpf e 52998224725", "motivo": "texto em volta" },
+    { "entrada": "52998224725 52998224725", "motivo": "dois numeros" }
+  ]
+}

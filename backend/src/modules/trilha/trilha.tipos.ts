@@ -60,6 +60,7 @@ export const PASSOS_CONVERSA = [
   'mais',
   'cenario',
   'ciencia',
+  'cpf',
   'tipo',
   'municipio',
   'medicamento',

@@ -67,6 +67,13 @@ export type Atendimento = Prisma.AtendimentoModel
  */
 export type Processo = Prisma.ProcessoModel
 /**
+ * Model Titular
+ * Titular do atendimento identificado. O CPF só existe cifrado (AES-256-GCM, chave de ambiente);
+ * a busca usa o HMAC-SHA-256 do CPF normalizado, com pepper distinto da chave de cifra.
+ * Nenhuma coluna guarda o CPF em claro.
+ */
+export type Titular = Prisma.TitularModel
+/**
  * Model ConteudoProcesso
  * 
  */

@@ -5,6 +5,7 @@ import {
   tiposDeManifestacao,
   tiposDeSolicitacao,
 } from '../item/item.js';
+import { mascararCpf } from '../ia/mascarar.js';
 import { LIMITE_TEXTO } from './conversa.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
 
@@ -41,7 +42,12 @@ type Entrada = {
 
 /** As duas chamadas ao n8n usadas pelo WhatsApp e pelo web (a mesma conversa). */
 export function fluxoN8n(entrada: Entrada) {
-  const { canal, hmlKey, sessionId, messageId, texto } = entrada;
+  const { canal, hmlKey, sessionId, messageId } = entrada;
+  // Último ponto antes do n8n (WF-01, WF-06 e a OpenAI): CPF digitado vira [CPF].
+  const texto =
+    typeof entrada.texto === 'string'
+      ? mascararCpf(entrada.texto)
+      : entrada.texto;
   const cabecalhos = {
     'Content-Type': 'application/json',
     'X-Saude-Hml-Key': hmlKey,

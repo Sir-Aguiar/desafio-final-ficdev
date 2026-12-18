@@ -8,6 +8,8 @@ import {
   type Cenario,
   type Fluxo,
 } from '../item/item.js';
+import { mascararCpf } from '../ia/mascarar.js';
+import { mascaraDoCpf, normalizarCpf } from '../titular/cpf.js';
 
 export const LIMITE_TEXTO = 500;
 export const LIMITE_DENUNCIA = 3000;
@@ -26,6 +28,8 @@ export type Conversa = {
     | 'mais'
     | 'cenario'
     | 'ciencia'
+    // Pede o CPF por regra fixa: a mensagem nunca vai ao n8n, à OpenAI nem ao RAG.
+    | 'cpf'
     | 'tipo'
     | 'municipio'
     | 'medicamento'
@@ -45,6 +49,12 @@ export type Conversa = {
   /** `whatsapp` é o número em uso; o serviço preenche `[[telefone]]`. */
   telefone?: string;
   recusouNumero?: boolean;
+  /** Referência do titular e máscara. O CPF em si nunca fica no estado. */
+  titularRef?: string;
+  cpfMascara?: string;
+  cpfStatus?: CpfStatusConversa;
+  /** Tentativas de CPF inválido seguidas (a 3ª oferece seguir sem CPF ou voltar ao menu). */
+  cpfTentativas?: number;
   operacaoId?: string;
   /** Só o WF-06 usa: tentativas sem entender e pedido de resumo curto. */
   tentativas?: number;
@@ -52,8 +62,17 @@ export type Conversa = {
   atualizadoEm: number;
 };
 
+export type CpfStatusConversa = 'INFORMADO' | 'RECUSADO' | 'NAO_SE_APLICA';
+
+/** Solicitação e manifestação que não é denúncia pedem CPF. Denúncia nunca. */
+export const pedeCpf = (conversa: Pick<Conversa, 'fluxo' | 'tipo'>): boolean =>
+  conversa.fluxo === 'solicitacao' ||
+  (conversa.fluxo === 'manifestacao' && conversa.tipo !== TIPO_DENUNCIA);
+
 export type Passo = { conversa: Conversa } & (
   | { acao: 'responder'; resposta: string; urgente?: true }
+  /** CPF que passou nos dígitos. Só existe aqui, em memória: o serviço grava e descarta. */
+  | { acao: 'cpf'; cpf: string }
   | { acao: 'duvida' }
   | { acao: 'registrar' }
   | { acao: 'consultar'; protocolo: string }
@@ -74,6 +93,17 @@ ${TEXTO_ANEXOS}
 Você aceita?
 1. Concordo
 2. Não concordo`;
+
+const TENTATIVAS_CPF = 3;
+const PEDIDO_CPF = `Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Ele é guardado cifrado, não é repetido por inteiro nesta conversa e você pode pedir a exclusão dos seus dados a qualquer momento. Isto é um protótipo: use somente um CPF fictício.
+Se preferir não informar, responda "prefiro não informar": sem CPF eu só posso tirar dúvidas, não registro solicitação nem manifestação identificada.`;
+const CPF_ESGOTADO = `Não consegui conferir o CPF em ${TENTATIVAS_CPF} tentativas. Como prefere seguir?
+1. Seguir sem CPF (só dúvidas, nada será registrado)
+2. Voltar ao menu`;
+const RECUSA_CPF =
+  /^(prefiro nao( informar)?|nao (quero|vou|desejo|prefiro)( informar)?|nao informar|recuso|nao tenho|sem cpf|pular)$/;
+const SEM_CPF =
+  'Certo. Sem o CPF não registro solicitação nem manifestação identificada, e nada foi coletado. Você segue só com informações e dúvidas.';
 
 const CIENCIA_DENUNCIA = `Este canal não garante anonimato e o sigilo é parcial: todo servidor autenticado do painel verá a denúncia. Para denúncia anônima, use o Fale Cidadão, a ouvidoria oficial do Estado. Não pedimos nome nem telefone. Isto é um protótipo: informe apenas dados fictícios. Fotos e vídeos não são aceitos em denúncia por enquanto. Se você enviar áudio, um programa local lê a fala, o arquivo fica guardado como evidência e nunca vai à OpenAI nem a outro serviço externo.
 Você concorda em continuar?
@@ -137,6 +167,14 @@ function respostaDeUrgencia(texto: string) {
 export const limiteDoTexto = (conversa: Pick<Conversa, 'tipo'>) =>
   conversa.tipo === TIPO_DENUNCIA ? LIMITE_DENUNCIA : LIMITE_TEXTO;
 
+/** Zera o que sobrou de uma coleta anterior, para a recusa de um fluxo não valer no seguinte. */
+const SEM_CPF_NO_ESTADO = {
+  titularRef: undefined,
+  cpfMascara: undefined,
+  cpfStatus: undefined,
+  cpfTentativas: undefined,
+} as const;
+
 const lista = (opcoes: readonly string[]) =>
   opcoes.map((opcao, i) => `${i + 1}. ${opcao}`).join('\n');
 
@@ -152,6 +190,10 @@ function pergunta(conversa: Conversa): string {
     case 'ciencia':
       if (tipo === TIPO_DENUNCIA) return CIENCIA_DENUNCIA;
       return solicitacao ? `${AVISO_TRIAGEM}\n\n${CIENCIA}` : CIENCIA;
+    case 'cpf':
+      return (conversa.cpfTentativas ?? 0) >= TENTATIVAS_CPF
+        ? CPF_ESGOTADO
+        : PEDIDO_CPF;
     case 'tipo':
       if (cenario.perguntaIndicacao) return cenario.perguntaIndicacao;
       return solicitacao
@@ -198,7 +240,9 @@ export function avancar(
   const vazia: Conversa = { passo: 'livre', atualizadoEm: agora };
   const conversa: Conversa = { ...(atual ?? vazia), atualizadoEm: agora };
   // O PostgreSQL recusa o caractere nulo.
-  const texto = entrada.replaceAll('\u0000', '').trim();
+  const bruto = entrada.replaceAll('\u0000', '').trim();
+  // Fora da etapa do CPF, qualquer CPF digitado vira [CPF] antes de ir ao estado ou adiante.
+  const texto = conversa.passo === 'cpf' ? bruto : mascararCpf(bruto);
   const comando = normalizar(texto);
 
   const ir = (mudanca: Partial<Conversa>, prefixo = ''): Passo => {
@@ -269,9 +313,17 @@ export function avancar(
     case 'menu':
       if (comando === '1') return encerrar('Escreva sua dúvida.');
       if (comando === '2')
-        return ir({ passo: 'cenario', fluxo: 'solicitacao' });
+        return ir({
+          passo: 'cenario',
+          fluxo: 'solicitacao',
+          ...SEM_CPF_NO_ESTADO,
+        });
       if (comando === '3')
-        return ir({ passo: 'ciencia', fluxo: 'manifestacao' });
+        return ir({
+          passo: 'ciencia',
+          fluxo: 'manifestacao',
+          ...SEM_CPF_NO_ESTADO,
+        });
       if (comando === '4') return ir({ passo: 'protocolo' });
       return { conversa: vazia, acao: 'duvida' };
     case 'cenario': {
@@ -281,8 +333,14 @@ export function avancar(
       return cenario ? ir({ passo: 'ciencia', cenario }) : repetir();
     }
     case 'ciencia':
-      if (comando === '1')
-        return ir({ passo: conversa.tipo ? 'municipio' : 'tipo' });
+      if (comando === '1') {
+        // Depois do consentimento: solicitação pede o CPF antes de tudo. Manifestação
+        // pede depois do tipo, para a denúncia (que já escolheu o tipo) nunca pedir.
+        if (conversa.tipo) return ir({ passo: 'municipio' });
+        return ir({
+          passo: conversa.fluxo === 'solicitacao' ? 'cpf' : 'tipo',
+        });
+      }
       if (comando === '2') return noMenu('Certo. Nada foi coletado.');
       return repetir();
     case 'tipo': {
@@ -301,8 +359,46 @@ export function avancar(
       const tipo = /^\d$/.test(comando)
         ? tipos[Number(comando) - 1]
         : undefined;
-      if (tipo === TIPO_DENUNCIA) return ir({ passo: 'ciencia', tipo });
-      return tipo ? ir({ passo: 'municipio', tipo }) : repetir();
+      if (tipo === TIPO_DENUNCIA)
+        return ir({ passo: 'ciencia', tipo, ...SEM_CPF_NO_ESTADO });
+      if (!tipo) return repetir();
+      return ir({
+        passo:
+          conversa.fluxo === 'manifestacao' &&
+          conversa.cpfStatus !== 'INFORMADO'
+            ? 'cpf'
+            : 'municipio',
+        tipo,
+      });
+    }
+    case 'cpf': {
+      // Defesa: denúncia nunca fica na etapa do CPF.
+      if (!pedeCpf(conversa))
+        return ir({ passo: 'municipio', ...SEM_CPF_NO_ESTADO });
+      const esgotado = (conversa.cpfTentativas ?? 0) >= TENTATIVAS_CPF;
+      if (esgotado ? comando === '1' : RECUSA_CPF.test(comando))
+        return {
+          conversa: {
+            passo: 'menu',
+            cpfStatus: 'RECUSADO',
+            atualizadoEm: agora,
+          },
+          acao: 'responder',
+          resposta: `${SEM_CPF}\n\n${MENU}`,
+        };
+      if (esgotado)
+        return comando === '2'
+          ? noMenu('Certo. Nada foi coletado.')
+          : repetir();
+      const cpf = normalizarCpf(bruto);
+      if (cpf) return { conversa, acao: 'cpf', cpf };
+      const tentativas = (conversa.cpfTentativas ?? 0) + 1;
+      return ir(
+        { cpfTentativas: tentativas },
+        tentativas >= TENTATIVAS_CPF
+          ? ''
+          : 'Não consegui conferir esse CPF. Envie os 11 números do CPF (com ou sem pontos e traço) ou "prefiro não informar".\n\n',
+      );
     }
     case 'municipio':
       if (!texto || Array.from(texto).length > LIMITE_MUNICIPIO)
@@ -327,7 +423,7 @@ export function avancar(
         : ir({ passo: 'resumo', texto, operacaoId: randomUUID() });
     case 'nome':
       if (
-        !/\p{L}/u.test(texto) ||
+        !/\p{L}/u.test(texto.replaceAll('[CPF]', '')) ||
         Array.from(texto).length > 80 ||
         /^(nao sei|nao)$/.test(comando)
       )
@@ -357,6 +453,69 @@ export function avancar(
       };
   }
 }
+
+const PASSOS_DEPOIS_DO_CPF: readonly Conversa['passo'][] = [
+  'tipo',
+  'municipio',
+  'medicamento',
+  'texto',
+  'nome',
+  'telefone',
+  'resumo',
+];
+
+/**
+ * Porta do CPF para a conversa que vem do n8n (WF-06): o backend é quem garante a
+ * ordem. Denúncia nunca leva titular nem CPF. Solicitação e manifestação identificada
+ * não passam da etapa sem CPF informado: viram a etapa "cpf" com a pergunta fixa.
+ */
+export function portaDoCpf(conversa: Conversa): {
+  conversa: Conversa;
+  resposta?: string;
+} {
+  if (conversa.fluxo && !pedeCpf(conversa)) {
+    const limpa = { ...conversa };
+    delete limpa.titularRef;
+    delete limpa.cpfMascara;
+    delete limpa.cpfStatus;
+    delete limpa.cpfTentativas;
+    return { conversa: limpa };
+  }
+  const exige =
+    !!conversa.fluxo &&
+    PASSOS_DEPOIS_DO_CPF.includes(conversa.passo) &&
+    conversa.cpfStatus !== 'INFORMADO' &&
+    (conversa.fluxo === 'solicitacao' || conversa.passo !== 'tipo');
+  if (!exige) return { conversa };
+  const naEtapa: Conversa = { ...conversa, passo: 'cpf' };
+  return { conversa: naEtapa, resposta: pergunta(naEtapa) };
+}
+
+/**
+ * Depois de gravar o titular: guarda só a referência e a máscara, e segue
+ * para a pergunta seguinte (tipo na solicitação, município na manifestação).
+ */
+export function seguirDepoisDoCpf(
+  conversa: Conversa,
+  titular: { ref: string; mascara: string },
+  agora = Date.now(),
+): { conversa: Conversa; resposta: string } {
+  const proximo: Conversa = {
+    ...conversa,
+    passo: conversa.fluxo === 'solicitacao' ? 'tipo' : 'municipio',
+    titularRef: titular.ref,
+    cpfMascara: titular.mascara,
+    cpfStatus: 'INFORMADO',
+    cpfTentativas: undefined,
+    atualizadoEm: agora,
+  };
+  return {
+    conversa: proximo,
+    resposta: `Recebi o CPF ${titular.mascara}. Se estiver errado, envie "cancelar" e comece de novo.\n\n${pergunta(proximo)}`,
+  };
+}
+
+export { mascaraDoCpf };
 
 /** Aviso sobre um áudio que não pôde ser lido: não avança e repete a pergunta atual. */
 export function avisoComPergunta(aviso: string, conversa: Conversa | null) {

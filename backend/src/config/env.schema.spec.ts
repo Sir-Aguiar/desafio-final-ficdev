@@ -69,6 +69,7 @@ describe('validateEnv', () => {
       ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       TRILHA_ATIVA: true,
+      CPF_CHAVE_VERSAO: 1,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
       OPENAI_MODELO: 'gpt-4.1-mini',
       OPENAI_PRECO_ENTRADA: 0.40,
@@ -101,6 +102,7 @@ describe('validateEnv', () => {
       ANEXOS_DIR: 'storage/anexos',
       SMTP_REQUIRE_TLS: true,
       TRILHA_ATIVA: true,
+      CPF_CHAVE_VERSAO: 1,
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
       OPENAI_MODELO: 'gpt-4.1-mini',
       OPENAI_PRECO_ENTRADA: 0.40,
@@ -197,5 +199,53 @@ describe('validateEnv', () => {
         OPENAI_BASE_URL: 'ftp://openai.example',
       }),
     ).toThrow(/OPENAI_BASE_URL/);
+  });
+
+  describe('chaves do CPF (Parte 11)', () => {
+    const base = {
+      ...banco,
+      ...jwt,
+      REDIS_URL: 'redis://localhost:6379',
+    };
+    const chave = 'a'.repeat(64);
+    const hmac = 'b'.repeat(40);
+
+    it('sem as chaves, fora de produção, o boot vale (usa chaves de teste)', () => {
+      expect(validateEnv(base).CPF_CHAVE).toBeUndefined();
+      expect(validateEnv({ ...base, NODE_ENV: 'test' }).CPF_CHAVE).toBeUndefined();
+    });
+
+    it.each([
+      [{ CPF_HMAC_CHAVE: hmac }, /CPF_CHAVE/],
+      [{ CPF_CHAVE: chave }, /CPF_HMAC_CHAVE/],
+      [{}, /CPF_CHAVE/],
+    ])('em produção, chave ausente derruba o boot com erro claro: %j', (chaves, erro) => {
+      expect(() =>
+        validateEnv({ ...base, NODE_ENV: 'production', ...chaves }),
+      ).toThrow(erro);
+    });
+
+    it('em produção, com as duas chaves, sobe', () => {
+      const env = validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        CPF_CHAVE: chave,
+        CPF_HMAC_CHAVE: hmac,
+        CPF_CHAVE_VERSAO: '2',
+      });
+      expect(env.CPF_CHAVE_VERSAO).toBe(2);
+    });
+
+    it('rejeita chave de cifra que não é 64 hexadecimais e chaves iguais', () => {
+      expect(() => validateEnv({ ...base, CPF_CHAVE: 'curta' })).toThrow(
+        /CPF_CHAVE/,
+      );
+      expect(() => validateEnv({ ...base, CPF_HMAC_CHAVE: 'curta' })).toThrow(
+        /CPF_HMAC_CHAVE/,
+      );
+      expect(() =>
+        validateEnv({ ...base, CPF_CHAVE: chave, CPF_HMAC_CHAVE: chave }),
+      ).toThrow(/diferentes/);
+    });
   });
 });

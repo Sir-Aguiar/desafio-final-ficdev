@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cpfValido } from '../titular/cpf.js';
 
 const texto = z.string().trim().min(1).max(3000);
 const codigo = z.string().regex(/^SES(?:0[1-9]|10)$/);
@@ -6,6 +7,20 @@ const data = z.iso.date();
 const instante = z.iso.datetime({ offset: true });
 const hash = z.string().regex(/^[a-f0-9]{64}$/i);
 const id = z.uuid();
+/** CPF só com dígitos e verificadores certos. Nunca vai em `relato` nem em texto livre. */
+const cpfDigitos = z
+  .string()
+  .regex(/^\d{11}$/)
+  .refine(cpfValido, 'CPF inválido.');
+/**
+ * CPF do titular nos fluxos identificados (F-102). Duas formas, no máximo uma:
+ * `cpf` (campo próprio, o backend cifra e devolve só a máscara) ou `titular_ref`
+ * (titular já gravado pelo backend na conversa; é o que o n8n e a `api_outbox` carregam).
+ */
+const titularDoCidadao = {
+  cpf: cpfDigitos.optional(),
+  titular_ref: z.uuid().optional(),
+};
 const modalidade = z.enum(['IDENTIFICADA', 'SIGILOSA', 'ANONIMA']);
 
 export const envelopeAtendimento = z
@@ -27,10 +42,7 @@ export const envelopeAtendimento = z
         identificado: z.boolean(),
         sigiloso: z.boolean(),
         anonimo: z.literal(false),
-        cpf: z
-          .string()
-          .regex(/^\d{11}$/)
-          .optional(),
+        cpf: cpfDigitos.optional(),
         cns: z
           .string()
           .regex(/^\d{15}$/)
@@ -85,6 +97,7 @@ const minutaBase = {
   servico_codigo: z.literal('SES01'),
   tipo_solicitacao: z.enum(['CEAF_SOLICITACAO_INICIAL', 'CEAF_RENOVACAO']),
   confirmacao_cidadao: confirmacao,
+  ...titularDoCidadao,
 };
 export const minutaSolicitacao = z.union([
   z.strictObject({
@@ -93,7 +106,7 @@ export const minutaSolicitacao = z.union([
     paciente: z.strictObject({
       nome_completo: texto,
       nome_mae: texto,
-      cpf: z.string().regex(/^\d{11}$/),
+      cpf: cpfDigitos.optional(),
       cns: z.string().regex(/^\d{15}$/),
       raca_cor: texto,
       peso_kg: z.number().positive(),
@@ -160,6 +173,7 @@ const manifestacaoBase = {
   servico_codigo: z.literal('SES09'),
   tipologia,
   modalidade_identificacao: modalidade,
+  ...titularDoCidadao,
 };
 export const manifestacao = z
   .union([
@@ -168,7 +182,7 @@ export const manifestacao = z
       identificacao_restrita_ouvidoria: z
         .strictObject({
           nome: texto,
-          cpf: z.string().regex(/^\d{11}$/),
+          cpf: cpfDigitos.optional(),
           email: z.email(),
           telefone: z.string().regex(/^\+?\d{8,15}$/),
           consentimento_compartilhamento_identidade: z.boolean(),
@@ -261,3 +275,18 @@ export const manifestacao = z
   });
 
 export const chaveIdempotencia = id;
+
+/** CPF informado em qualquer ponto do corpo (campo próprio ou dentro de paciente/identificação). */
+export function cpfDoCorpo(dados: {
+  cpf?: string;
+  paciente?: { cpf?: string };
+  identificacao_restrita_ouvidoria?: { cpf?: string } | null;
+  cidadao?: { cpf?: string } | null;
+}): string | undefined {
+  return (
+    dados.cpf ??
+    dados.paciente?.cpf ??
+    dados.identificacao_restrita_ouvidoria?.cpf ??
+    dados.cidadao?.cpf
+  );
+}

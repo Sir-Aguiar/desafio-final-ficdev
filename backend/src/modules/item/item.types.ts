@@ -12,6 +12,11 @@ export type NovoItem = {
   medicamento?: string;
   contatoNome?: string;
   contatoTelefone?: string;
+  /** Solicitação e manifestação que não é denúncia. Ausente vale `false`. */
+  identificado?: boolean;
+  /** Só com `cpfStatus = INFORMADO`; nunca em denúncia. */
+  titularRef?: string;
+  cpfStatus?: 'INFORMADO' | 'RECUSADO' | 'NAO_SE_APLICA';
 };
 
 export type Fonte = Dicionario['fontes'][number];

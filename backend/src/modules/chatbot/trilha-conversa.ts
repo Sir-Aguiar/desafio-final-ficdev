@@ -20,6 +20,7 @@ export const MACROETAPA_DO_PASSO: Record<Conversa['passo'], Macroetapa> = {
   mais: 'RESPOSTA',
   cenario: 'COLETA_DADOS',
   ciencia: 'ENTRADA_CONSENTIMENTO',
+  cpf: 'COLETA_DADOS',
   tipo: 'COLETA_DADOS',
   municipio: 'COLETA_DADOS',
   medicamento: 'COLETA_DADOS',

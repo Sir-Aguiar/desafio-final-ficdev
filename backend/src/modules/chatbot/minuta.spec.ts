@@ -29,6 +29,8 @@ const conversa = {
   nome: 'Pessoa Fictícia',
   telefone: '65999990000',
   operacaoId: '11111111-1111-4111-8111-111111111111',
+  titularRef: '7c0b2f63-1d4e-4a57-9b43-0f2a6d8c1e55',
+  cpfStatus: 'INFORMADO',
 };
 
 function servico() {

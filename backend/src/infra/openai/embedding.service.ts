@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { EnvService } from '../../config/env.service.js';
+import { mascararCpf } from '../../modules/ia/mascarar.js';
 
 import {
   UsoOpenAiService,
@@ -51,7 +52,8 @@ export class EmbeddingService {
           Authorization: `Bearer ${chave}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ model: MODELO, input: texto }),
+        // Última barreira: CPF nunca segue à OpenAI, mesmo se um chamador esquecer de mascarar.
+        body: JSON.stringify({ model: MODELO, input: mascararCpf(texto) }),
       });
       if (!resposta.ok) {
         codigoErro = `HTTP_${resposta.status}`;

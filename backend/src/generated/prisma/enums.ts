@@ -91,6 +91,15 @@ export const Evento = {
 export type Evento = (typeof Evento)[keyof typeof Evento]
 
 
+export const CpfStatus = {
+  INFORMADO: 'INFORMADO',
+  RECUSADO: 'RECUSADO',
+  NAO_SE_APLICA: 'NAO_SE_APLICA'
+} as const
+
+export type CpfStatus = (typeof CpfStatus)[keyof typeof CpfStatus]
+
+
 export const Canal = {
   PORTAL: 'PORTAL',
   CHATBOT: 'CHATBOT',

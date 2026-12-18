@@ -1,6 +1,6 @@
 # Contrato de dados do CPF (Parte 11, fatia 1A), schema da T0
 
-Escopo deste arquivo: só o contrato de dados do schema. Webhook, códigos de erro, limpeza do `chatbot_hml` e chaves Redis (F-117) entram aqui pela T1. Migration: `backend/prisma/migrations/20261229000000_titular_cpf`.
+Escopo deste arquivo: contrato de dados do schema (T0) e contrato do CPF no backend, no webhook `/v1` e na conversa (T1, F-117), para a T2 (n8n) e a T3 (Streamlit) codarem contra ele. Migration: `backend/prisma/migrations/20261229000000_titular_cpf`. Limpeza do `chatbot_hml` e API da aba LGPD ficam para a fatia seguinte (T4).
 
 ## Tabela `operacao."Titular"` (Prisma `Titular`)
 
@@ -12,11 +12,11 @@ Escopo deste arquivo: só o contrato de dados do schema. Webhook, códigos de er
 | `cpfHash` | char(64), único | HMAC-SHA-256 do CPF normalizado (11 dígitos) com pepper de ambiente distinto da chave de cifra. Hexadecimal minúsculo. CHECK `^[0-9a-f]{64}$`. |
 | `criadoEm`, `atualizadoEm` | timestamptz(3) | `now()`. Prisma não atualiza `atualizadoEm` sozinho: a T1 define na escrita. |
 
-- Nenhuma coluna guarda CPF em claro, máscara ou últimos dígitos. A máscara `***.456.789-**` é calculada na leitura, decifrando.
+- Nenhuma coluna guarda CPF em claro, máscara ou últimos dígitos. A máscara `***.***.***-NN` (só os dois últimos dígitos) é calculada na leitura, decifrando.
 - Índice: `Titular_cpfHash_key` (único). Única forma de achar um titular.
 - Relação: `Titular.processos` (1:N com `Processo`).
 - Grants: `ficdev_node` tem SELECT, INSERT, UPDATE. DELETE entra na migration da fatia 2 (apagamento).
-- Variáveis de ambiente (`env.schema.ts`) são da T1: chave de cifra e pepper, obrigatórias e diferentes entre si.
+- Variáveis de ambiente: ver a seção "Variáveis de ambiente" abaixo.
 
 ## Colunas novas em `operacao."Processo"`
 
@@ -35,3 +35,122 @@ Escopo deste arquivo: só o contrato de dados do schema. Webhook, códigos de er
 ## Fora desta fatia
 
 `PedidoApagamento` e `LapideApagamento` (fatias 2 e 3, nova migration depois de `20261229000000`).
+
+---
+
+# Contrato da T1 (backend do CPF, fatia 1A)
+
+## Variáveis de ambiente (`backend/src/config/env.schema.ts`)
+
+| Variável | Regra |
+| --- | --- |
+| `CPF_CHAVE` | 64 caracteres hexadecimais (32 bytes; `openssl rand -hex 32`). Chave do AES-256-GCM. |
+| `CPF_HMAC_CHAVE` | 32 ou mais caracteres. Pepper do HMAC-SHA-256. Diferente de `CPF_CHAVE` (o boot falha se forem iguais). |
+| `CPF_CHAVE_VERSAO` | Inteiro, padrão 1. Gravado em `Titular.chaveVersao`. Só a versão configurada decifra; a troca de chave exige reencriptar antes (a rotina de rotação não existe nesta fatia). |
+| `NODE_ENV` | Em `production`, ausência de `CPF_CHAVE` ou `CPF_HMAC_CHAVE` derruba o boot com `Informe CPF_CHAVE em produção (cifra e busca do CPF).`. Fora de produção, ausentes, valem chaves fixas de teste (`cifra-cpf.ts`); nunca use em produção. |
+
+`compose.yaml` repassa as três ao `backend-node`. O deploy precisa gerar e guardar as chaves (fora desta fatia): sem elas o backend em produção não sobe.
+
+## Formato e validação (F-101)
+
+- Entrada aceita: `^\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}$` depois de `trim`. Normaliza para 11 dígitos.
+- Rejeita: tamanho diferente de 11, sequência repetida (`000...0` a `999...9`), dígito verificador errado.
+- Verificadores: `d9 = (soma(i=0..8, dig[i] * (10 - i)) * 10 % 11) % 10` e `d10 = (soma(i=0..9, dig[i] * (11 - i)) * 10 % 11) % 10`.
+- Tabela de casos única (backend, n8n e Streamlit devem passar nela): `backend/src/modules/titular/cpf-casos.json`. Só CPFs fictícios.
+- Máscara de exibição: `***.***.***-NN` (regex `^\*{3}\.\*{3}\.\*{3}-\d{2}$`).
+
+## Mascaramento `[CPF]` (F-118)
+
+- Backend: `mascararCpf()` e `mascarar()` em `backend/src/modules/ia/mascarar.ts`. Regex de candidato: `(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?!\d)`; troca por `[CPF]` só se passar nos dígitos verificadores. O que não passa segue para a regra de números longos (7+ dígitos viram espaço) e protocolo/telefone não são tocados.
+- Onde o backend aplica: início de `ConversaService.responder` (fora da etapa do CPF), `fluxoN8n` (texto enviado ao n8n, WF-01 e WF-06), `avancar` (estado da conversa: município, relato, medicamento, nome), `novoItem` (o que é gravado), complemento, e a última barreira em `GeracaoService`, `EmbeddingService` e `IaService` (todo corpo à OpenAI).
+- n8n e Streamlit: o texto que já chega ao backend é mascarado ali. O que o n8n ou o Streamlit guardar por conta própria (histórico, `localStorage`, log, execução salva) precisa aplicar a mesma regra e a tabela de `cpf-casos.json`/`mascarar.spec.ts`.
+
+## Estado da conversa (WF-06 e canais)
+
+`Conversa` (`backend/src/modules/chatbot/conversa.ts`, espelhado em `orquestracao.ts`) ganha:
+
+| Campo | Tipo | Regra |
+| --- | --- | --- |
+| `passo` | novo valor `cpf` | Etapa do CPF. Mensagem lida só por regra, no backend. |
+| `titularRef` | uuid | Referência do `Titular`. Só com `cpfStatus = INFORMADO`. |
+| `cpfMascara` | `***.***.***-NN` | Para mostrar ao cidadão. |
+| `cpfStatus` | `INFORMADO` \| `RECUSADO` \| `NAO_SE_APLICA` | `RECUSADO` só aparece no estado `menu` logo depois da recusa. |
+| `cpfTentativas` | 0 a 5 | Inválidos seguidos na etapa. |
+
+O número do CPF NUNCA entra no estado, em `chat_sessions`, `processed_messages`, `api_outbox.payload` nem no Redis. A T2 deve preservar esses quatro campos no `conversa` devolvido pelo WF-06 e gravar no `chat_sessions` só o que o backend devolver.
+
+### Transições (o backend impõe; o WF-06 pode espelhar)
+
+1. Solicitação (qualquer cenário): `ciencia` (resposta 1) -> `cpf` -> `tipo` -> `municipio` -> ...
+2. Manifestação que não é denúncia: `ciencia` -> `tipo` -> `cpf` -> `municipio` -> `texto` -> ...
+3. Denúncia (anônima ou identificada): `tipo` (Denúncia) -> `ciencia` própria -> `municipio`. NUNCA passa por `cpf`; o backend remove `titularRef`/`cpf*` de qualquer conversa de denúncia.
+4. Porta no backend: se o WF-06 devolver `tipo`, `municipio`, `medicamento`, `texto`, `nome`, `telefone` ou `resumo` de solicitação (ou de manifestação não denúncia, depois do `tipo`) sem `cpfStatus = INFORMADO`, o backend troca o passo por `cpf` e responde com a pergunta fixa. Isso garante a ordem mesmo com WF-06 desatualizado.
+5. Na etapa `cpf` a mensagem NÃO vai ao WF-06, ao WF-01, ao RAG nem à OpenAI: o backend não chama `orquestrar` nem `duvida`. Mídia na etapa recebe o aviso "só texto" e repete a pergunta.
+6. CPF válido: o backend grava o `Titular`, responde `Recebi o CPF ***.***.***-NN. Se estiver errado, envie "cancelar" e comece de novo.` mais a próxima pergunta, e a conversa segue com `titularRef`, `cpfMascara` e `cpfStatus = INFORMADO` (solicitação -> `tipo`; manifestação -> `municipio`).
+7. CPF inválido: `Não consegui conferir esse CPF. ...` e repete; `cpfTentativas` sobe. Na 3ª tentativa a pergunta vira `1. Seguir sem CPF (só dúvidas, nada será registrado)` e `2. Voltar ao menu`.
+8. Recusa (`prefiro não informar`, `não quero informar`, `recuso`, `sem cpf`, `pular` ou `1` depois da 3ª tentativa): `conversa = { passo: 'menu', cpfStatus: 'RECUSADO' }`, nada é coletado nem registrado, e o cidadão segue só com dúvidas (D2). `cancelar` e `menu` valem na etapa como em qualquer coleta.
+9. Registro: `registrarConfirmado` (ferramenta `registrar`) e o registro local NÃO gravam solicitação nem manifestação identificada sem `cpfStatus = INFORMADO` e `titularRef`. Resposta da ferramenta sem resumo aguardando: `409 Não há resumo aguardando confirmação.`.
+10. Processo gravado: identificado -> `Processo.identificado = true`, `titularRef`, `cpfStatus = INFORMADO`; denúncia -> `identificado = false`, `titularRef = null`, `cpfStatus = NAO_SE_APLICA`.
+
+Pergunta fixa da etapa (texto canônico, em `conversa.ts`): `Para identificar seu pedido e permitir a consulta depois, informe seu CPF, só números. Ele é guardado cifrado, não é repetido por inteiro nesta conversa e você pode pedir a exclusão dos seus dados a qualquer momento. Isto é um protótipo: use somente um CPF fictício.` e, na linha seguinte, `Se preferir não informar, responda "prefiro não informar": sem CPF eu só posso tirar dúvidas, não registro solicitação nem manifestação identificada.` O backend sempre devolve este texto ao entrar na etapa; o WF-06 não precisa copiá-lo.
+
+### Replay (trilha)
+
+- Sem nó `CS.PASSO.CPF` (o catálogo `n8n/catalogo-nos.json` é da T2; adicionar o nó lá e na cópia `catalogo-nos.ts` é pendência). O fato aparece em `CS.RESPOSTA` com `decisao = CPF_INFORMADO` ou `CPF_RECUSADO`, sem valor nem máscara. `passoAntes`/`passoDepois` aceitam `cpf`.
+
+## Webhook `/v1` (WF-05 -> backend), F-102 e F-117
+
+Rotas: `POST /v1/solicitacoes/minutas`, `POST /v1/ouvidoria/manifestacoes`, `POST /v1/atendimentos`. Cabeçalhos como antes (`Idempotency-Key` UUID, token interno).
+
+### Campos novos no corpo (minuta e manifestação)
+
+| Campo | Tipo | Regra |
+| --- | --- | --- |
+| `cpf` | string, 11 dígitos, opcional | Campo próprio. Só dígitos, com verificadores certos (`400` se inválido). Também vale `paciente.cpf`, `identificacao_restrita_ouvidoria.cpf` ou `cidadao.cpf` (agora opcionais). Se vier, o backend cifra e cria ou acha o `Titular`. Nunca em `relato` nem em texto livre. |
+| `titular_ref` | uuid, opcional | Titular já gravado pelo backend na conversa. É o que o n8n e a `api_outbox.payload` devem carregar no lugar do CPF. Titular inexistente: `422`. |
+
+Informe `cpf` OU `titular_ref`, nunca os dois (`422`). O `api_outbox.payload` NÃO pode guardar o CPF em claro: use `titular_ref`.
+
+### Regras por rota
+
+| Rota | CPF |
+| --- | --- |
+| `solicitacoes/minutas` | Identificada: exige `cpf` ou `titular_ref` (`422 Informe o CPF do titular em registro identificado.`). |
+| `ouvidoria/manifestacoes`, `tipologia != DENUNCIA` e `modalidade_identificacao != ANONIMA` | Exige `cpf` ou `titular_ref`. |
+| `ouvidoria/manifestacoes`, `tipologia = DENUNCIA` (anônima, sigilosa ou identificada) ou `modalidade = ANONIMA` | Rejeita `cpf` e `titular_ref` (`422 Este registro não aceita CPF nem titular.`). `identificacao_restrita_ouvidoria.cpf` também. |
+| `atendimentos` (orientação) | Rejeita CPF (`422`). |
+
+### Resposta
+
+`201`/`200` como antes, com campos novos só em registro identificado, sem o CPF:
+
+```json
+{
+  "recebimento_id": "uuid",
+  "atendimento_id": "uuid",
+  "status": "PENDENTE_REVISAO_HUMANA",
+  "cpf_status": "INFORMADO",
+  "cpf_mascara": "***.***.***-25"
+}
+```
+
+O resumo do recebimento guarda `titular_ref`, `cpf_status` e `cpf_mascara` (nunca o número). Repetir a mesma `Idempotency-Key` com o mesmo corpo devolve o mesmo recibo; com corpo diferente, `409`.
+
+### Códigos de erro
+
+| Status | Quando |
+| --- | --- |
+| `400` | Corpo inválido, inclusive `cpf` com dígito errado, formato com pontuação (o campo aceita só 11 dígitos) ou `titular_ref` que não é uuid. A mensagem não ecoa o valor. |
+| `422` | Falta CPF/titular em registro identificado, CPF/titular em registro que não aceita, `cpf` e `titular_ref` juntos, `titular_ref` desconhecido, `CPF inválido.` na gravação do titular. |
+| `409` | Idempotency-Key já usada com outro corpo. |
+
+## Chaves Redis (sem mudança de nome)
+
+`chatbot:wa:conversa:{sessaoRef}` guarda o estado da conversa (com `titularRef`, `cpfMascara`, `cpfStatus`, `cpfTentativas`, nunca o CPF). Nenhuma chave nova. A limpeza por titular (F-112) é da T4.
+
+## O que NÃO está nesta fatia (T1)
+
+- Consulta e complemento por protocolo + CPF (F-104): o comando `consultar`/`complementar` continua só por protocolo; o texto livre com CPF é mascarado antes de gravar.
+- Reaproveitar o CPF na mesma sessão (RF-CP-11) e a pergunta "o pedido é para você?" (RF-CP-07).
+- Confirmação "termina em NN" antes de gravar o titular (CB-CP-10): hoje o titular é gravado e o cidadão vê a máscara na resposta, com `cancelar` para recomeçar. Um titular digitado errado fica sem processo (a T4 deve tratar titular órfão).
+- Endpoint de limpeza do `chatbot_hml` (F-112/F-117, parte da limpeza) e rotação de chave.

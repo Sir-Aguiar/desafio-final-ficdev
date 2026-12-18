@@ -1,5 +1,6 @@
 import type {
   Canal,
+  CpfStatus,
   DecisaoResposta,
   Modalidade,
   MovimentacaoProcesso,
@@ -16,6 +17,12 @@ export interface AbrirProcesso {
   canal: Exclude<Canal, 'ANONIMO'>;
   modalidade?: Modalidade;
   municipioIbge?: string;
+  /** Processo identificado (não anônimo, não denúncia). Ausente vale `false`. */
+  identificado?: boolean;
+  /** Titular do CPF. Exige `cpfStatus = INFORMADO` e `identificado`; nunca em denúncia. */
+  titularRef?: string;
+  /** Ausente vale `NAO_SE_APLICA`. Nunca guarda o número. */
+  cpfStatus?: CpfStatus;
 }
 
 export type ResultadoAbertura = Pick<Processo, 'id' | 'protocolo'>;

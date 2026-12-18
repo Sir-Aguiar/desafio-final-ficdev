@@ -12,6 +12,8 @@ import { ItemService, type NovoItem } from '../item/item.service.js';
 import { cenarios, TIPO_DENUNCIA } from '../item/item.js';
 import { VERSAO_FLUXO } from '../trilha/catalogo-nos.js';
 import { pareceDenuncia } from '../ia/protecao-denuncia.js';
+import { mascararCpf } from '../ia/mascarar.js';
+import { TitularService } from '../titular/titular.service.js';
 import { AnexoService } from '../anexo/anexo.service.js';
 import { TrilhaService } from '../trilha/trilha.service.js';
 import type { Canal, Desfecho } from '../trilha/trilha.tipos.js';
@@ -29,6 +31,9 @@ import {
   emColeta,
   MENU,
   normalizar,
+  pedeCpf,
+  portaDoCpf,
+  seguirDepoisDoCpf,
   type Conversa,
   type Passo,
 } from './conversa.js';
@@ -101,12 +106,40 @@ function novoItem(
 ): NovoItem | null {
   const dados = dadosDoRegistro.safeParse(conversa);
   if (!dados.success) return null;
-  const { texto, nome, telefone, medicamento, ...resto } = dados.data;
-  const base = { ...resto, sessaoRef, relato: texto };
+  const {
+    texto,
+    nome,
+    telefone,
+    medicamento,
+    titularRef,
+    cpfStatus,
+    ...resto
+  } = dados.data;
+  // Nunca registra solicitação nem manifestação identificada sem CPF informado.
+  const identificada = pedeCpf(resto);
+  if (identificada && (cpfStatus !== 'INFORMADO' || !titularRef)) return null;
+  const base = {
+    ...resto,
+    // Defesa em profundidade: o texto gravado nunca leva CPF, mesmo se vier de fora.
+    municipio: mascararCpf(resto.municipio),
+    sessaoRef,
+    relato: mascararCpf(texto),
+    // Denúncia nunca leva titular nem CPF, mesmo que o estado traga.
+    identificado: identificada,
+    cpfStatus: identificada
+      ? ('INFORMADO' as const)
+      : ('NAO_SE_APLICA' as const),
+    ...(identificada && { titularRef }),
+  };
   if (resto.fluxo !== 'solicitacao') return base;
   const contatoTelefone = telefone === 'whatsapp' ? destino : telefone;
   if (!contatoTelefone) return null;
-  return { ...base, medicamento, contatoNome: nome, contatoTelefone };
+  return {
+    ...base,
+    medicamento: medicamento && mascararCpf(medicamento),
+    contatoNome: nome && mascararCpf(nome),
+    contatoTelefone,
+  };
 }
 
 @Injectable()
@@ -122,6 +155,9 @@ export class ConversaService {
     @Optional()
     @Inject(TrilhaService)
     private readonly trilha?: TrilhaService,
+    @Optional()
+    @Inject(TitularService)
+    private readonly titulares?: TitularService,
   ) {}
 
   /**
@@ -225,19 +261,25 @@ export class ConversaService {
           desfecho: 'URGENCIA',
         });
 
+      // Etapa do CPF: regra fixa no backend. Nada vai ao n8n, à OpenAI nem ao RAG.
+      const noCpf = !urgente && !gravado && atual?.passo === 'cpf';
+      // Fora da etapa, o CPF digitado vira [CPF] antes de seguir ao n8n, ao banco ou ao log.
+      const entrada = texto === null || noCpf ? texto : mascararCpf(texto);
       let { conversa, resposta } = urgente
         ? { conversa: fixo.conversa, resposta: fixo.resposta }
         : (gravado ??
-          (await this.conduzir(
-            sessaoRef,
-            atual,
-            texto,
-            duvida,
-            orquestrar,
-            destino,
-            web,
-            turno,
-          )));
+          (noCpf
+            ? await this.passoCpf(atual, fixo)
+            : await this.conduzir(
+                sessaoRef,
+                atual,
+                entrada,
+                duvida,
+                orquestrar,
+                destino,
+                web,
+                turno,
+              )));
       // Gravado durante este turno, mas a resposta do n8n se perdeu ou falhou.
       if (!urgente && !gravado)
         ({ conversa, resposta } = (await this.jaRegistrado(
@@ -265,7 +307,7 @@ export class ConversaService {
 
       const aguarda = !!conversa && conversa.passo !== 'livre';
       const expiraEm = Date.now() + INATIVIDADE_MS;
-      this.passoDaConversa(turno, atual, conversa, texto, !!urgente);
+      this.passoDaConversa(turno, atual, conversa, entrada, !!urgente);
       this.fecharTurno(turno);
       const novo: Estado = {
         conversa,
@@ -574,7 +616,10 @@ export class ConversaService {
       duracaoMs: Date.now() - inicioFluxo,
       decisao: decisao.acao === 'duvida' ? 'DUVIDA' : 'RESPONDER',
     });
-    const conversa = { ...decisao.conversa, atualizadoEm: Date.now() };
+    // O backend garante a etapa do CPF, mesmo que o workflow a pule.
+    const porta = portaDoCpf({ ...decisao.conversa, atualizadoEm: Date.now() });
+    const conversa = porta.conversa;
+    if (porta.resposta) return { conversa, resposta: porta.resposta };
     if (decisao.acao !== 'duvida')
       return { conversa, resposta: decisao.resposta };
     const inicioDuvida = Date.now();
@@ -601,6 +646,32 @@ export class ConversaService {
         resposta: orientacao.pergunta,
       };
     return { conversa, resposta: `${orientacao}\n\n${decisao.resposta}` };
+  }
+
+  /**
+   * Etapa do CPF. O CPF existe só nesta função: vira titular (cifrado, com hash)
+   * e o estado guarda a referência e a máscara. Falha ao gravar mantém a etapa.
+   */
+  private async passoCpf(
+    atual: Conversa,
+    fixo: Passo | null,
+  ): Promise<{ conversa: Conversa; resposta: string }> {
+    if (!fixo) return { conversa: atual, resposta: avisoSomenteTexto(atual) };
+    if (fixo.acao === 'responder')
+      return { conversa: fixo.conversa, resposta: fixo.resposta };
+    if (fixo.acao !== 'cpf' || !this.titulares)
+      return { conversa: atual, resposta: CONTINGENCIA };
+    try {
+      const titular = await this.titulares.obterOuCriar(fixo.cpf);
+      return seguirDepoisDoCpf(fixo.conversa, titular);
+    } catch (erro) {
+      this.registrarFalha('guardar o titular d', erro);
+      return {
+        conversa: atual,
+        resposta:
+          'Não consegui guardar o CPF agora. Envie de novo ou "cancelar".',
+      };
+    }
   }
 
   /** P-12: menu numerado enquanto o n8n está fora. Nada vai a workflow. */
@@ -645,6 +716,7 @@ export class ConversaService {
     const passo = avancar(atual, texto);
     if (passo.acao === 'duvida' || (!coletando && texto.trim() === '1'))
       return noMenu(SEM_DUVIDAS);
+    if (passo.acao === 'cpf') return this.passoCpf(passo.conversa, passo);
     if (passo.acao === 'registrar')
       return this.registrar(sessaoRef, passo, destino, turno);
     if (passo.acao === 'consultar') {
@@ -864,16 +936,27 @@ export class ConversaService {
     const comando = texto === null ? '' : normalizar(texto);
     const recusou = antes === 'ciencia' && conversa?.passo === 'menu';
     const cancelou = comando === 'cancelar' && emColeta(atual);
+    // Só o fato (informado ou recusado), nunca o número nem a máscara.
+    const cpf =
+      antes === 'cpf' && !cancelou && conversa?.passo !== 'cpf'
+        ? conversa?.cpfStatus === 'INFORMADO'
+          ? 'CPF_INFORMADO'
+          : conversa?.cpfStatus === 'RECUSADO'
+            ? 'CPF_RECUSADO'
+            : undefined
+        : undefined;
     const decisao = recusou
       ? 'RECUSAR_CIENCIA'
       : cancelou
         ? 'CANCELAR'
-        : comando === 'menu'
-          ? 'ABRIR_MENU'
-          : conversa?.passo === antes
-            ? 'REPETIR'
-            : 'AVANCAR';
-    if (conversa) {
+        : (cpf ??
+          (comando === 'menu'
+            ? 'ABRIR_MENU'
+            : conversa?.passo === antes
+              ? 'REPETIR'
+              : 'AVANCAR'));
+    // CS.PASSO.CPF não está no catálogo de nós (n8n/catalogo-nos.json, trilha T2): fica só a decisão em CS.RESPOSTA.
+    if (conversa && conversa.passo !== 'cpf') {
       turno.add({
         no: `CS.PASSO.${conversa.passo.toUpperCase()}`,
         macroetapa: MACROETAPA_DO_PASSO[conversa.passo],

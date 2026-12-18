@@ -59,6 +59,24 @@ export const envSchema = z
     BIANO_ROUTE_ADMIN_URL: opcional(z.url({ protocol: /^https$/ })),
     BIANO_ROUTE_ADMIN_SECRET: opcional(z.string().min(1)),
     PGPASSWORD: z.string().min(1).optional(),
+    NODE_ENV: opcional(z.string()),
+    // CPF do titular (Parte 11): cifra em repouso e hash de busca, com chaves distintas.
+    // Em produção as duas são obrigatórias; fora dela, ausentes, valem chaves fixas de teste.
+    CPF_CHAVE: opcional(
+      z
+        .string()
+        .regex(
+          /^[0-9a-fA-F]{64}$/,
+          'Use 64 caracteres hexadecimais (32 bytes) em CPF_CHAVE.',
+        ),
+    ),
+    CPF_HMAC_CHAVE: opcional(
+      z.string().min(32, 'Use pelo menos 32 caracteres em CPF_HMAC_CHAVE.'),
+    ),
+    CPF_CHAVE_VERSAO: z.preprocess(
+      (valor) => (valor === undefined || valor === '' ? '1' : valor),
+      z.coerce.number<string>().int().min(1).max(32767),
+    ),
     // Replay do atendimento: desliga só a gravação da trilha; o atendimento não muda.
     TRILHA_ATIVA: z
       .enum(['true', 'false'])
@@ -124,6 +142,26 @@ export const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production') {
+      for (const campo of ['CPF_CHAVE', 'CPF_HMAC_CHAVE'] as const) {
+        if (!env[campo])
+          ctx.addIssue({
+            code: 'custom',
+            path: [campo],
+            message: `Informe ${campo} em produção (cifra e busca do CPF).`,
+          });
+      }
+    }
+    if (
+      env.CPF_CHAVE &&
+      env.CPF_HMAC_CHAVE &&
+      env.CPF_CHAVE.toLowerCase() === env.CPF_HMAC_CHAVE.toLowerCase()
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CPF_HMAC_CHAVE'],
+        message: 'CPF_CHAVE e CPF_HMAC_CHAVE devem ser diferentes.',
+      });
     const campos = ['SMTP_URL', 'MAIL_FROM', 'APP_PUBLIC_URL'] as const;
     if (campos.some((campo) => env[campo])) {
       for (const campo of campos) {

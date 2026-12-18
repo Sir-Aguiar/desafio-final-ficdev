@@ -13,6 +13,7 @@ const conversa = z.object({
     'cenario',
     'duvida',
     'ciencia',
+    'cpf',
     'tipo',
     'municipio',
     'medicamento',
@@ -35,6 +36,14 @@ const conversa = z.object({
     .regex(/^(whatsapp|\d{10,11})$/)
     .optional(),
   recusouNumero: z.boolean().optional(),
+  // CPF: só referência e máscara. O número nunca viaja no estado da conversa.
+  titularRef: z.uuid().optional(),
+  cpfMascara: z
+    .string()
+    .regex(/^\*\*\*\.\*\*\*\.\*\*\*-\d{2}$/)
+    .optional(),
+  cpfStatus: z.enum(['INFORMADO', 'RECUSADO', 'NAO_SE_APLICA']).optional(),
+  cpfTentativas: z.number().int().min(0).max(5).optional(),
   operacaoId: z.uuid().optional(),
   // Tentativas seguidas sem entender e pedido de resumo curto (menu na terceira ou depois do resumo).
   tentativas: z.number().int().min(0).max(5).optional(),
@@ -71,6 +80,8 @@ export const dadosDoRegistro = conversa
     medicamento: z.string().optional(),
     nome: z.string().optional(),
     telefone: z.string().optional(),
+    titularRef: z.uuid().optional(),
+    cpfStatus: z.enum(['INFORMADO', 'RECUSADO', 'NAO_SE_APLICA']).optional(),
   })
   // P-26: solicitação sem medicamento, nome ou telefone não é registrada.
   .refine(

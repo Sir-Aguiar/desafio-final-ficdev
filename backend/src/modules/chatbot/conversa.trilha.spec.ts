@@ -4,9 +4,12 @@ import { redisFalso } from '../../../test/redis-falso.js';
 import { RepoTrilhaMemoria } from '../../../test/repo-trilha-memoria.js';
 import type { AnexoService } from '../anexo/anexo.service.js';
 import type { ItemService } from '../item/item.service.js';
+import type { TitularService } from '../titular/titular.service.js';
 import { TrilhaService } from '../trilha/trilha.service.js';
 import { ConversaService } from './conversa.service.js';
 import type { Orquestrar } from './orquestracao.js';
+
+const CPF = '529.982.247-25';
 
 const NOMES_DOS_CIDADAOS = [
   'Maria Fictícia',
@@ -33,6 +36,12 @@ function montar({ trilha = true, repoFalha = false } = {}) {
       descartar: vi.fn(async () => 0),
     } as unknown as AnexoService,
     trilha ? new TrilhaService(repo, env) : undefined,
+    {
+      obterOuCriar: vi.fn(async () => ({
+        ref: '7c0b2f63-1d4e-4a57-9b43-0f2a6d8c1e55',
+        mascara: '***.***.***-25',
+      })),
+    } as unknown as TitularService,
   );
   const trilhaSvc = (servico as unknown as { trilha?: TrilhaService }).trilha;
   const duvida = vi.fn(async () => 'resposta do acervo');
@@ -62,7 +71,7 @@ const nos = (repo: RepoTrilhaMemoria) => repo.gravados.map((p) => p.no);
 describe('trilha da conversa (F-85)', () => {
   it('contingência: menu, manifestação e registro geram a sequência esperada', async () => {
     const { enviar, repo } = montar();
-    for (const t of ['menu', '3', '1', '1', 'Cuiabá', 'relato qualquer'])
+    for (const t of ['menu', '3', '1', '1', CPF, 'Cuiabá', 'relato qualquer'])
       await enviar(t);
     await enviar('1');
     // Sem n8n, cada turno falha na orquestração e cai na contingência.
@@ -78,7 +87,15 @@ describe('trilha da conversa (F-85)', () => {
       ...turno('CS.PASSO.MENU'),
       ...turno('CS.PASSO.CIENCIA'),
       ...turno('CS.PASSO.TIPO'),
-      ...turno('CS.PASSO.MUNICIPIO'),
+      // Entra na etapa do CPF: sem nó CS.PASSO.CPF no catálogo, fica só a resposta.
+      'CS.MENSAGEM',
+      'CS.ORQUESTRAR',
+      'CS.CONTINGENCIA',
+      'CS.RESPOSTA',
+      // Etapa do CPF: regra fixa, sem orquestração nem contingência.
+      'CS.MENSAGEM',
+      'CS.PASSO.MUNICIPIO',
+      'CS.RESPOSTA',
       ...turno('CS.PASSO.TEXTO'),
       ...turno('CS.PASSO.RESUMO'),
       ...turno('CS.PASSO.MAIS', ['CS.REGISTRO']),

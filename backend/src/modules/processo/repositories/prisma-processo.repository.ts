@@ -102,6 +102,19 @@ export class PrismaProcessoRepository implements ProcessoRepository {
       throw new ApplicationError(422, 'Código IBGE inválido.');
     }
     const anonima = modalidade === 'ANONIMA';
+    const cpfStatus = dados.cpfStatus ?? 'NAO_SE_APLICA';
+    if (
+      dados.titularRef &&
+      (cpfStatus !== 'INFORMADO' ||
+        !dados.identificado ||
+        modalidade === 'SIGILOSA' ||
+        anonima)
+    ) {
+      throw new ApplicationError(
+        422,
+        'Titular só em processo identificado com CPF informado.',
+      );
+    }
     const id = randomUUID();
     // ON CONFLICT DO NOTHING permite verificar a reentrega ou tentar outro
     // protocolo dentro da mesma transação, inclusive sob concorrência.
@@ -115,6 +128,9 @@ export class PrismaProcessoRepository implements ProcessoRepository {
           servicoCategoriaId,
           modalidade,
           municipioIbge: anonima ? null : dados.municipioIbge,
+          identificado: dados.identificado ?? false,
+          titularRef: dados.titularRef ?? null,
+          cpfStatus,
         },
         skipDuplicates: true,
       });

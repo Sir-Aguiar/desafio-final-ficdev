@@ -1,16 +1,33 @@
-import { avancar, avisoSomenteTexto, type Conversa } from './conversa.js';
+import {
+  avancar,
+  avisoSomenteTexto,
+  seguirDepoisDoCpf,
+  type Conversa,
+  type Passo,
+} from './conversa.js';
 
+const CPF = '529.982.247-25';
+const TITULAR = { ref: crypto.randomUUID(), mascara: '***.***.***-25' };
+
+/** Como o ConversaService: o passo 'cpf' vira titular e a conversa segue. */
 function conversar(...mensagens: string[]) {
   let conversa: Conversa | null = null;
   let passo = avancar(conversa, mensagens[0]!);
   for (const mensagem of mensagens) {
     passo = avancar(conversa, mensagem);
+    if (passo.acao === 'cpf') {
+      const { conversa: seguinte, resposta } = seguirDepoisDoCpf(
+        passo.conversa,
+        TITULAR,
+      );
+      passo = { acao: 'responder', conversa: seguinte, resposta } as Passo;
+    }
     conversa = passo.conversa;
   }
   return passo;
 }
 
-const ateRelato = ['menu', '3', '1', '1', 'Cuiabá'];
+const ateRelato = ['menu', '3', '1', '1', CPF, 'Cuiabá'];
 
 describe('conversa do WhatsApp', () => {
   it('trata texto livre sem coleta como dúvida', () => {
@@ -37,7 +54,7 @@ describe('conversa do WhatsApp', () => {
       },
     });
     expect(
-      conversar('menu', '2', '1', '1', '2', 'Sinop', 'Remédio', '1').conversa,
+      conversar('menu', '2', '1', '1', CPF, '2', 'Sinop', 'Remédio', '1').conversa,
     ).toMatchObject({ fluxo: 'solicitacao', tipo: 'Renovação' });
   });
 

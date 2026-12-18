@@ -44,6 +44,9 @@ export type ProcessoMinAggregateOutputType = {
   protocolo: string | null
   setorAtual: string | null
   municipioIbge: string | null
+  identificado: boolean | null
+  titularRef: string | null
+  cpfStatus: $Enums.CpfStatus | null
   abertoEm: Date | null
   encerradoEm: Date | null
 }
@@ -58,6 +61,9 @@ export type ProcessoMaxAggregateOutputType = {
   protocolo: string | null
   setorAtual: string | null
   municipioIbge: string | null
+  identificado: boolean | null
+  titularRef: string | null
+  cpfStatus: $Enums.CpfStatus | null
   abertoEm: Date | null
   encerradoEm: Date | null
 }
@@ -72,6 +78,9 @@ export type ProcessoCountAggregateOutputType = {
   protocolo: number
   setorAtual: number
   municipioIbge: number
+  identificado: number
+  titularRef: number
+  cpfStatus: number
   abertoEm: number
   encerradoEm: number
   _all: number
@@ -96,6 +105,9 @@ export type ProcessoMinAggregateInputType = {
   protocolo?: true
   setorAtual?: true
   municipioIbge?: true
+  identificado?: true
+  titularRef?: true
+  cpfStatus?: true
   abertoEm?: true
   encerradoEm?: true
 }
@@ -110,6 +122,9 @@ export type ProcessoMaxAggregateInputType = {
   protocolo?: true
   setorAtual?: true
   municipioIbge?: true
+  identificado?: true
+  titularRef?: true
+  cpfStatus?: true
   abertoEm?: true
   encerradoEm?: true
 }
@@ -124,6 +139,9 @@ export type ProcessoCountAggregateInputType = {
   protocolo?: true
   setorAtual?: true
   municipioIbge?: true
+  identificado?: true
+  titularRef?: true
+  cpfStatus?: true
   abertoEm?: true
   encerradoEm?: true
   _all?: true
@@ -225,6 +243,9 @@ export type ProcessoGroupByOutputType = {
   protocolo: string | null
   setorAtual: string | null
   municipioIbge: string | null
+  identificado: boolean
+  titularRef: string | null
+  cpfStatus: $Enums.CpfStatus
   abertoEm: Date
   encerradoEm: Date | null
   _count: ProcessoCountAggregateOutputType | null
@@ -262,6 +283,9 @@ export type ProcessoWhereInput = {
   protocolo?: Prisma.StringNullableFilter<"Processo"> | string | null
   setorAtual?: Prisma.StringNullableFilter<"Processo"> | string | null
   municipioIbge?: Prisma.StringNullableFilter<"Processo"> | string | null
+  identificado?: Prisma.BoolFilter<"Processo"> | boolean
+  titularRef?: Prisma.UuidNullableFilter<"Processo"> | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFilter<"Processo"> | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFilter<"Processo"> | Date | string
   encerradoEm?: Prisma.DateTimeNullableFilter<"Processo"> | Date | string | null
   servicoCategoria?: Prisma.XOR<Prisma.ServicoCategoriaScalarRelationFilter, Prisma.ServicoCategoriaWhereInput>
@@ -271,6 +295,7 @@ export type ProcessoWhereInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoListRelationFilter
   conteudo?: Prisma.XOR<Prisma.ConteudoProcessoNullableScalarRelationFilter, Prisma.ConteudoProcessoWhereInput> | null
   anexos?: Prisma.AnexoListRelationFilter
+  titular?: Prisma.XOR<Prisma.TitularNullableScalarRelationFilter, Prisma.TitularWhereInput> | null
 }
 
 export type ProcessoOrderByWithRelationInput = {
@@ -283,6 +308,9 @@ export type ProcessoOrderByWithRelationInput = {
   protocolo?: Prisma.SortOrderInput | Prisma.SortOrder
   setorAtual?: Prisma.SortOrderInput | Prisma.SortOrder
   municipioIbge?: Prisma.SortOrderInput | Prisma.SortOrder
+  identificado?: Prisma.SortOrder
+  titularRef?: Prisma.SortOrderInput | Prisma.SortOrder
+  cpfStatus?: Prisma.SortOrder
   abertoEm?: Prisma.SortOrder
   encerradoEm?: Prisma.SortOrderInput | Prisma.SortOrder
   servicoCategoria?: Prisma.ServicoCategoriaOrderByWithRelationInput
@@ -292,6 +320,7 @@ export type ProcessoOrderByWithRelationInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoOrderByRelationAggregateInput
   conteudo?: Prisma.ConteudoProcessoOrderByWithRelationInput
   anexos?: Prisma.AnexoOrderByRelationAggregateInput
+  titular?: Prisma.TitularOrderByWithRelationInput
 }
 
 export type ProcessoWhereUniqueInput = Prisma.AtLeast<{
@@ -307,6 +336,9 @@ export type ProcessoWhereUniqueInput = Prisma.AtLeast<{
   modalidade?: Prisma.EnumModalidadeNullableFilter<"Processo"> | $Enums.Modalidade | null
   setorAtual?: Prisma.StringNullableFilter<"Processo"> | string | null
   municipioIbge?: Prisma.StringNullableFilter<"Processo"> | string | null
+  identificado?: Prisma.BoolFilter<"Processo"> | boolean
+  titularRef?: Prisma.UuidNullableFilter<"Processo"> | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFilter<"Processo"> | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFilter<"Processo"> | Date | string
   encerradoEm?: Prisma.DateTimeNullableFilter<"Processo"> | Date | string | null
   servicoCategoria?: Prisma.XOR<Prisma.ServicoCategoriaScalarRelationFilter, Prisma.ServicoCategoriaWhereInput>
@@ -316,6 +348,7 @@ export type ProcessoWhereUniqueInput = Prisma.AtLeast<{
   versoesResposta?: Prisma.VersaoRespostaProcessoListRelationFilter
   conteudo?: Prisma.XOR<Prisma.ConteudoProcessoNullableScalarRelationFilter, Prisma.ConteudoProcessoWhereInput> | null
   anexos?: Prisma.AnexoListRelationFilter
+  titular?: Prisma.XOR<Prisma.TitularNullableScalarRelationFilter, Prisma.TitularWhereInput> | null
 }, "id" | "operacaoAberturaId" | "protocolo">
 
 export type ProcessoOrderByWithAggregationInput = {
@@ -328,6 +361,9 @@ export type ProcessoOrderByWithAggregationInput = {
   protocolo?: Prisma.SortOrderInput | Prisma.SortOrder
   setorAtual?: Prisma.SortOrderInput | Prisma.SortOrder
   municipioIbge?: Prisma.SortOrderInput | Prisma.SortOrder
+  identificado?: Prisma.SortOrder
+  titularRef?: Prisma.SortOrderInput | Prisma.SortOrder
+  cpfStatus?: Prisma.SortOrder
   abertoEm?: Prisma.SortOrder
   encerradoEm?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ProcessoCountOrderByAggregateInput
@@ -350,6 +386,9 @@ export type ProcessoScalarWhereWithAggregatesInput = {
   protocolo?: Prisma.StringNullableWithAggregatesFilter<"Processo"> | string | null
   setorAtual?: Prisma.StringNullableWithAggregatesFilter<"Processo"> | string | null
   municipioIbge?: Prisma.StringNullableWithAggregatesFilter<"Processo"> | string | null
+  identificado?: Prisma.BoolWithAggregatesFilter<"Processo"> | boolean
+  titularRef?: Prisma.UuidNullableWithAggregatesFilter<"Processo"> | string | null
+  cpfStatus?: Prisma.EnumCpfStatusWithAggregatesFilter<"Processo"> | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeWithAggregatesFilter<"Processo"> | Date | string
   encerradoEm?: Prisma.DateTimeNullableWithAggregatesFilter<"Processo"> | Date | string | null
 }
@@ -363,6 +402,8 @@ export type ProcessoCreateInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -372,6 +413,7 @@ export type ProcessoCreateInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateInput = {
@@ -384,6 +426,9 @@ export type ProcessoUncheckedCreateInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -403,6 +448,8 @@ export type ProcessoUpdateInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -412,6 +459,7 @@ export type ProcessoUpdateInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateInput = {
@@ -424,6 +472,9 @@ export type ProcessoUncheckedUpdateInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -444,6 +495,9 @@ export type ProcessoCreateManyInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
 }
@@ -457,6 +511,8 @@ export type ProcessoUpdateManyMutationInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -471,6 +527,9 @@ export type ProcessoUncheckedUpdateManyInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -500,6 +559,9 @@ export type ProcessoCountOrderByAggregateInput = {
   protocolo?: Prisma.SortOrder
   setorAtual?: Prisma.SortOrder
   municipioIbge?: Prisma.SortOrder
+  identificado?: Prisma.SortOrder
+  titularRef?: Prisma.SortOrder
+  cpfStatus?: Prisma.SortOrder
   abertoEm?: Prisma.SortOrder
   encerradoEm?: Prisma.SortOrder
 }
@@ -518,6 +580,9 @@ export type ProcessoMaxOrderByAggregateInput = {
   protocolo?: Prisma.SortOrder
   setorAtual?: Prisma.SortOrder
   municipioIbge?: Prisma.SortOrder
+  identificado?: Prisma.SortOrder
+  titularRef?: Prisma.SortOrder
+  cpfStatus?: Prisma.SortOrder
   abertoEm?: Prisma.SortOrder
   encerradoEm?: Prisma.SortOrder
 }
@@ -532,6 +597,9 @@ export type ProcessoMinOrderByAggregateInput = {
   protocolo?: Prisma.SortOrder
   setorAtual?: Prisma.SortOrder
   municipioIbge?: Prisma.SortOrder
+  identificado?: Prisma.SortOrder
+  titularRef?: Prisma.SortOrder
+  cpfStatus?: Prisma.SortOrder
   abertoEm?: Prisma.SortOrder
   encerradoEm?: Prisma.SortOrder
 }
@@ -619,8 +687,54 @@ export type NullableEnumModalidadeFieldUpdateOperationsInput = {
   set?: $Enums.Modalidade | null
 }
 
+export type EnumCpfStatusFieldUpdateOperationsInput = {
+  set?: $Enums.CpfStatus
+}
+
 export type NullableDateTimeFieldUpdateOperationsInput = {
   set?: Date | string | null
+}
+
+export type ProcessoCreateNestedManyWithoutTitularInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput> | Prisma.ProcessoCreateWithoutTitularInput[] | Prisma.ProcessoUncheckedCreateWithoutTitularInput[]
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutTitularInput | Prisma.ProcessoCreateOrConnectWithoutTitularInput[]
+  createMany?: Prisma.ProcessoCreateManyTitularInputEnvelope
+  connect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+}
+
+export type ProcessoUncheckedCreateNestedManyWithoutTitularInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput> | Prisma.ProcessoCreateWithoutTitularInput[] | Prisma.ProcessoUncheckedCreateWithoutTitularInput[]
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutTitularInput | Prisma.ProcessoCreateOrConnectWithoutTitularInput[]
+  createMany?: Prisma.ProcessoCreateManyTitularInputEnvelope
+  connect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+}
+
+export type ProcessoUpdateManyWithoutTitularNestedInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput> | Prisma.ProcessoCreateWithoutTitularInput[] | Prisma.ProcessoUncheckedCreateWithoutTitularInput[]
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutTitularInput | Prisma.ProcessoCreateOrConnectWithoutTitularInput[]
+  upsert?: Prisma.ProcessoUpsertWithWhereUniqueWithoutTitularInput | Prisma.ProcessoUpsertWithWhereUniqueWithoutTitularInput[]
+  createMany?: Prisma.ProcessoCreateManyTitularInputEnvelope
+  set?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  disconnect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  delete?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  connect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  update?: Prisma.ProcessoUpdateWithWhereUniqueWithoutTitularInput | Prisma.ProcessoUpdateWithWhereUniqueWithoutTitularInput[]
+  updateMany?: Prisma.ProcessoUpdateManyWithWhereWithoutTitularInput | Prisma.ProcessoUpdateManyWithWhereWithoutTitularInput[]
+  deleteMany?: Prisma.ProcessoScalarWhereInput | Prisma.ProcessoScalarWhereInput[]
+}
+
+export type ProcessoUncheckedUpdateManyWithoutTitularNestedInput = {
+  create?: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput> | Prisma.ProcessoCreateWithoutTitularInput[] | Prisma.ProcessoUncheckedCreateWithoutTitularInput[]
+  connectOrCreate?: Prisma.ProcessoCreateOrConnectWithoutTitularInput | Prisma.ProcessoCreateOrConnectWithoutTitularInput[]
+  upsert?: Prisma.ProcessoUpsertWithWhereUniqueWithoutTitularInput | Prisma.ProcessoUpsertWithWhereUniqueWithoutTitularInput[]
+  createMany?: Prisma.ProcessoCreateManyTitularInputEnvelope
+  set?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  disconnect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  delete?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  connect?: Prisma.ProcessoWhereUniqueInput | Prisma.ProcessoWhereUniqueInput[]
+  update?: Prisma.ProcessoUpdateWithWhereUniqueWithoutTitularInput | Prisma.ProcessoUpdateWithWhereUniqueWithoutTitularInput[]
+  updateMany?: Prisma.ProcessoUpdateManyWithWhereWithoutTitularInput | Prisma.ProcessoUpdateManyWithWhereWithoutTitularInput[]
+  deleteMany?: Prisma.ProcessoScalarWhereInput | Prisma.ProcessoScalarWhereInput[]
 }
 
 export type ProcessoCreateNestedOneWithoutConteudoInput = {
@@ -704,6 +818,8 @@ export type ProcessoCreateWithoutServicoCategoriaInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoCreateNestedManyWithoutProcessoInput
@@ -712,6 +828,7 @@ export type ProcessoCreateWithoutServicoCategoriaInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutServicoCategoriaInput = {
@@ -723,6 +840,9 @@ export type ProcessoUncheckedCreateWithoutServicoCategoriaInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -772,6 +892,9 @@ export type ProcessoScalarWhereInput = {
   protocolo?: Prisma.StringNullableFilter<"Processo"> | string | null
   setorAtual?: Prisma.StringNullableFilter<"Processo"> | string | null
   municipioIbge?: Prisma.StringNullableFilter<"Processo"> | string | null
+  identificado?: Prisma.BoolFilter<"Processo"> | boolean
+  titularRef?: Prisma.UuidNullableFilter<"Processo"> | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFilter<"Processo"> | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFilter<"Processo"> | Date | string
   encerradoEm?: Prisma.DateTimeNullableFilter<"Processo"> | Date | string | null
 }
@@ -785,6 +908,8 @@ export type ProcessoCreateWithoutAtendimentosInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -793,6 +918,7 @@ export type ProcessoCreateWithoutAtendimentosInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutAtendimentosInput = {
@@ -805,6 +931,9 @@ export type ProcessoUncheckedCreateWithoutAtendimentosInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
@@ -839,6 +968,8 @@ export type ProcessoUpdateWithoutAtendimentosInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -847,6 +978,7 @@ export type ProcessoUpdateWithoutAtendimentosInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutAtendimentosInput = {
@@ -859,6 +991,9 @@ export type ProcessoUncheckedUpdateWithoutAtendimentosInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -866,6 +1001,76 @@ export type ProcessoUncheckedUpdateWithoutAtendimentosInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
+}
+
+export type ProcessoCreateWithoutTitularInput = {
+  id?: string
+  operacaoAberturaId: string
+  situacao?: $Enums.Situacao
+  revisao?: number
+  modalidade?: $Enums.Modalidade | null
+  protocolo?: string | null
+  setorAtual?: string | null
+  municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
+  abertoEm?: Date | string
+  encerradoEm?: Date | string | null
+  servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
+  atendimentos?: Prisma.AtendimentoCreateNestedManyWithoutProcessoInput
+  movimentacoes?: Prisma.MovimentacaoProcessoCreateNestedManyWithoutProcessoInput
+  pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
+  conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+}
+
+export type ProcessoUncheckedCreateWithoutTitularInput = {
+  id?: string
+  operacaoAberturaId: string
+  servicoCategoriaId: string
+  situacao?: $Enums.Situacao
+  revisao?: number
+  modalidade?: $Enums.Modalidade | null
+  protocolo?: string | null
+  setorAtual?: string | null
+  municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
+  abertoEm?: Date | string
+  encerradoEm?: Date | string | null
+  atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  pendencias?: Prisma.PendenciaProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedCreateNestedManyWithoutProcessoInput
+  conteudo?: Prisma.ConteudoProcessoUncheckedCreateNestedOneWithoutProcessoInput
+  anexos?: Prisma.AnexoUncheckedCreateNestedManyWithoutProcessoInput
+}
+
+export type ProcessoCreateOrConnectWithoutTitularInput = {
+  where: Prisma.ProcessoWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput>
+}
+
+export type ProcessoCreateManyTitularInputEnvelope = {
+  data: Prisma.ProcessoCreateManyTitularInput | Prisma.ProcessoCreateManyTitularInput[]
+  skipDuplicates?: boolean
+}
+
+export type ProcessoUpsertWithWhereUniqueWithoutTitularInput = {
+  where: Prisma.ProcessoWhereUniqueInput
+  update: Prisma.XOR<Prisma.ProcessoUpdateWithoutTitularInput, Prisma.ProcessoUncheckedUpdateWithoutTitularInput>
+  create: Prisma.XOR<Prisma.ProcessoCreateWithoutTitularInput, Prisma.ProcessoUncheckedCreateWithoutTitularInput>
+}
+
+export type ProcessoUpdateWithWhereUniqueWithoutTitularInput = {
+  where: Prisma.ProcessoWhereUniqueInput
+  data: Prisma.XOR<Prisma.ProcessoUpdateWithoutTitularInput, Prisma.ProcessoUncheckedUpdateWithoutTitularInput>
+}
+
+export type ProcessoUpdateManyWithWhereWithoutTitularInput = {
+  where: Prisma.ProcessoScalarWhereInput
+  data: Prisma.XOR<Prisma.ProcessoUpdateManyMutationInput, Prisma.ProcessoUncheckedUpdateManyWithoutTitularInput>
 }
 
 export type ProcessoCreateWithoutConteudoInput = {
@@ -877,6 +1082,8 @@ export type ProcessoCreateWithoutConteudoInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -885,6 +1092,7 @@ export type ProcessoCreateWithoutConteudoInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutConteudoInput = {
@@ -897,6 +1105,9 @@ export type ProcessoUncheckedCreateWithoutConteudoInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -931,6 +1142,8 @@ export type ProcessoUpdateWithoutConteudoInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -939,6 +1152,7 @@ export type ProcessoUpdateWithoutConteudoInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutConteudoInput = {
@@ -951,6 +1165,9 @@ export type ProcessoUncheckedUpdateWithoutConteudoInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -969,6 +1186,8 @@ export type ProcessoCreateWithoutMovimentacoesInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -977,6 +1196,7 @@ export type ProcessoCreateWithoutMovimentacoesInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutMovimentacoesInput = {
@@ -989,6 +1209,9 @@ export type ProcessoUncheckedCreateWithoutMovimentacoesInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -1023,6 +1246,8 @@ export type ProcessoUpdateWithoutMovimentacoesInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -1031,6 +1256,7 @@ export type ProcessoUpdateWithoutMovimentacoesInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutMovimentacoesInput = {
@@ -1043,6 +1269,9 @@ export type ProcessoUncheckedUpdateWithoutMovimentacoesInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -1061,6 +1290,8 @@ export type ProcessoCreateWithoutPendenciasInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -1069,6 +1300,7 @@ export type ProcessoCreateWithoutPendenciasInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutPendenciasInput = {
@@ -1081,6 +1313,9 @@ export type ProcessoUncheckedCreateWithoutPendenciasInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -1115,6 +1350,8 @@ export type ProcessoUpdateWithoutPendenciasInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -1123,6 +1360,7 @@ export type ProcessoUpdateWithoutPendenciasInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutPendenciasInput = {
@@ -1135,6 +1373,9 @@ export type ProcessoUncheckedUpdateWithoutPendenciasInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -1153,6 +1394,8 @@ export type ProcessoCreateWithoutVersoesRespostaInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -1161,6 +1404,7 @@ export type ProcessoCreateWithoutVersoesRespostaInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
   anexos?: Prisma.AnexoCreateNestedManyWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutVersoesRespostaInput = {
@@ -1173,6 +1417,9 @@ export type ProcessoUncheckedCreateWithoutVersoesRespostaInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -1207,6 +1454,8 @@ export type ProcessoUpdateWithoutVersoesRespostaInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -1215,6 +1464,7 @@ export type ProcessoUpdateWithoutVersoesRespostaInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutVersoesRespostaInput = {
@@ -1227,6 +1477,9 @@ export type ProcessoUncheckedUpdateWithoutVersoesRespostaInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -1245,6 +1498,8 @@ export type ProcessoCreateWithoutAnexosInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   servicoCategoria: Prisma.ServicoCategoriaCreateNestedOneWithoutProcessosInput
@@ -1253,6 +1508,7 @@ export type ProcessoCreateWithoutAnexosInput = {
   pendencias?: Prisma.PendenciaProcessoCreateNestedManyWithoutProcessoInput
   versoesResposta?: Prisma.VersaoRespostaProcessoCreateNestedManyWithoutProcessoInput
   conteudo?: Prisma.ConteudoProcessoCreateNestedOneWithoutProcessoInput
+  titular?: Prisma.TitularCreateNestedOneWithoutProcessosInput
 }
 
 export type ProcessoUncheckedCreateWithoutAnexosInput = {
@@ -1265,6 +1521,9 @@ export type ProcessoUncheckedCreateWithoutAnexosInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedCreateNestedManyWithoutProcessoInput
@@ -1299,6 +1558,8 @@ export type ProcessoUpdateWithoutAnexosInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
@@ -1307,6 +1568,7 @@ export type ProcessoUpdateWithoutAnexosInput = {
   pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutAnexosInput = {
@@ -1319,6 +1581,9 @@ export type ProcessoUncheckedUpdateWithoutAnexosInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -1337,6 +1602,9 @@ export type ProcessoCreateManyServicoCategoriaInput = {
   protocolo?: string | null
   setorAtual?: string | null
   municipioIbge?: string | null
+  identificado?: boolean
+  titularRef?: string | null
+  cpfStatus?: $Enums.CpfStatus
   abertoEm?: Date | string
   encerradoEm?: Date | string | null
 }
@@ -1350,6 +1618,8 @@ export type ProcessoUpdateWithoutServicoCategoriaInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUpdateManyWithoutProcessoNestedInput
@@ -1358,6 +1628,7 @@ export type ProcessoUpdateWithoutServicoCategoriaInput = {
   versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
   conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
   anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+  titular?: Prisma.TitularUpdateOneWithoutProcessosNestedInput
 }
 
 export type ProcessoUncheckedUpdateWithoutServicoCategoriaInput = {
@@ -1369,6 +1640,9 @@ export type ProcessoUncheckedUpdateWithoutServicoCategoriaInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
@@ -1388,6 +1662,85 @@ export type ProcessoUncheckedUpdateManyWithoutServicoCategoriaInput = {
   protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  titularRef?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
+  abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+}
+
+export type ProcessoCreateManyTitularInput = {
+  id?: string
+  operacaoAberturaId: string
+  servicoCategoriaId: string
+  situacao?: $Enums.Situacao
+  revisao?: number
+  modalidade?: $Enums.Modalidade | null
+  protocolo?: string | null
+  setorAtual?: string | null
+  municipioIbge?: string | null
+  identificado?: boolean
+  cpfStatus?: $Enums.CpfStatus
+  abertoEm?: Date | string
+  encerradoEm?: Date | string | null
+}
+
+export type ProcessoUpdateWithoutTitularInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  operacaoAberturaId?: Prisma.StringFieldUpdateOperationsInput | string
+  situacao?: Prisma.EnumSituacaoFieldUpdateOperationsInput | $Enums.Situacao
+  revisao?: Prisma.IntFieldUpdateOperationsInput | number
+  modalidade?: Prisma.NullableEnumModalidadeFieldUpdateOperationsInput | $Enums.Modalidade | null
+  protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
+  abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  servicoCategoria?: Prisma.ServicoCategoriaUpdateOneRequiredWithoutProcessosNestedInput
+  atendimentos?: Prisma.AtendimentoUpdateManyWithoutProcessoNestedInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUpdateManyWithoutProcessoNestedInput
+  pendencias?: Prisma.PendenciaProcessoUpdateManyWithoutProcessoNestedInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUpdateManyWithoutProcessoNestedInput
+  conteudo?: Prisma.ConteudoProcessoUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUpdateManyWithoutProcessoNestedInput
+}
+
+export type ProcessoUncheckedUpdateWithoutTitularInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  operacaoAberturaId?: Prisma.StringFieldUpdateOperationsInput | string
+  servicoCategoriaId?: Prisma.StringFieldUpdateOperationsInput | string
+  situacao?: Prisma.EnumSituacaoFieldUpdateOperationsInput | $Enums.Situacao
+  revisao?: Prisma.IntFieldUpdateOperationsInput | number
+  modalidade?: Prisma.NullableEnumModalidadeFieldUpdateOperationsInput | $Enums.Modalidade | null
+  protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
+  abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atendimentos?: Prisma.AtendimentoUncheckedUpdateManyWithoutProcessoNestedInput
+  movimentacoes?: Prisma.MovimentacaoProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  pendencias?: Prisma.PendenciaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  versoesResposta?: Prisma.VersaoRespostaProcessoUncheckedUpdateManyWithoutProcessoNestedInput
+  conteudo?: Prisma.ConteudoProcessoUncheckedUpdateOneWithoutProcessoNestedInput
+  anexos?: Prisma.AnexoUncheckedUpdateManyWithoutProcessoNestedInput
+}
+
+export type ProcessoUncheckedUpdateManyWithoutTitularInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  operacaoAberturaId?: Prisma.StringFieldUpdateOperationsInput | string
+  servicoCategoriaId?: Prisma.StringFieldUpdateOperationsInput | string
+  situacao?: Prisma.EnumSituacaoFieldUpdateOperationsInput | $Enums.Situacao
+  revisao?: Prisma.IntFieldUpdateOperationsInput | number
+  modalidade?: Prisma.NullableEnumModalidadeFieldUpdateOperationsInput | $Enums.Modalidade | null
+  protocolo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  setorAtual?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  municipioIbge?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  identificado?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  cpfStatus?: Prisma.EnumCpfStatusFieldUpdateOperationsInput | $Enums.CpfStatus
   abertoEm?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   encerradoEm?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -1469,6 +1822,9 @@ export type ProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   protocolo?: boolean
   setorAtual?: boolean
   municipioIbge?: boolean
+  identificado?: boolean
+  titularRef?: boolean
+  cpfStatus?: boolean
   abertoEm?: boolean
   encerradoEm?: boolean
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
@@ -1478,6 +1834,7 @@ export type ProcessoSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   versoesResposta?: boolean | Prisma.Processo$versoesRespostaArgs<ExtArgs>
   conteudo?: boolean | Prisma.Processo$conteudoArgs<ExtArgs>
   anexos?: boolean | Prisma.Processo$anexosArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
   _count?: boolean | Prisma.ProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["processo"]>
 
@@ -1491,9 +1848,13 @@ export type ProcessoSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   protocolo?: boolean
   setorAtual?: boolean
   municipioIbge?: boolean
+  identificado?: boolean
+  titularRef?: boolean
+  cpfStatus?: boolean
   abertoEm?: boolean
   encerradoEm?: boolean
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
 }, ExtArgs["result"]["processo"]>
 
 export type ProcessoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1506,9 +1867,13 @@ export type ProcessoSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   protocolo?: boolean
   setorAtual?: boolean
   municipioIbge?: boolean
+  identificado?: boolean
+  titularRef?: boolean
+  cpfStatus?: boolean
   abertoEm?: boolean
   encerradoEm?: boolean
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
 }, ExtArgs["result"]["processo"]>
 
 export type ProcessoSelectScalar = {
@@ -1521,11 +1886,14 @@ export type ProcessoSelectScalar = {
   protocolo?: boolean
   setorAtual?: boolean
   municipioIbge?: boolean
+  identificado?: boolean
+  titularRef?: boolean
+  cpfStatus?: boolean
   abertoEm?: boolean
   encerradoEm?: boolean
 }
 
-export type ProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "operacaoAberturaId" | "servicoCategoriaId" | "situacao" | "revisao" | "modalidade" | "protocolo" | "setorAtual" | "municipioIbge" | "abertoEm" | "encerradoEm", ExtArgs["result"]["processo"]>
+export type ProcessoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "operacaoAberturaId" | "servicoCategoriaId" | "situacao" | "revisao" | "modalidade" | "protocolo" | "setorAtual" | "municipioIbge" | "identificado" | "titularRef" | "cpfStatus" | "abertoEm" | "encerradoEm", ExtArgs["result"]["processo"]>
 export type ProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
   atendimentos?: boolean | Prisma.Processo$atendimentosArgs<ExtArgs>
@@ -1534,13 +1902,16 @@ export type ProcessoInclude<ExtArgs extends runtime.Types.Extensions.InternalArg
   versoesResposta?: boolean | Prisma.Processo$versoesRespostaArgs<ExtArgs>
   conteudo?: boolean | Prisma.Processo$conteudoArgs<ExtArgs>
   anexos?: boolean | Prisma.Processo$anexosArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
   _count?: boolean | Prisma.ProcessoCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ProcessoIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
 }
 export type ProcessoIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   servicoCategoria?: boolean | Prisma.ServicoCategoriaDefaultArgs<ExtArgs>
+  titular?: boolean | Prisma.Processo$titularArgs<ExtArgs>
 }
 
 export type $ProcessoPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1553,6 +1924,7 @@ export type $ProcessoPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     versoesResposta: Prisma.$VersaoRespostaProcessoPayload<ExtArgs>[]
     conteudo: Prisma.$ConteudoProcessoPayload<ExtArgs> | null
     anexos: Prisma.$AnexoPayload<ExtArgs>[]
+    titular: Prisma.$TitularPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1564,6 +1936,15 @@ export type $ProcessoPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     protocolo: string | null
     setorAtual: string | null
     municipioIbge: string | null
+    /**
+     * true quando o processo é identificado (atendimento não anônimo e não denúncia).
+     */
+    identificado: boolean
+    /**
+     * Referência ao titular (CPF). Anulável: processos antigos, anônimos e denúncias não têm.
+     */
+    titularRef: string | null
+    cpfStatus: $Enums.CpfStatus
     abertoEm: Date
     encerradoEm: Date | null
   }, ExtArgs["result"]["processo"]>
@@ -1967,6 +2348,7 @@ export interface Prisma__ProcessoClient<T, Null = never, ExtArgs extends runtime
   versoesResposta<T extends Prisma.Processo$versoesRespostaArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$versoesRespostaArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$VersaoRespostaProcessoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   conteudo<T extends Prisma.Processo$conteudoArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$conteudoArgs<ExtArgs>>): Prisma.Prisma__ConteudoProcessoClient<runtime.Types.Result.GetResult<Prisma.$ConteudoProcessoPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   anexos<T extends Prisma.Processo$anexosArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$anexosArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AnexoPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  titular<T extends Prisma.Processo$titularArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Processo$titularArgs<ExtArgs>>): Prisma.Prisma__TitularClient<runtime.Types.Result.GetResult<Prisma.$TitularPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2005,6 +2387,9 @@ export interface ProcessoFieldRefs {
   readonly protocolo: Prisma.FieldRef<"Processo", 'String'>
   readonly setorAtual: Prisma.FieldRef<"Processo", 'String'>
   readonly municipioIbge: Prisma.FieldRef<"Processo", 'String'>
+  readonly identificado: Prisma.FieldRef<"Processo", 'Boolean'>
+  readonly titularRef: Prisma.FieldRef<"Processo", 'String'>
+  readonly cpfStatus: Prisma.FieldRef<"Processo", 'CpfStatus'>
   readonly abertoEm: Prisma.FieldRef<"Processo", 'DateTime'>
   readonly encerradoEm: Prisma.FieldRef<"Processo", 'DateTime'>
 }
@@ -2544,6 +2929,25 @@ export type Processo$anexosArgs<ExtArgs extends runtime.Types.Extensions.Interna
   take?: number
   skip?: number
   distinct?: Prisma.AnexoScalarFieldEnum | Prisma.AnexoScalarFieldEnum[]
+}
+
+/**
+ * Processo.titular
+ */
+export type Processo$titularArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Titular
+   */
+  select?: Prisma.TitularSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Titular
+   */
+  omit?: Prisma.TitularOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.TitularInclude<ExtArgs> | null
+  where?: Prisma.TitularWhereInput
 }
 
 /**

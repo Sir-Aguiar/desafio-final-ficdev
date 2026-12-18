@@ -9,9 +9,12 @@ import {
   tiposDeManifestacao,
   tiposDeSolicitacao,
 } from '../item/item.js';
+import type { TitularService } from '../titular/titular.service.js';
 import { TEXTO_ANEXOS } from './conversa.js';
 import { ConversaService, type Duvida } from './conversa.service.js';
 import { decisaoDoFluxo, type Orquestrar } from './orquestracao.js';
+
+const TITULAR_REF = '7c0b2f63-1d4e-4a57-9b43-0f2a6d8c1e55';
 
 type No = {
   name: string;
@@ -70,6 +73,14 @@ function montar(
   const servico = new ConversaService(
     redis as unknown as RedisService,
     itens as unknown as ItemService,
+    undefined,
+    undefined,
+    {
+      obterOuCriar: async () => ({
+        ref: TITULAR_REF,
+        mascara: '***.***.***-25',
+      }),
+    } as unknown as TitularService,
   );
   const duvida = vi.fn<Duvida>(async () => 'resposta do acervo');
   let n = 0;
@@ -77,7 +88,7 @@ function montar(
     texto: string | null,
     { sessao = 'a', id = String(++n) } = {},
   ) => {
-    const orquestrar: Orquestrar = async ({ conversa, registroDisponivel }) => {
+    const semCpf: Orquestrar = async ({ conversa, registroDisponivel }) => {
       let corpo: Record<string, unknown> = {
         sessao,
         texto,
@@ -118,6 +129,22 @@ function montar(
               mensagem: await servico.consultar(sessao, ferramenta.protocolo!),
             };
       return decisaoDoFluxo.parse(executar('Compor resposta', saida, pedido));
+    };
+    // O WF-06 desta branch ainda não tem a etapa do CPF (T2). O teste injeta o titular
+    // que a etapa deixaria no estado, para o registro (que exige CPF) seguir valendo.
+    const orquestrar: Orquestrar = async (contexto) => {
+      const decisao = await semCpf(contexto);
+      const { fluxo, tipo } = decisao.conversa;
+      return fluxo && tipo !== 'Denúncia'
+        ? {
+            ...decisao,
+            conversa: {
+              ...decisao.conversa,
+              titularRef: TITULAR_REF,
+              cpfStatus: 'INFORMADO' as const,
+            },
+          }
+        : decisao;
     };
     return servico.responder(
       sessao,
@@ -538,6 +565,7 @@ describe('triagem com contato (E1.1)', () => {
       '2',
       '1',
       '1',
+      '529.982.247-25',
       '1',
       'Sinop',
       'Exemplol',

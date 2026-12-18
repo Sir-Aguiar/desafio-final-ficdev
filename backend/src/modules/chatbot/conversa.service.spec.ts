@@ -3,7 +3,10 @@ import type { ItemService } from '../item/item.service.js';
 import { ConversaService } from './conversa.service.js';
 import type { Orquestrar } from './orquestracao.js';
 import type { AnexoService } from '../anexo/anexo.service.js';
+import type { TitularService } from '../titular/titular.service.js';
 import { redisFalso } from '../../../test/redis-falso.js';
+
+const CPF = '529.982.247-25';
 
 function montar() {
   const redis = redisFalso();
@@ -17,10 +20,18 @@ function montar() {
     consultar: vi.fn(),
     complementar: vi.fn(),
   };
+  const titulares = {
+    obterOuCriar: vi.fn(async () => ({
+      ref: crypto.randomUUID(),
+      mascara: '***.***.***-25',
+    })),
+  };
   const servico = new ConversaService(
     redis as unknown as RedisService,
     itens as unknown as ItemService,
     anexos as unknown as AnexoService,
+    undefined,
+    titulares as unknown as TitularService,
   );
   const duvida = vi.fn(async () => 'resposta do acervo');
   // Sem n8n: vale o menu de contingência.
@@ -31,11 +42,12 @@ function montar() {
   const enviar = (texto: string, id = String(++n)) =>
     servico.responder('sessao', id, texto, duvida, orquestrar);
   const preencher = async () => {
-    for (const texto of ['menu', '3', '1', '1', 'Cuiabá', 'relato'])
+    for (const texto of ['menu', '3', '1', '1', CPF, 'Cuiabá', 'relato'])
       await enviar(texto);
   };
   return {
     itens,
+    titulares,
     anexos,
     servico,
     redis,

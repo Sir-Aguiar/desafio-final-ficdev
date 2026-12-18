@@ -402,6 +402,7 @@ export const ModelName = {
   ServicoCategoria: 'ServicoCategoria',
   Atendimento: 'Atendimento',
   Processo: 'Processo',
+  Titular: 'Titular',
   ConteudoProcesso: 'ConteudoProcesso',
   MovimentacaoProcesso: 'MovimentacaoProcesso',
   User: 'User',
@@ -438,7 +439,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi" | "entregaWhatsapp" | "passoAtendimento" | "atendimentoTrilha" | "sigiloAtendimento" | "acessoReplay"
+    modelProps: "servico" | "categoria" | "servicoCategoria" | "atendimento" | "processo" | "titular" | "conteudoProcesso" | "movimentacaoProcesso" | "user" | "recuperacaoSenha" | "documento" | "jobIngestao" | "requisitoDocumental" | "pendenciaProcesso" | "versaoRespostaProcesso" | "recebimentoChatbot" | "trechoDocumento" | "eventoAuditoria" | "relatorioGerencial" | "anexo" | "acessoAnexo" | "usoOpenAi" | "entregaWhatsapp" | "passoAtendimento" | "atendimentoTrilha" | "sigiloAtendimento" | "acessoReplay"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -809,6 +810,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ProcessoCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ProcessoCountAggregateOutputType> | number
+        }
+      }
+    }
+    Titular: {
+      payload: Prisma.$TitularPayload<ExtArgs>
+      fields: Prisma.TitularFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TitularFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TitularFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        findFirst: {
+          args: Prisma.TitularFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TitularFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        findMany: {
+          args: Prisma.TitularFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>[]
+        }
+        create: {
+          args: Prisma.TitularCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        createMany: {
+          args: Prisma.TitularCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TitularCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>[]
+        }
+        delete: {
+          args: Prisma.TitularDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        update: {
+          args: Prisma.TitularUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        deleteMany: {
+          args: Prisma.TitularDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TitularUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TitularUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>[]
+        }
+        upsert: {
+          args: Prisma.TitularUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TitularPayload>
+        }
+        aggregate: {
+          args: Prisma.TitularAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTitular>
+        }
+        groupBy: {
+          args: Prisma.TitularGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TitularGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TitularCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TitularCountAggregateOutputType> | number
         }
       }
     }
@@ -2460,11 +2535,26 @@ export const ProcessoScalarFieldEnum = {
   protocolo: 'protocolo',
   setorAtual: 'setorAtual',
   municipioIbge: 'municipioIbge',
+  identificado: 'identificado',
+  titularRef: 'titularRef',
+  cpfStatus: 'cpfStatus',
   abertoEm: 'abertoEm',
   encerradoEm: 'encerradoEm'
 } as const
 
 export type ProcessoScalarFieldEnum = (typeof ProcessoScalarFieldEnum)[keyof typeof ProcessoScalarFieldEnum]
+
+
+export const TitularScalarFieldEnum = {
+  id: 'id',
+  cpfCifrado: 'cpfCifrado',
+  chaveVersao: 'chaveVersao',
+  cpfHash: 'cpfHash',
+  criadoEm: 'criadoEm',
+  atualizadoEm: 'atualizadoEm'
+} as const
+
+export type TitularScalarFieldEnum = (typeof TitularScalarFieldEnum)[keyof typeof TitularScalarFieldEnum]
 
 
 export const ConteudoProcessoScalarFieldEnum = {
@@ -3038,6 +3128,34 @@ export type ListEnumModalidadeFieldRefInput<$PrismaModel> = FieldRefInputType<$P
 
 
 /**
+ * Reference to a field of type 'CpfStatus'
+ */
+export type EnumCpfStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CpfStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'CpfStatus[]'
+ */
+export type ListEnumCpfStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CpfStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Bytes'
+ */
+export type BytesFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Bytes'>
+    
+
+
+/**
+ * Reference to a field of type 'Bytes[]'
+ */
+export type ListBytesFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Bytes[]'>
+    
+
+
+/**
  * Reference to a field of type 'Json'
  */
 export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
@@ -3304,6 +3422,7 @@ export type GlobalOmitConfig = {
   servicoCategoria?: Prisma.ServicoCategoriaOmit
   atendimento?: Prisma.AtendimentoOmit
   processo?: Prisma.ProcessoOmit
+  titular?: Prisma.TitularOmit
   conteudoProcesso?: Prisma.ConteudoProcessoOmit
   movimentacaoProcesso?: Prisma.MovimentacaoProcessoOmit
   user?: Prisma.UserOmit

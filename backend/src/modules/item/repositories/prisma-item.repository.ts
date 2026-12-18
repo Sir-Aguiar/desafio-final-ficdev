@@ -276,6 +276,9 @@ export class PrismaItemRepository implements ItemRepository {
         operacaoId: novo.operacaoId,
         servicoCategoriaId: vinculo.id,
         canal: 'CHATBOT',
+        identificado: novo.identificado,
+        titularRef: novo.titularRef,
+        cpfStatus: novo.cpfStatus,
         modalidade:
           novo.fluxo !== 'manifestacao'
             ? undefined

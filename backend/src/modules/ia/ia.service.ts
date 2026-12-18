@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { EnvService } from '../../config/env.service.js';
 import { chavesDeCenario, tiposDeManifestacao } from '../item/item.js';
-import { mascarar } from './mascarar.js';
+import { mascarar, mascararCpf } from './mascarar.js';
+
 import { consultaAdministrativa } from './protecao-denuncia.js';
 import { UsoOpenAiService, type CanalDeUso } from './uso-openai.service.js';
 
@@ -162,8 +163,8 @@ export class IaService {
             max_completion_tokens: pedido.maxTokens,
             response_format: { type: 'json_object' },
             messages: [
-              { role: 'system', content: pedido.sistema },
-              { role: 'user', content: pedido.usuario },
+              { role: 'system', content: mascararCpf(pedido.sistema) },
+              { role: 'user', content: mascararCpf(pedido.usuario) },
             ],
           }),
         },

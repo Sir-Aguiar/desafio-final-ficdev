@@ -13,6 +13,7 @@ import { ChatbotGuard } from './chatbot.guard.js';
 import { ChatbotService } from './chatbot.service.js';
 import {
   chaveIdempotencia,
+  cpfDoCorpo,
   envelopeAtendimento,
   manifestacao,
   minutaSolicitacao,
@@ -53,6 +54,8 @@ export class ChatbotController {
       servico: dados.classificacao.servico_codigo,
       macrofluxo: dados.classificacao.macrofluxo,
       tipo: 'ATENDIMENTO',
+      regraCpf: 'NAO_ACEITA',
+      cpf: cpfDoCorpo(dados),
       canal: dados.canal,
       desfecho: dados.resumo_atendimento.desfecho,
       resumo: {
@@ -77,6 +80,9 @@ export class ChatbotController {
       servico: dados.servico_codigo,
       macrofluxo: 'SOLICITACAO',
       tipo: 'MINUTA',
+      regraCpf: 'IDENTIFICADA',
+      cpf: cpfDoCorpo(dados),
+      titularRef: dados.titular_ref,
       resumo: {
         tipo_solicitacao: dados.tipo_solicitacao,
         aceite_registrado_em: dados.confirmacao_cidadao.timestamp_aceite,
@@ -102,6 +108,14 @@ export class ChatbotController {
       servico: dados.servico_codigo,
       macrofluxo: 'MANIFESTACAO',
       tipo: 'MANIFESTACAO',
+      // Denúncia (anônima ou identificada) e manifestação anônima nunca têm CPF.
+      regraCpf:
+        dados.tipologia === 'DENUNCIA' ||
+        dados.modalidade_identificacao === 'ANONIMA'
+          ? 'NAO_ACEITA'
+          : 'IDENTIFICADA',
+      cpf: cpfDoCorpo(dados),
+      titularRef: dados.titular_ref,
       resumo: {
         tipologia: dados.tipologia,
         modalidade: dados.modalidade_identificacao,

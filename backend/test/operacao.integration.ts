@@ -269,6 +269,7 @@ describe('Operação no PostgreSQL', () => {
         'ServicoCategoria',
         'SigiloAtendimento',
         'TrechoDocumento',
+        'Titular',
         'UsoOpenAi',
         'User',
         'VersaoRespostaProcesso',
