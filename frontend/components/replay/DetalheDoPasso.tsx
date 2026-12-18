@@ -1,9 +1,9 @@
 import { formatarCusto, formatarDuracao, formatarHora } from "./fluxo";
-import { rotuloMacroetapa, type Passo } from "./tipos";
+import { rotuloMacroetapa, type ItemPasso } from "./tipos";
 
-export function DetalheDoPasso({ passo }: { passo: Passo | undefined }) {
+export function DetalheDoPasso({ passo }: { passo: ItemPasso | undefined }) {
   if (!passo) return null;
-  if (passo.naoRegistrado) {
+  if (passo.tipo !== "PASSO") {
     return <p className="text-sm">Passo {passo.sequencia} não registrado.</p>;
   }
   const linhas: [string, string][] = [
@@ -17,13 +17,15 @@ export function DetalheDoPasso({ passo }: { passo: Passo | undefined }) {
     ["Duração", formatarDuracao(passo.duracaoMs)],
     ["Tentativa", passo.tentativa ? `${passo.tentativa.atual} de ${passo.tentativa.maximo}` : "n/d"],
     ["Código de erro", passo.codigoErro ?? "n/d"],
-    ["Fontes", passo.fontes.length ? passo.fontes.map((f) => `${f.titulo} v${f.versao}`).join("; ") : "n/d"],
+    ["Fontes", passo.fontes.length ? passo.fontes.map((f) => `${f.titulo ?? "documento"} v${f.versao}`).join("; ") : "n/d"],
+    ["Origem", passo.origem],
+    ["Referências", passo.referencias.length ? passo.referencias.map((r) => `${r.tipo}${r.estado ? ` (${r.estado})` : ""}`).join("; ") : "n/d"],
   ];
-  if (passo.modelo || passo.tokensEntrada !== null) {
+  if (passo.tokens) {
     linhas.push(
-      ["Modelo", passo.modelo ?? "n/d"],
-      ["Tokens (entrada/saída)", `${passo.tokensEntrada ?? 0} / ${passo.tokensSaida ?? 0}`],
-      ["Custo", formatarCusto(passo.custo)],
+      ["Modelo", passo.tokens.modelo],
+      ["Tokens (entrada/saída)", `${passo.tokens.entrada} / ${passo.tokens.saida}`],
+      ["Custo", formatarCusto(passo.tokens.custoUsd)],
     );
   }
   return (

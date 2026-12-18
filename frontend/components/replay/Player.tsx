@@ -8,7 +8,7 @@ import { PassosGerais } from "./PassosGerais";
 import {
   VELOCIDADES, caminhoCompleto, espessura, estadoNoPasso, intervaloMs, playerInicial, reduzirPlayer,
 } from "./fluxo";
-import type { Catalogo, Detalhe } from "./tipos";
+import type { Catalogo, DetalheComTrilha } from "./tipos";
 
 const botao =
   "rounded-control border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -20,7 +20,7 @@ type Aba = "passos" | "geral";
  * Replay visual do que já ocorreu. Não reenvia mensagem nem chama ferramenta, OpenAI ou n8n.
  * Sempre inicia pausado (inclui o caso de "reduzir movimento").
  */
-export function Player({ detalhe, catalogo }: { detalhe: Detalhe; catalogo: Catalogo }) {
+export function Player({ detalhe, catalogo }: { detalhe: DetalheComTrilha; catalogo: Catalogo }) {
   const { passos } = detalhe;
   const [s, enviar] = useReducer(reduzirPlayer, passos.length, playerInicial);
   const [visao, setVisao] = useState<Visao>("passo");
@@ -35,7 +35,7 @@ export function Player({ detalhe, catalogo }: { detalhe: Detalhe; catalogo: Cata
 
   const atual = passos[s.indice];
   const anuncio = atual
-    ? `Passo ${s.indice + 1} de ${passos.length}: ${atual.naoRegistrado ? "não registrado" : atual.no}`
+    ? `Passo ${s.indice + 1} de ${passos.length}: ${atual.tipo !== "PASSO" ? "não registrado" : atual.no}`
     : "";
 
   const estado = estadoNoPasso(passos, s.indice);
@@ -105,7 +105,7 @@ export function Player({ detalhe, catalogo }: { detalhe: Detalhe; catalogo: Cata
       </p>
       <div className="hidden xl:block">
         <Diagrama catalogo={catalogo} canal={canal} no={infoNo} ligacao={infoLig}
-          titulo={`Fluxo do atendimento ${detalhe.atendimentoRef}, canal ${canal}`} />
+          titulo={`Fluxo do atendimento ${detalhe.atendimentoRef.slice(0, 8)}, canal ${canal}`} />
       </div>
       <p className="text-sm xl:hidden">Em telas estreitas, use a linha do tempo no lugar do diagrama.</p>
       <div role="tablist" aria-label="Visão do atendimento" className="flex gap-2">
@@ -121,10 +121,8 @@ export function Player({ detalhe, catalogo }: { detalhe: Detalhe; catalogo: Cata
           <DetalheDoPasso passo={atual} />
         </div>
       ) : (
-        detalhe.resumo && (
-          <PassosGerais resumo={detalhe.resumo.macroetapas} passos={passos}
-            aoEscolher={(i) => { enviar({ tipo: "ir", indice: i }); setAba("passos"); }} />
-        )
+        <PassosGerais resumo={detalhe.resumo.macroetapas} passos={passos}
+          aoEscolher={(i) => { enviar({ tipo: "ir", indice: i }); setAba("passos"); }} />
       )}
     </div>
   );

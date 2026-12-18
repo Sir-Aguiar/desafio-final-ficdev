@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Player } from "@/components/replay/Player";
 import { formatarCusto, formatarHora } from "@/components/replay/fluxo";
-import type { Catalogo, Detalhe } from "@/components/replay/tipos";
+import type { Catalogo, DetalheResposta } from "@/components/replay/tipos";
 import { obterCatalogo, obterDetalhe } from "./acesso";
 
 type Carga =
   | { tipo: "carregando" } | { tipo: "erro" } | { tipo: "nao-encontrado" }
-  | { tipo: "pronto"; detalhe: Detalhe; catalogo: Catalogo | null };
+  | { tipo: "pronto"; detalhe: DetalheResposta; catalogo: Catalogo | null };
 
 export function DetalheDoAtendimento({ atendimentoRef }: { atendimentoRef: string }) {
   const [carga, setCarga] = useState<Carga>({ tipo: "carregando" });
@@ -33,7 +33,7 @@ export function DetalheDoAtendimento({ atendimentoRef }: { atendimentoRef: strin
   return (
     <section className="flex w-full max-w-7xl flex-col gap-4">
       <Link href="/replay" className="text-sm underline">Voltar à lista</Link>
-      <h1 className="text-2xl font-medium">Replay do atendimento {atendimentoRef}</h1>
+      <h1 className="text-2xl font-medium">Replay do atendimento {atendimentoRef.slice(0, 8)}</h1>
       {carga.tipo === "carregando" && <p role="status">Carregando…</p>}
       {carga.tipo === "erro" && <p role="alert">Não foi possível carregar o replay. Tente de novo.</p>}
       {carga.tipo === "nao-encontrado" && <p role="alert">Atendimento não encontrado.</p>}
@@ -42,23 +42,21 @@ export function DetalheDoAtendimento({ atendimentoRef }: { atendimentoRef: strin
   );
 }
 
-function Corpo({ detalhe, catalogo }: { detalhe: Detalhe; catalogo: Catalogo | null }) {
-  if (detalhe.estado === "SIGILO") {
-    return <p role="status" className="rounded-control bg-paper p-4">Sem trilha por sigilo.</p>;
+function Corpo({ detalhe, catalogo }: { detalhe: DetalheResposta; catalogo: Catalogo | null }) {
+  if (detalhe.estado !== "COM_TRILHA" || !catalogo) {
+    const aviso = detalhe.estado === "COM_TRILHA" ? "Sem trilha." : detalhe.aviso;
+    return <p role="status" className="rounded-control bg-paper p-4">{aviso}</p>;
   }
-  if (detalhe.estado === "SEM_TRILHA" || !catalogo) {
-    return <p role="status" className="rounded-control bg-paper p-4">Sem trilha: este atendimento é anterior ao registro de passos.</p>;
-  }
+  const t = detalhe.resumo.totais;
   return (
     <>
       <p className="text-sm">
-        Canal {detalhe.canal === "WEB" ? "Web" : "WhatsApp"} · início {formatarHora(detalhe.inicio)}
-        {detalhe.emAndamento ? " · em andamento" : ""}
-        {detalhe.resumo && ` · ${detalhe.resumo.tokens} tokens · ${formatarCusto(detalhe.resumo.custo)}`}
-        {detalhe.protocolo && (
-          <> · <Link className="underline" href={`/manifestacoes/${detalhe.protocolo.id}`}>Protocolo {detalhe.protocolo.rotulo}</Link></>
-        )}
+        Canal {detalhe.canal === "WEB" ? "Web" : "WhatsApp"} · início {formatarHora(detalhe.iniciadoEm)}
+        {detalhe.desfecho === "EM_ANDAMENTO" ? " · em andamento" : ` · desfecho ${detalhe.desfecho}`}
+        {` · ${t.tokensEntrada + t.tokensSaida} tokens · ${formatarCusto(t.custoUsd)}`}
+        {detalhe.protocolo && ` · Protocolo ${detalhe.protocolo}`}
       </p>
+      {detalhe.proximo !== null && <p role="status" className="text-sm">Atendimento muito longo: parte dos passos não foi carregada.</p>}
       <Player detalhe={detalhe} catalogo={catalogo} />
     </>
   );

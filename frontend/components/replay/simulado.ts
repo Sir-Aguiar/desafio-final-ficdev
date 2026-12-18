@@ -1,84 +1,62 @@
-// DADOS SIMULADOS: usados só com NEXT_PUBLIC_REPLAY_SIMULADO=1, até o contrato real do backend.
+// DADOS SIMULADOS: só com NEXT_PUBLIC_REPLAY_SIMULADO=1. Usa o catálogo real (cópia) e passos fictícios.
 // Nenhum texto de conversa: só códigos e números.
-import type { Catalogo, Detalhe, ItemLista, Mapa, Passo } from "./tipos.ts";
+import catalogoJson from "./catalogo-exemplo.json";
+import { MACROETAPAS } from "./tipos";
+import type { Catalogo, DetalheComTrilha, DetalheResposta, ItemLista, ItemPasso, Mapa, PassoSaida } from "./tipos";
 
-export const catalogoSimulado: Catalogo = {
-  versao: "simulado-1",
-  nos: [
-    { no: "ENTRADA_RECEBER", rotulo: "Receber mensagem", macroetapa: "ENTRADA", workflow: "WF-01", canais: ["WEB", "WHATSAPP"] },
-    { no: "ENTRADA_CIENCIA", rotulo: "Ciência LGPD", macroetapa: "ENTRADA", workflow: "WF-01", canais: ["WEB", "WHATSAPP"] },
-    { no: "ENTRADA_WHATSAPP", rotulo: "Webhook WhatsApp", macroetapa: "ENTRADA", workflow: "WF-02", canais: ["WHATSAPP"] },
-    { no: "ROTA_MENU", rotulo: "Menu", macroetapa: "ROTEAMENTO", workflow: "WF-01", canais: ["WEB", "WHATSAPP"] },
-    { no: "ROTA_CLASSIFICAR", rotulo: "Classificar intenção", macroetapa: "ROTEAMENTO", workflow: "WF-01", canais: ["WEB", "WHATSAPP"] },
-    { no: "COLETA_DADOS", rotulo: "Coletar dados", macroetapa: "COLETA", workflow: "WF-03", canais: ["WEB", "WHATSAPP"] },
-    { no: "COLETA_ANEXO", rotulo: "Receber anexo", macroetapa: "COLETA", workflow: "WF-03", canais: ["WEB", "WHATSAPP"] },
-    { no: "CONSULTA_ACERVO", rotulo: "Consultar acervo", macroetapa: "CONSULTA", workflow: "WF-04", canais: ["WEB", "WHATSAPP"] },
-    { no: "CONSULTA_FERRAMENTA", rotulo: "Ferramenta", macroetapa: "CONSULTA", workflow: "WF-04", canais: ["WEB", "WHATSAPP"] },
-    { no: "RESPOSTA_GERAR", rotulo: "Gerar resposta", macroetapa: "RESPOSTA", workflow: "WF-05", canais: ["WEB", "WHATSAPP"] },
-    { no: "RESPOSTA_ENVIAR", rotulo: "Enviar resposta", macroetapa: "RESPOSTA", workflow: "WF-05", canais: ["WEB", "WHATSAPP"] },
-    { no: "REGISTRO_PROTOCOLO", rotulo: "Gerar protocolo", macroetapa: "REGISTRO", workflow: "WF-06", canais: ["WEB", "WHATSAPP"] },
-    { no: "REVISAO_HUMANA", rotulo: "Revisão do servidor", macroetapa: "REVISAO", workflow: "WF-06", canais: ["WEB", "WHATSAPP"] },
-  ],
-  ligacoes: [
-    ["ENTRADA_WHATSAPP", "ENTRADA_RECEBER"], ["ENTRADA_RECEBER", "ENTRADA_CIENCIA"],
-    ["ENTRADA_CIENCIA", "ROTA_MENU"], ["ROTA_MENU", "ROTA_CLASSIFICAR"],
-    ["ROTA_CLASSIFICAR", "COLETA_DADOS"], ["ROTA_CLASSIFICAR", "CONSULTA_ACERVO"],
-    ["COLETA_DADOS", "COLETA_ANEXO"], ["COLETA_DADOS", "CONSULTA_ACERVO"],
-    ["COLETA_ANEXO", "CONSULTA_ACERVO"], ["CONSULTA_ACERVO", "CONSULTA_FERRAMENTA"],
-    ["CONSULTA_ACERVO", "RESPOSTA_GERAR"], ["CONSULTA_FERRAMENTA", "RESPOSTA_GERAR"],
-    ["RESPOSTA_GERAR", "RESPOSTA_ENVIAR"], ["RESPOSTA_ENVIAR", "REGISTRO_PROTOCOLO"],
-    ["REGISTRO_PROTOCOLO", "REVISAO_HUMANA"],
-  ].map(([de, para]) => ({ de, para })),
-};
+export const catalogoSimulado = catalogoJson as Catalogo;
 
-function passo(seq: number, no: string, extra: Partial<Passo> = {}): Passo {
+function passo(seq: number, no: string, extra: Partial<PassoSaida> = {}): PassoSaida {
   const n = catalogoSimulado.nos.find((x) => x.no === no);
   return {
-    sequencia: seq, naoRegistrado: false,
-    ocorridoEm: new Date(Date.UTC(2026, 11, 10, 14, 0, seq * 3)).toISOString(),
-    duracaoMs: 120 + seq * 40, no, noRemovido: !n, macroetapa: n?.macroetapa ?? "ENTRADA",
-    decisao: null, ferramenta: null, motor: "REGRA", resultado: "OK", tentativa: null,
-    codigoErro: null, fontes: [], modelo: null, tokensEntrada: null, tokensSaida: null, custo: null,
-    ...extra,
+    tipo: "PASSO", sequencia: seq, ocorridoEm: new Date(Date.UTC(2026, 11, 10, 14, 0, seq * 3)).toISOString(),
+    no, noRemovido: !n, macroetapa: n?.macroetapa ?? "ROTEAMENTO", origem: n?.origem ?? "BACKEND",
+    passoAntes: null, passoDepois: null, decisao: null, ferramenta: null, motor: "REGRA",
+    resultado: "CONCLUIDA", duracaoMs: 20 + seq * 5, tentativa: null, codigoErro: null,
+    fontes: [], referencias: [], versaoFluxo: "1", tokens: null, ...extra,
   };
 }
 
-const passosExemplo: Passo[] = [
-  passo(1, "ENTRADA_WHATSAPP"), passo(2, "ENTRADA_RECEBER"), passo(3, "ENTRADA_CIENCIA", { decisao: "CIENCIA_ACEITA" }),
-  passo(4, "ROTA_MENU", { decisao: "OPCAO_DUVIDA" }),
-  passo(5, "ROTA_CLASSIFICAR", { motor: "OPENAI", modelo: "gpt-sim", tokensEntrada: 420, tokensSaida: 35, custo: 0.0012 }),
-  passo(6, "CONSULTA_ACERVO", { ferramenta: "busca_acervo", resultado: "FALHA", codigoErro: "FALHA_CONSULTA_ACERVO", tentativa: { atual: 1, maximo: 2 } }),
-  passo(7, "CONSULTA_ACERVO", { ferramenta: "busca_acervo", resultado: "NOVA_TENTATIVA", tentativa: { atual: 2, maximo: 2 }, fontes: [{ titulo: "Documento 12", versao: "3" }] }),
-  passo(8, "RESPOSTA_GERAR", { motor: "OPENAI", modelo: "gpt-sim", tokensEntrada: 900, tokensSaida: 210, custo: 0.0041 }),
-  { ...passo(9, "RESPOSTA_ENVIAR"), naoRegistrado: false },
-  passo(10, "REGISTRO_PROTOCOLO", { resultado: "OK" }),
+const passosExemplo: ItemPasso[] = [
+  passo(1, "CS.MENSAGEM"), passo(2, "CS.PASSO.CIENCIA", { decisao: "CIENCIA_ACEITA" }),
+  passo(3, "CS.ORQUESTRAR"), passo(4, "WF06.REGRAS"),
+  passo(5, "WF06.FERRAMENTA", { motor: "OPENAI", tokens: { modelo: "gpt-4.1-mini", entrada: 210, saida: 24, custoUsd: 0.000122 } }),
+  passo(6, "CS.DUVIDA", { resultado: "FALHOU", codigoErro: "FALHA_CONSULTA", tentativa: { atual: 1, maximo: 2 } }),
+  { tipo: "NAO_REGISTRADO", sequencia: 7 },
+  passo(8, "CS.DUVIDA", { resultado: "NOVA_TENTATIVA", tentativa: { atual: 2, maximo: 2 }, fontes: [{ documentoId: "x", titulo: "Documento 12", versao: "3" }] }),
+  passo(9, "CS.RESPOSTA"),
 ];
 
 export const listaSimulada: ItemLista[] = [
-  { atendimentoRef: "a1b2c3d4", estado: "COM_TRILHA", canal: "WHATSAPP", inicio: "2026-12-10T14:00:00Z", fluxo: "DUVIDA", desfecho: "CONCLUIDO", passos: passosExemplo.length, falha: true, protocolo: null },
-  { atendimentoRef: "e5f6a7b8", estado: "COM_TRILHA", canal: "WEB", inicio: "2026-12-09T12:00:00Z", fluxo: "SOLICITACAO", desfecho: "ENCAMINHADO", passos: passosExemplo.length, falha: false, protocolo: "SOL-2026-0042" },
-  { atendimentoRef: "99aa11bb", estado: "SIGILO", canal: "WEB", inicio: "2026-12-08T12:00:00Z", fluxo: null, desfecho: null, passos: null, falha: null, protocolo: null },
-  { atendimentoRef: "00cc22dd", estado: "SEM_TRILHA", canal: "WHATSAPP", inicio: "2026-01-08T12:00:00Z", fluxo: null, desfecho: null, passos: null, falha: null, protocolo: null },
+  { estado: "COM_TRILHA", atendimentoRef: "a1b2c3d4-0000-4000-8000-000000000001", refCurta: "a1b2c3d4", canal: "WHATSAPP", fluxo: "DUVIDA", desfecho: "ORIENTADO", iniciadoEm: "2026-12-10T14:00:00Z", passos: 9, falhas: 1, protocolo: null },
+  { estado: "COM_TRILHA", atendimentoRef: "e5f6a7b8-0000-4000-8000-000000000002", refCurta: "e5f6a7b8", canal: "WEB", fluxo: "SOLICITACAO", desfecho: "REGISTRADO", iniciadoEm: "2026-12-09T12:00:00Z", passos: 9, falhas: 0, protocolo: "MT-ABC123" },
+  { estado: "SIGILO", atendimentoRef: "99aa11bb-0000-4000-8000-000000000003", refCurta: "99aa11bb", canal: "WEB", iniciadoEm: "2026-12-08T12:00:00Z" },
+  { estado: "SEM_TRILHA", atendimentoRef: "00cc22dd-0000-4000-8000-000000000004", refCurta: "00cc22dd", canal: "WHATSAPP", iniciadoEm: "2026-01-08T12:00:00Z", protocolo: null },
 ];
 
-export function detalheSimulado(ref: string): Detalhe | null {
+export function detalheSimulado(ref: string): DetalheResposta | null {
   const item = listaSimulada.find((i) => i.atendimentoRef === ref);
   if (!item) return null;
-  const base = { atendimentoRef: ref, estado: item.estado, canal: item.canal, inicio: item.inicio, fluxo: item.fluxo, desfecho: item.desfecho };
-  if (item.estado !== "COM_TRILHA") {
-    return { ...base, protocolo: null, emAndamento: false, versaoFluxo: null, resumo: null, passos: [] };
-  }
-  const passos = item.canal === "WEB" ? passosExemplo.slice(1) : passosExemplo;
-  return {
-    ...base, protocolo: item.protocolo ? { id: "1", rotulo: item.protocolo } : null,
-    emAndamento: false, versaoFluxo: catalogoSimulado.versao, passos,
-    resumo: { macroetapas: [], tokens: 1565, custo: 0.0053 },
+  if (item.estado === "SIGILO") return { estado: "SIGILO", atendimentoRef: ref, aviso: "Sem trilha por sigilo." };
+  if (item.estado === "SEM_TRILHA") return { estado: "SEM_TRILHA", atendimentoRef: ref, aviso: "Sem trilha: atendimento anterior ao replay." };
+  const d: DetalheComTrilha = {
+    estado: "COM_TRILHA", atendimentoRef: ref, canal: item.canal, fluxo: item.fluxo, desfecho: item.desfecho ?? "EM_ANDAMENTO",
+    iniciadoEm: item.iniciadoEm, ultimoEm: item.iniciadoEm, versaoFluxo: "1", protocolo: item.protocolo, processoId: null,
+    passos: passosExemplo, proximo: null,
+    resumo: {
+      macroetapas: MACROETAPAS.map((m) => {
+        const ps = passosExemplo.filter((x): x is PassoSaida => x.tipo === "PASSO" && x.macroetapa === m);
+        return { macroetapa: m, status: ps.length ? "CONCLUIDA" : "NAO_PERCORRIDA", passos: ps.length, duracaoMs: ps.reduce((a, x) => a + x.duracaoMs, 0), falhas: ps.filter((x) => x.resultado === "FALHOU").length, novasTentativas: ps.filter((x) => x.resultado === "NOVA_TENTATIVA").length };
+      }), auditoria: null,
+      totais: { passos: 8, duracaoMs: 300, falhas: 1, novasTentativas: 1, tokensEntrada: 210, tokensSaida: 24, custoUsd: 0.000122 },
+    },
   };
+  return d;
 }
 
 export const mapaSimulado: Mapa = {
   atendimentos: 42,
-  nos: catalogoSimulado.nos.map((n, i) => ({ no: n.no, passagens: Math.max(3, 42 - i * 3) })),
-  ligacoes: catalogoSimulado.ligacoes.map((l, i) => ({ ...l, passagens: Math.max(2, 40 - i * 3) })),
+  nos: catalogoSimulado.nos.filter((n) => n.instrumentado).map((n, i) => ({ no: n.no, passagens: Math.max(3, 42 - i) })),
+  ligacoes: catalogoSimulado.ligacoes.map((l, i) => ({ ...l, passagens: Math.max(2, 40 - i) })),
   tokens: 52000, custo: 0.31,
 };

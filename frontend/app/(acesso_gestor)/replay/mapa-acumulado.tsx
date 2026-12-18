@@ -4,21 +4,22 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Diagrama } from "@/components/replay/Diagrama";
 import { espessura, formatarCusto, pocosDados } from "@/components/replay/fluxo";
-import { resultados, type Catalogo, type FiltrosMapa, type Mapa } from "@/components/replay/tipos";
+import { DESFECHOS, type Catalogo, type FiltrosMapa, type Mapa } from "@/components/replay/tipos";
 import { obterCatalogo, obterMapa } from "./acesso";
 
 const campo = "rounded-control border border-black/40 bg-paper px-2 py-1.5 text-sm";
 
 export function MapaAcumulado() {
-  const [f, setF] = useState<FiltrosMapa>({ meses: 12, canal: "", resultado: "" });
+  const [f, setF] = useState<FiltrosMapa>({ meses: 12, canal: "", desfecho: "" });
   const [mapa, setMapa] = useState<Mapa | null>(null);
+  const [indisponivel, setIndisponivel] = useState(false);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [erro, setErro] = useState(false);
 
   useEffect(() => {
     let vivo = true;
     Promise.all([obterMapa(f), obterCatalogo()])
-      .then(([m, c]) => { if (vivo) { setMapa(m); setCatalogo(c); setErro(false); } })
+      .then(([m, c]) => { if (vivo) { setMapa(m); setIndisponivel(m === null); setCatalogo(c); setErro(false); } })
       .catch(() => { if (vivo) setErro(true); });
     return () => { vivo = false; };
   }, [f]);
@@ -42,14 +43,15 @@ export function MapaAcumulado() {
           <select className={campo} value={f.canal} onChange={(e) => setF({ ...f, canal: e.target.value as FiltrosMapa["canal"] })}>
             <option value="">Todos</option><option value="WEB">Web</option><option value="WHATSAPP">WhatsApp</option>
           </select></label>
-        <label className="flex flex-col text-sm">Resultado
-          <select className={campo} value={f.resultado} onChange={(e) => setF({ ...f, resultado: e.target.value })}>
+        <label className="flex flex-col text-sm">Desfecho
+          <select className={campo} value={f.desfecho} onChange={(e) => setF({ ...f, desfecho: e.target.value as FiltrosMapa["desfecho"] })}>
             <option value="">Todos</option>
-            {resultados.map((r) => <option key={r.valor} value={r.valor}>{r.rotulo}</option>)}
+            {DESFECHOS.map((r) => <option key={r} value={r}>{r}</option>)}
           </select></label>
       </form>
       {erro && <p role="alert">Não foi possível carregar o mapa. Tente de novo.</p>}
-      {!mapa && !erro && <p role="status">Carregando…</p>}
+      {indisponivel && <p role="status" className="rounded-control bg-paper p-4">Mapa ainda não disponível.</p>}
+      {!mapa && !erro && !indisponivel && <p role="status">Carregando…</p>}
       {mapa && poucos && <p role="status" className="rounded-control bg-paper p-4">Poucos dados para este filtro.</p>}
       {mapa && catalogo && !poucos && (
         <>

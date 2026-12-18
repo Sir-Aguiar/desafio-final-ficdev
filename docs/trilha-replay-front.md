@@ -14,11 +14,12 @@ Branch `feat/replay-front`. Contrato do backend (`docs/trilha-replay-backend.md`
 ## Arquivos
 `frontend/app/(acesso_gestor)/replay/**` (acesso.ts, lista.tsx, detalhe.tsx, mapa-acumulado.tsx, layout, pages), `frontend/components/replay/**` (tipos, fluxo, simulado, Diagrama, Player, LinhaDoTempo, DetalheDoPasso, PassosGerais), `frontend/components/gestor/MenuGestor.tsx`, `frontend/tests/replay.test.mjs`, `frontend/tsconfig.json` (`allowImportingTsExtensions`, para os testes em .ts).
 
-## Contrato assumido (ajustar em `replay/acesso.ts`)
-`GET /api/node/painel/replay/atendimentos?inicio&fim&canal&resultado&page&limit` -> `{itens,totalPages}`; `.../atendimentos/:ref` -> Detalhe; `.../catalogo?versao`; `.../mapa?meses&canal&resultado`. Tipos em `components/replay/tipos.ts`. Catálogo: `{versao, nos[{no,rotulo,macroetapa,workflow,canais}], ligacoes[{de,para}]}`.
+## Contrato
+Alinhado a `docs/trilha-replay-backend.md` e `trilha.tipos.ts` (branch feat/replay-trilha, c8b7896): tipos em `components/replay/tipos.ts`; rotas `GET /painel/replay/atendimentos` (filtros inicio, fim, canal, fluxo, desfecho, estado, comFalha, protocolo), `/atendimentos/:ref?de&limite` (pagina por `proximo`), `/catalogo?versao`. Nós não instrumentados aparecem esmaecidos e nunca acendem. `ref` usado é `atendimentoRef` (UUID); a tela mostra `refCurta`.
 
-## Dados simulados
-Com `NEXT_PUBLIC_REPLAY_SIMULADO=1` usa `components/replay/simulado.ts` (catálogo, lista, detalhe, mapa). Sem a variável chama a API real. Nenhum texto de conversa em nenhum caso.
+## Dados simulados e mapa
+- `NEXT_PUBLIC_REPLAY_SIMULADO=1` usa `components/replay/simulado.ts` (passos e lista fictícios; catálogo é cópia do real em `catalogo-exemplo.json`).
+- `GET /painel/replay/mapa` ainda não existe: a tela mostra "Mapa ainda não disponível" no 404. O formato do mapa (`Mapa` em tipos.ts) é suposição.
 
 ## Testar manualmente
 `NEXT_PUBLIC_REPLAY_SIMULADO=1 npm run dev`, login de gestor, menu Replay. Abrir a1b2c3d4 (WhatsApp, falha e tentativa), e5f6a7b8 (Web), 99aa11bb (sigilo), 00cc22dd (sem trilha). Testar teclado e reduzir movimento no SO.
@@ -27,4 +28,4 @@ Com `NEXT_PUBLIC_REPLAY_SIMULADO=1` usa `components/replay/simulado.ts` (catálo
 tsc sem erros; eslint sem erros; `next build` ok; testes de utilitários (7) passam transpilando com `typescript` (`npm test` falha neste Node por ERR_NO_TYPESCRIPT, também nos testes antigos).
 
 ## Pendências
-Conferir nomes de campos com o contrato real; link de auditoria do mesmo atendimento (F-93) sem chave definida; encerrar a tela ao expirar sessão está coberto pelo redirecionamento no 401; teste de componente de teclado (F-99 front) não automatizado; F-98.
+Formato e filtros do mapa (F-97) quando a rota existir; link para protocolo só como texto (API não traz id navegável confirmado); link de auditoria do mesmo atendimento (F-93) sem chave definida; encerrar a tela ao expirar sessão está coberto pelo redirecionamento no 401; teste de componente de teclado (F-99 front) não automatizado; F-98.

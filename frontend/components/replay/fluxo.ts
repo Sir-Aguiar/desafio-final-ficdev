@@ -1,5 +1,5 @@
 import {
-  MACROETAPAS, type Catalogo, type Ligacao, type Macroetapa, type Passo, type ResumoMacroetapa,
+  MACROETAPAS, type Catalogo, type ItemPasso, type Ligacao, type Macroetapa, type PassoSaida,
 } from "./tipos.ts";
 
 export const LARG_NO = 140;
@@ -18,7 +18,7 @@ export function posicionarNos(catalogo: Catalogo, canal?: string): {
   const linhas = new Map<Macroetapa, number>();
   let maxLinha = 0;
   for (const n of catalogo.nos) {
-    if (canal && !n.canais.includes(canal as "WEB")) continue;
+    if (canal && n.canal !== null && n.canal !== canal) continue;
     const col = MACROETAPAS.indexOf(n.macroetapa);
     const lin = linhas.get(n.macroetapa) ?? 0;
     linhas.set(n.macroetapa, lin + 1);
@@ -35,8 +35,8 @@ export function posicionarNos(catalogo: Catalogo, canal?: string): {
 export const chaveLigacao = (l: Ligacao) => `${l.de}>${l.para}`;
 
 /** Passos reais (sem lacunas), na ordem de sequência. */
-export function passosRegistrados(passos: Passo[]): Passo[] {
-  return passos.filter((p) => !p.naoRegistrado);
+export function passosRegistrados(passos: ItemPasso[]): PassoSaida[] {
+  return passos.filter((p): p is PassoSaida => p.tipo === "PASSO");
 }
 
 export type EstadoDiagrama = {
@@ -47,7 +47,7 @@ export type EstadoDiagrama = {
 };
 
 /** Estado visual no passo `indice` (índice sobre a lista completa de passos). */
-export function estadoNoPasso(passos: Passo[], indice: number): EstadoDiagrama {
+export function estadoNoPasso(passos: ItemPasso[], indice: number): EstadoDiagrama {
   const e: EstadoDiagrama = {
     ativos: new Set(), percorridos: new Set(),
     ligacoesAtivas: new Set(), ligacoesPercorridas: new Set(),
@@ -55,7 +55,7 @@ export function estadoNoPasso(passos: Passo[], indice: number): EstadoDiagrama {
   let anterior: string | null = null;
   for (let i = 0; i <= indice && i < passos.length; i++) {
     const p = passos[i];
-    if (p.naoRegistrado) { anterior = null; continue; }
+    if (p.tipo !== "PASSO") { anterior = null; continue; }
     e.percorridos.add(p.no);
     if (anterior && anterior !== p.no) {
       const k = `${anterior}>${p.no}`;
@@ -69,7 +69,7 @@ export function estadoNoPasso(passos: Passo[], indice: number): EstadoDiagrama {
 }
 
 /** Caminho completo: ordem numerada e nº de vezes por nó e ligação. */
-export function caminhoCompleto(passos: Passo[]): {
+export function caminhoCompleto(passos: ItemPasso[]): {
   nos: Map<string, { vezes: number; ordem: number[] }>;
   ligacoes: Map<string, number>;
 } {
@@ -78,7 +78,7 @@ export function caminhoCompleto(passos: Passo[]): {
   let anterior: string | null = null;
   let n = 0;
   for (const p of passos) {
-    if (p.naoRegistrado) { anterior = null; continue; }
+    if (p.tipo !== "PASSO") { anterior = null; continue; }
     n++;
     const x = nos.get(p.no) ?? { vezes: 0, ordem: [] };
     x.vezes++;
@@ -91,26 +91,6 @@ export function caminhoCompleto(passos: Passo[]): {
     anterior = p.no;
   }
   return { nos, ligacoes };
-}
-
-/** Recalcula o resumo por macroetapa a partir dos passos (confere com a linha do tempo). */
-export function resumirMacroetapas(passos: Passo[]): ResumoMacroetapa[] {
-  return MACROETAPAS.map((m) => {
-    const ps = passosRegistrados(passos).filter((p) => p.macroetapa === m);
-    const falhas = ps.filter((p) => p.resultado === "FALHA").length;
-    const ultimo = ps[ps.length - 1];
-    return {
-      macroetapa: m,
-      status: ps.length === 0 ? "NAO_EXECUTADA"
-        : ultimo.resultado === "EM_ANDAMENTO" ? "EM_ANDAMENTO"
-        : ultimo.resultado === "FALHA" || ultimo.resultado === "BLOQUEADO" ? "FALHOU"
-        : "CONCLUIDA",
-      passos: ps.length,
-      tempoMs: ps.reduce((s, p) => s + (p.duracaoMs ?? 0), 0),
-      falhas,
-      novasTentativas: ps.filter((p) => p.resultado === "NOVA_TENTATIVA").length,
-    };
-  });
 }
 
 // ---- Player (reducer puro) ----
@@ -174,7 +154,7 @@ export function formatarDuracao(ms: number | null): string {
 }
 
 export function formatarCusto(v: number | null): string {
-  return v === null ? "n/d" : `US$ ${v.toFixed(4).replace(".", ",")}`;
+  return v === null ? "n/d" : `US$ ${v.toFixed(6).replace(".", ",")}`;
 }
 
 export const MIN_ATENDIMENTOS_MAPA = 5;

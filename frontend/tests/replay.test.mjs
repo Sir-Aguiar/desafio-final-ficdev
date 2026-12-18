@@ -2,16 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   caminhoCompleto, espessura, estadoNoPasso, formatarHora, intervaloMs, playerInicial,
-  pocosDados, reduzirPlayer, resumirMacroetapas,
+  pocosDados, reduzirPlayer, posicionarNos,
 } from '../components/replay/fluxo.ts';
 
 const p = (sequencia, no, macroetapa, extra = {}) => ({
-  sequencia, naoRegistrado: false, ocorridoEm: '2026-12-10T14:00:00Z', duracaoMs: 100, no,
-  noRemovido: false, macroetapa, decisao: null, ferramenta: null, motor: 'REGRA', resultado: 'OK',
-  tentativa: null, codigoErro: null, fontes: [], modelo: null, tokensEntrada: null,
-  tokensSaida: null, custo: null, ...extra,
+  tipo: 'PASSO', sequencia, ocorridoEm: '2026-12-10T14:00:00Z', duracaoMs: 100, no,
+  noRemovido: false, macroetapa, resultado: 'CONCLUIDA', ...extra,
 });
-const passos = [p(1, 'A', 'ENTRADA'), p(2, 'B', 'ROTEAMENTO'), p(3, 'B', 'ROTEAMENTO', { resultado: 'FALHA' }), p(4, 'C', 'COLETA')];
+const passos = [p(1, 'A', 'ENTRADA_CONSENTIMENTO'), p(2, 'B', 'ROTEAMENTO'), p(3, 'B', 'ROTEAMENTO', { resultado: 'FALHOU' }),
+  { tipo: 'NAO_REGISTRADO', sequencia: 4 }, p(5, 'C', 'COLETA_DADOS')];
 
 test('player inicia pausado e respeita loop', () => {
   let s = playerInicial(3);
@@ -36,9 +35,11 @@ test('navegação limitada e velocidade', () => {
 });
 
 test('estado no passo acende nó e ligação atuais', () => {
-  const e = estadoNoPasso(passos, 3);
+  const e = estadoNoPasso(passos, 4);
   assert.deepEqual([...e.ativos], ['C']);
-  assert.ok(e.ligacoesAtivas.has('B>C'));
+  assert.ok(!e.ligacoesAtivas.has('B>C'), 'lacuna quebra a ligação');
+  const e2 = estadoNoPasso(passos, 1);
+  assert.ok(e2.ligacoesAtivas.has('A>B'));
   assert.ok(e.ligacoesPercorridas.has('A>B'));
   assert.ok(!e.percorridos.has('Z'));
 });
@@ -47,16 +48,14 @@ test('caminho completo conta vezes e ordem', () => {
   const c = caminhoCompleto(passos);
   assert.equal(c.nos.get('B').vezes, 2);
   assert.deepEqual(c.nos.get('B').ordem, [2, 3]);
-  assert.equal(c.ligacoes.get('B>C'), 1);
+  assert.equal(c.ligacoes.get('A>B'), 1);
 });
 
-test('resumo por macroetapa confere com passos', () => {
-  const r = resumirMacroetapas(passos);
-  const rot = r.find((m) => m.macroetapa === 'ROTEAMENTO');
-  assert.equal(rot.passos, 2);
-  assert.equal(rot.falhas, 1);
-  assert.equal(rot.tempoMs, 200);
-  assert.equal(r.find((m) => m.macroetapa === 'RESPOSTA').status, 'NAO_EXECUTADA');
+test('layout filtra nó exclusivo de outro canal', () => {
+  const cat = { versao: '1', ligacoes: [], nos: [
+    { no: 'X', macroetapa: 'RESPOSTA', canal: null }, { no: 'W', macroetapa: 'RESPOSTA', canal: 'WHATSAPP' }] };
+  assert.equal(posicionarNos(cat, 'WEB').posicoes.size, 1);
+  assert.equal(posicionarNos(cat, 'WHATSAPP').posicoes.size, 2);
 });
 
 test('mapa: poucos dados e espessura', () => {

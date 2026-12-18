@@ -74,7 +74,7 @@ export function Diagrama({
         {catalogo.nos.map((n) => {
           const p = posicoes.get(n.no);
           if (!p) return null;
-          const info = no(n.no);
+          const info: InfoNo = n.instrumentado ? no(n.no) : { estado: "nao", extra: "sem registro" };
           const ativo = info.estado === "ativo";
           const perc = info.estado === "percorrido";
           return (
@@ -91,7 +91,7 @@ export function Diagrama({
               </text>
               <text x={8} y={36} fontSize={10}
                 fill={ativo ? "#ffffff" : "#4d4d4d"}>
-                {n.workflow}{info.extra ? ` · ${info.extra}` : ""}
+                {n.origem}{info.extra ? ` · ${info.extra}` : ""}
               </text>
             </g>
           );
