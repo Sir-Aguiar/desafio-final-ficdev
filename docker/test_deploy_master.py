@@ -68,6 +68,34 @@ class DeployMaster(unittest.TestCase):
         self.assertIn("branches: [develop]", develop)
 
 
+class PreservaWhatsapp(unittest.TestCase):
+    script = RAIZ / "docker/whatsapp-env.py"
+
+    def completo(self, ambiente):
+        import os
+        env = {"PATH": os.environ["PATH"], **ambiente}
+        return subprocess.run(["python3", str(self.script), "--completo"], env=env).returncode
+
+    def test_vazio_ou_parcial_nao_reescreve(self):
+        self.assertEqual(self.completo({}), 1)
+        self.assertEqual(self.completo({"OPENAI_API_KEY": "x", "WA_PHONE_NUMBER_ID": "12345"}), 1)
+
+    def test_completo_reescreve(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("wa", self.script)
+        wa = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wa)
+        ambiente = {n: "x" for n in wa.OBRIGATORIAS}
+        self.assertNotIn("WA_META_REGISTRATION_PIN", wa.OBRIGATORIAS)
+        self.assertEqual(self.completo(ambiente), 0)
+
+    def test_workflow_so_envia_arquivo_quando_completo(self):
+        texto = WORKFLOW.read_text()
+        self.assertIn("whatsapp-env.py --completo", texto)
+        self.assertIn("mantendo .env.whatsapp existente", texto)
+        self.assertIn('if [[ "$enviar_whatsapp" == sim ]]', texto)
+
+
 class ScriptDeploy(unittest.TestCase):
     def test_sintaxe(self):
         subprocess.run(["bash", "-n", str(SCRIPT)], check=True)

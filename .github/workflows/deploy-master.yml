@@ -179,7 +179,14 @@ jobs:
           umask 077
           ssh_dir="$(mktemp -d "$RUNNER_TEMP/ficdev-ssh.XXXXXX")"
           trap 'find "$ssh_dir" -maxdepth 1 -type f -delete; rmdir "$ssh_dir"' EXIT
-          python3 docker/whatsapp-env.py > "$ssh_dir/whatsapp.env"
+          # Só reescreve o .env.whatsapp da VPS se TODAS as variáveis obrigatórias vierem preenchidas.
+          enviar_whatsapp=nao
+          if python3 docker/whatsapp-env.py --completo; then
+            enviar_whatsapp=sim
+            python3 docker/whatsapp-env.py > "$ssh_dir/whatsapp.env"
+          else
+            echo "Variáveis MASTER_WA_*/MASTER_BIANO_* incompletas: mantendo .env.whatsapp existente."
+          fi
           printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           ssh_options=(
@@ -194,8 +201,10 @@ jobs:
           git archive --format=tar.gz "$GITHUB_SHA" |
             ssh "${ssh_options[@]}" -- "$target" \
               "umask 077; mkdir -p \"\$HOME/$COMPOSE_PROJECT/.incoming\" && cat > \"\$HOME/$COMPOSE_PROJECT/.incoming/$archive\""
-          ssh "${ssh_options[@]}" -- "$target" \
-            "umask 077; cat > \"\$HOME/$COMPOSE_PROJECT/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
+          if [[ "$enviar_whatsapp" == sim ]]; then
+            ssh "${ssh_options[@]}" -- "$target" \
+              "umask 077; cat > \"\$HOME/$COMPOSE_PROJECT/.incoming/$archive.whatsapp\"" < "$ssh_dir/whatsapp.env"
+          fi
           # Lista das imagens deste commit (sem construir) e pull só das que faltam na VPS.
           prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
           sed -E 's/^([A-Z0-9_]+)=$/\1=ci-\1/' .env.example > "$RUNNER_TEMP/compose-ci.env"

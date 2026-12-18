@@ -53,6 +53,16 @@ CHAVES = (
 )
 
 
+# Só o arquivo completo substitui o `.env.whatsapp` da VPS (o PIN é opcional).
+OBRIGATORIAS = tuple(n for n in CHAVES if n not in OPCIONAIS)
+
+
+def completo():
+    """Sai com 0 se todas as variáveis obrigatórias vieram preenchidas, senão com 1."""
+    faltam = [n for n in OBRIGATORIAS if not os.environ.get(n, "")]
+    sys.exit(1 if faltam else 0)
+
+
 def validar(nome, valor):
     if len(valor) > 8192 or any(ord(c) < 32 or ord(c) == 127 for c in valor):
         raise ValueError(f"{nome}: informe um valor sem caracteres de controle.")
@@ -174,7 +184,7 @@ def gerar():
 
 
 if __name__ == "__main__":
-    comandos = {"--init": init, "--check": check, "--upload": upload}
+    comandos = {"--init": init, "--check": check, "--upload": upload, "--completo": completo}
     if len(sys.argv) == 1:
         gerar()
     elif len(sys.argv) == 2 and sys.argv[1] in comandos:
@@ -185,4 +195,4 @@ if __name__ == "__main__":
         if sys.argv[1] == "--check":
             print("Configuração válida.")
     else:
-        sys.exit("Uso: whatsapp-env.py [--init | --check | --upload]")
+        sys.exit("Uso: whatsapp-env.py [--init | --check | --upload | --completo]")
