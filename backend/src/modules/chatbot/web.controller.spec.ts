@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EnvService } from '../../config/env.service.js';
 import type { ConversaService } from './conversa.service.js';
 import type { AnexoService } from '../anexo/anexo.service.js';
+import type { AudioService } from './audio.service.js';
 import { WebController } from './web.controller.js';
 
 function montar(chave: string | undefined = 'chave') {
@@ -12,9 +13,19 @@ function montar(chave: string | undefined = 'chave') {
     apagar: vi.fn(async () => {}),
     dentroDoLimiteDoIp: vi.fn(async () => true),
     situacaoParaAnexo: vi.fn(async () => 'ok' as string),
+    avisarAudio: vi.fn(async (_s: string, aviso: string) => aviso),
     conciliarAnexo: vi.fn(async () => {}),
   };
+  const audio = {
+    atender: vi.fn(async (_entrada: unknown) => ({
+      resposta: 'resposta ao áudio',
+      transcricao: 'quero uma consulta',
+    })),
+  };
   const anexos = {
+    baixarDoWeb: vi.fn(
+      async () => ({ ok: true, temporario: '/tmp/x' }) as unknown,
+    ),
     receberDoWeb: vi.fn(
       async () => ({ ok: true, duplicado: false }) as unknown,
     ),
@@ -25,10 +36,12 @@ function montar(chave: string | undefined = 'chave') {
   return {
     conversa,
     anexos,
+    audio,
     controller: new WebController(
       env,
       conversa as unknown as ConversaService,
       anexos as unknown as AnexoService,
+      audio as unknown as AudioService,
     ),
   };
 }
@@ -220,6 +233,100 @@ describe('chat web', () => {
       await expect(
         controller.receberAnexo({ ...consulta, tipo: 'PDF' }, arquivo()),
       ).rejects.toThrow('Entrada inválida.');
+    });
+  });
+
+  describe('áudio', () => {
+    const consulta = { sessao: randomUUID(), mensagem: randomUUID() };
+    const corpo = (tamanho?: number) =>
+      pedido(
+        '172.18.0.9',
+        tamanho ? { 'content-length': String(tamanho) } : {},
+      );
+
+    it('transcreve e devolve a resposta e o que foi entendido', async () => {
+      const { controller, audio, anexos } = montar();
+      await expect(controller.receberAudio(consulta, corpo())).resolves.toEqual(
+        {
+          resposta: 'resposta ao áudio',
+          transcricao: 'quero uma consulta',
+          aceito: true,
+          minuta: false,
+        },
+      );
+      expect(anexos.baixarDoWeb).toHaveBeenCalledWith(
+        expect.anything(),
+        50 * 1024 * 1024,
+      );
+      expect(audio.atender).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessaoRef: consulta.sessao,
+          origemId: consulta.mensagem,
+          canal: 'WEB',
+          temporario: '/tmp/x',
+        }),
+      );
+    });
+
+    it('o texto transcrito segue o fluxo do texto digitado, como web', async () => {
+      const { controller, audio, conversa } = montar();
+      await controller.receberAudio(consulta, corpo());
+      const { responder } = audio.atender.mock.calls[0]![0] as {
+        responder: (texto: string) => Promise<string>;
+      };
+      await responder('quero uma consulta');
+      expect(conversa.responder).toHaveBeenCalledWith(
+        consulta.sessao,
+        consulta.mensagem,
+        'quero uma consulta',
+        expect.any(Function),
+        expect.any(Function),
+        undefined,
+        { web: true },
+      );
+    });
+
+    it('recusa acima de 50 MB pelo tamanho declarado, sem ler', async () => {
+      const { controller, anexos } = montar();
+      const saida = await controller.receberAudio(
+        consulta,
+        corpo(51 * 1024 * 1024),
+      );
+      expect(saida.aceito).toBe(false);
+      expect(anexos.baixarDoWeb).not.toHaveBeenCalled();
+    });
+
+    it('avisa e pede para repetir quando o corpo passa do teto ou falha', async () => {
+      const { controller, anexos, audio } = montar();
+      anexos.baixarDoWeb.mockResolvedValue({ ok: false, motivo: 'GRANDE' });
+      expect((await controller.receberAudio(consulta, corpo())).aceito).toBe(
+        false,
+      );
+      anexos.baixarDoWeb.mockResolvedValue({ ok: false, motivo: 'DOWNLOAD' });
+      expect(await controller.receberAudio(consulta, corpo())).toMatchObject({
+        aceito: false,
+        resposta: expect.stringContaining('repetir'),
+      });
+      expect(audio.atender).not.toHaveBeenCalled();
+    });
+
+    it('respeita o limite por IP e a entrada inválida', async () => {
+      const { controller, conversa } = montar();
+      conversa.dentroDoLimiteDoIp.mockResolvedValue(false);
+      await expect(
+        controller.receberAudio(consulta, corpo()),
+      ).rejects.toMatchObject({ status: 429 });
+      await expect(
+        controller.receberAudio({ sessao: 'x' }, corpo()),
+      ).rejects.toThrow('Entrada inválida.');
+    });
+
+    it('devolve 502 se o atendimento falhar', async () => {
+      const { controller, audio } = montar();
+      audio.atender.mockRejectedValueOnce(new Error('falha'));
+      await expect(
+        controller.receberAudio(consulta, corpo()),
+      ).rejects.toMatchObject({ status: 502 });
     });
   });
 });

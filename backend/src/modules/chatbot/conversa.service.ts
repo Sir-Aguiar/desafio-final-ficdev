@@ -15,6 +15,7 @@ import { AnexoService } from '../anexo/anexo.service.js';
 import type { Minuta } from './minuta.js';
 import {
   avancar,
+  avisoComPergunta,
   AVISO_TRIAGEM,
   avisoSomenteTexto,
   emColeta,
@@ -273,6 +274,34 @@ export class ConversaService {
     return ['cenario', 'ciencia', 'tipo'].includes(conversa.passo)
       ? 'responder_antes'
       : 'ok';
+  }
+
+  private async conversaVigente(sessaoRef: string) {
+    const salvo = await this.redis.client.get(chaveDoEstado(sessaoRef));
+    const estado = salvo ? (JSON.parse(salvo) as Estado) : null;
+    return estado?.expiraEm && Date.now() > estado.expiraEm
+      ? null
+      : (estado?.conversa ?? null);
+  }
+
+  /**
+   * Motor da transcrição de um áudio. A OpenAI só entra quando o contexto é
+   * inequivocamente de outro assunto: menu, dúvida, consulta de protocolo ou
+   * coleta de solicitação. Denúncia, primeira mensagem, "algo mais" e passos do
+   * n8n que podem levar a denúncia usam o Whisper local, que não sai da infraestrutura.
+   */
+  async motorDeAudio(sessaoRef: string): Promise<'LOCAL' | 'OPENAI'> {
+    const conversa = await this.conversaVigente(sessaoRef);
+    if (!conversa || conversa.tipo === TIPO_DENUNCIA) return 'LOCAL';
+    if (conversa.fluxo === 'solicitacao') return 'OPENAI';
+    return ['menu', 'duvida', 'protocolo'].includes(conversa.passo)
+      ? 'OPENAI'
+      : 'LOCAL';
+  }
+
+  /** Áudio não lido: avisa e repete a pergunta em que a conversa está. */
+  async avisarAudio(sessaoRef: string, aviso: string) {
+    return avisoComPergunta(aviso, await this.conversaVigente(sessaoRef));
   }
 
   /**

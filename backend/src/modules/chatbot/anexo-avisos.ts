@@ -10,5 +10,6 @@ export const AVISOS_ANEXO = {
   DOWNLOAD:
     'Não consegui baixar o arquivo. Envie uma versão menor ou escreva em texto.',
   TIPO: 'Não consegui ler esse arquivo. Envie outro ou escreva em texto.',
+  LONGO: 'O vídeo passa de 5 minutos. Envie um mais curto ou escreva em texto.',
   DISCO: 'Não estou aceitando arquivos agora. Continue sem o anexo.',
 } as const;

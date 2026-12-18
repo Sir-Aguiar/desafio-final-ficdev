@@ -632,3 +632,44 @@ Na validação do desenvolvimento, tipos e lint passaram. O backend teve 346 tes
 - Cliente Prisma gerado e versionado foi regenerado.
 - Checks: backend `tsc` ok, lint sem achados, 374 unitários, 61 e2e, integração `operacao`/`rag`/`seed` 50 passados (PostgreSQL com pgvector e Redis descartáveis, removidos); `recuperacao-senha.integration` não rodou (exige SMTP/Mailpit). Frontend `tsc`, `eslint` e `next build` ok.
 - Pendência: homologação com OpenAI real e WhatsApp de teste; sem push, merge na develop nem deploy.
+
+## Parte 7: chat web em Streamlit (F-43 a F-51, 17/12/2026)
+
+### O que foi entregue
+
+- **F-43 e F-44:** serviço `chat-streamlit` (Streamlit 1.52.2, Python 3.14) em `/chat/`, repassado pelo Next.js (`rewrites`, websocket incluso), embutido por iframe em `/atendimento/conversa`; `frame-ancestors 'self'` no próprio Streamlit e `frame-src 'self'` só nesta página; healthcheck, `depends_on` do backend, reinício automático e limites. A tela só chama `/chatbot/web/*` pela rede interna, com o token só no servidor do Streamlit. Texto, reenvio idempotente (mesmo `mensagem`), "Digitando...", "Apagar esta conversa" e "Baixar minuta".
+- **F-46:** `X-Real-IP` do proxy, validado como IP no Streamlit e repassado como `X-Cidadao-IP`; o backend só o aceita de faixa privada (teste com cabeçalho forjado). Há limite folgado por IP (150 mensagens em 10 min, hash no Redis, urgência nunca barrada), sinalizado ao PO em `docs/decisoes.md`.
+- **F-45:** histórico no `localStorage` por um componente HTML dentro do iframe (só texto, 30 mensagens, UUID, batida de 30 s, descarte após 15 min sem batida); navegador sem armazenamento recebe aviso.
+- **F-47 e F-48:** inferência de serviço, desempate, resumo curto e menu nos dois canais, no WF-06 e em `conversa.ts`, com teste de paridade WhatsApp x web.
+- **F-49:** `POST /chatbot/web/anexo` (corpo cru, teto de 50 MB lido aos poucos), mesmo fluxo do WhatsApp; no histórico só "Anexo enviado".
+- **F-50:** removidos `/api/conversa*`, `conversa-web.tsx`, `guardado.ts` e o teste do guardado; não sobrou `sessionStorage` de conversa (os restantes são do token do gestor).
+- **F-51 (esta rodada):** `memswap_limit: 400m` e `pids_limit: 200` no `chat-streamlit` (além de `mem_limit: 400m` e `cpus: 0.5`), script de carga `chat-streamlit/tests/carga.py` e a seção de capacidade em `docs/deploy-vps.md`.
+
+### Auditoria contra o backlog
+
+Conferido contra os critérios de F-43 a F-50: sem lacuna de código encontrada, exceto:
+
+1. **5 minutos de duração no anexo web (F-49) não é checada na entrada.** Hoje só valem os 50 MB (conferidos no `Content-Length` e durante a leitura) e os prazos de processamento do worker (3 min imagem, 15 min áudio e vídeo); o comentário de `web.controller.ts` diz que a duração "fica com o worker", mas o worker não recusa por duração. Não corrigido aqui por tocar `backend-python/midia` e `anexo`, que estavam em edição paralela (áudio); o `ferramentas.duracao` que apareceu nessa edição serve de base.
+2. **Medição de memória no contêiner** não foi possível (sem acesso ao Docker nesta máquina): ver abaixo.
+3. **F-52 (QA em navegador real, proxy real, celular 375 px)** continua pendente; `AppTest` e o script de carga não substituem.
+
+### Medição de memória (F-51)
+
+Processo `python servidor.py` local (venv com `streamlit==1.52.2` e `requests==2.34.2`, Python 3.14.6, configuração do repositório), RSS lido em `/proc`, sessões abertas por websocket com `chat-streamlit/tests/carga.py`:
+
+| Situação | RSS |
+| --- | --- |
+| Recém-iniciado, sem sessão | ~56 MB |
+| Após a primeira sessão rodar o script | ~95 MB |
+| 10 sessões simultâneas rodando o script | ~95 MB (sem crescimento visível) |
+| Mais um upload de 45 MB (HTTP 204) | ~140 MB |
+| Mais um upload de 49 MB (total 94 MB enviados) | ~189 MB (continuou ~193 MB depois de 1 min: o arquivo fica na memória do servidor e o alocador não devolve tudo) |
+
+Leitura: 10 conversas de texto cabem folgadas na meta de ~300 MB. Um upload de 50 MB soma cerca de +50 MB retidos, e o envio ao backend copia o conteúdo mais uma vez (`getvalue`), o que dá um pico estimado (não medido de ponta a ponta) de ~200 a 250 MB com um upload, abaixo dos 400 MB. Vários uploads grandes simultâneos podem encostar no limite e reiniciar só o Streamlit. Esta medição é de processo, não de contêiner (a imagem Docker não foi construída por falta de acesso ao daemon); refazer na VPS.
+
+### Verificação desta rodada
+
+- Backend: `tsc --noEmit` só acusa `bcrypt` sem tipos em `test/*.ts` (dependência nativa não instalada neste ambiente), nenhum erro em `src/`; `npm run lint` sem achados; `npm test` 410 passados e 2 falhas esperadas; `npm run test:e2e` 61 passados. Os arquivos de áudio em edição paralela estavam no working tree nesse momento.
+- Integração com Postgres e Redis descartáveis: **não executada** (sem acesso ao Docker, nem Postgres ou Redis locais).
+- Frontend: depois de `npm ci --ignore-scripts` (faltavam `axios` e `@superset-ui/embedded-sdk` em `node_modules`), `tsc --noEmit`, `eslint .` e `npm run build` passaram. `npm test` do front falha porque o Node do ambiente não tem suporte a TypeScript (`--experimental-strip-types`).
+- Chat Streamlit: `python -m unittest discover -s tests` 25 testes aprovados.

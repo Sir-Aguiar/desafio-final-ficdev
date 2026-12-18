@@ -24,6 +24,11 @@ import { EnvService } from '../../config/env.service.js';
 import { Public } from '../auth/guards/jwt-auth.guard.js';
 import { ChatbotGuard } from './chatbot.guard.js';
 import { ANEXO_RECEBIDO, AVISOS_ANEXO } from './anexo-avisos.js';
+import {
+  AudioService,
+  AVISOS_AUDIO,
+  TETO_AUDIO_BYTES,
+} from './audio.service.js';
 import { temUrgencia } from './conversa.js';
 import { ConversaService } from './conversa.service.js';
 import { fluxoN8n } from './fluxo-n8n.js';
@@ -37,12 +42,13 @@ const mensagem = z.object({
   texto: z.string().trim().min(1).max(4000),
 });
 const soSessao = z.object({ sessao });
+const audioWeb = z.object({ sessao, mensagem: z.uuidv4() });
 const anexo = z.object({
   sessao,
   mensagem: z.uuidv4(),
-  tipo: z.enum(['IMAGEM', 'AUDIO', 'VIDEO']),
+  tipo: z.enum(['IMAGEM', 'VIDEO']),
 });
-/** Teto do chat web (decisão do usuário): 50 MB. A duração máxima fica com o worker. */
+/** Teto do chat web (decisão do usuário): 50 MB. A duração máxima (5 min) é conferida pelo backend-python. */
 const TETO_ANEXO_BYTES = 50 * 1024 * 1024;
 const AVISO_GRANDE = 'O arquivo passa de 50 MB. Envie um menor.';
 const AVISO_LIMITE_IP =
@@ -66,6 +72,7 @@ export class WebController {
     @Inject(EnvService) private readonly env: EnvService,
     @Inject(ConversaService) private readonly conversa: ConversaService,
     @Inject(AnexoService) private readonly anexos: AnexoService,
+    @Inject(AudioService) private readonly audio: AudioService,
   ) {}
 
   @Post('mensagem')
@@ -105,6 +112,83 @@ export class WebController {
     }
     return {
       resposta,
+      minuta: !!(await this.conversa.lerMinuta(dados.sessao)),
+    };
+  }
+
+  /**
+   * Áudio do chat web: vira mensagem de texto (transcrição) e segue o mesmo fluxo.
+   * O arquivo vem cru no corpo; em denúncia fica como evidência, nos outros casos é apagado.
+   */
+  @Post('audio')
+  @HttpCode(200)
+  async receberAudio(@Query() consulta: unknown, @Req() req: Request) {
+    const dados = validar(audioWeb, consulta);
+    const recusa = (resposta: string) => ({
+      resposta,
+      aceito: false,
+      minuta: false,
+    });
+    if (Number(req.headers['content-length'] ?? 0) > TETO_AUDIO_BYTES)
+      return recusa(
+        await this.conversa.avisarAudio(dados.sessao, AVISOS_AUDIO.GRANDE),
+      );
+    if (!(await this.conversa.dentroDoLimiteDoIp(ipDoCidadao(req))))
+      throw new HttpException(AVISO_LIMITE_IP, HttpStatus.TOO_MANY_REQUESTS);
+    const hmlKey = this.env.get('WA_N8N_HEADER_KEY');
+    if (!hmlKey)
+      throw new ServiceUnavailableException('Atendimento indisponível.');
+    let baixado;
+    try {
+      baixado = await this.anexos.baixarDoWeb(req, TETO_AUDIO_BYTES);
+    } catch {
+      throw new BadGatewayException('Falha no atendimento.');
+    }
+    if (!baixado.ok)
+      return recusa(
+        await this.conversa.avisarAudio(
+          dados.sessao,
+          baixado.motivo === 'GRANDE'
+            ? AVISOS_AUDIO.GRANDE
+            : baixado.motivo === 'DISCO'
+              ? AVISOS_AUDIO.DISCO
+              : AVISOS_AUDIO.FALHOU,
+        ),
+      );
+    let resultado;
+    try {
+      resultado = await this.audio.atender({
+        sessaoRef: dados.sessao,
+        origemId: dados.mensagem,
+        canal: 'WEB',
+        temporario: baixado.temporario,
+        responder: (texto) => {
+          const { duvida, orquestrar } = fluxoN8n({
+            canal: 'WEB',
+            hmlKey,
+            sessionId: dados.sessao,
+            messageId: dados.mensagem,
+            texto,
+            urlDuvida: this.env.get('WA_N8N_WEBHOOK_URL'),
+          });
+          return this.conversa.responder(
+            dados.sessao,
+            dados.mensagem,
+            texto,
+            duvida,
+            orquestrar,
+            undefined,
+            { web: true },
+          );
+        },
+      });
+    } catch {
+      throw new BadGatewayException('Falha no atendimento.');
+    }
+    return {
+      resposta: resultado.resposta,
+      transcricao: resultado.transcricao ?? null,
+      aceito: resultado.transcricao !== undefined,
       minuta: !!(await this.conversa.lerMinuta(dados.sessao)),
     };
   }

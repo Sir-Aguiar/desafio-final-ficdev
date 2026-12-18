@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
 
+from audio import router as audio_router
 from minuta import router as minuta_router
 from ingestao.worker import consumir_documentos
 from midia.worker import consumir_anexos
@@ -88,6 +89,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Saúde Integrada MT · Python", lifespan=lifespan)
 app.include_router(minuta_router)
+app.include_router(audio_router)
 
 
 @app.get("/health")

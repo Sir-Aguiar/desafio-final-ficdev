@@ -128,6 +128,9 @@ services:
       OPENAI_MODELO: ${OPENAI_MODELO:-gpt-4.1-mini}
       OPENAI_PRECO_ENTRADA: ${OPENAI_PRECO_ENTRADA:-0.40}
       OPENAI_PRECO_SAIDA: ${OPENAI_PRECO_SAIDA:-1.60}
+      OPENAI_TRANSCRICAO_MODELO: ${OPENAI_TRANSCRICAO_MODELO:-gpt-4o-mini-transcribe}
+      OPENAI_TRANSCRICAO_PRECO_ENTRADA: ${OPENAI_TRANSCRICAO_PRECO_ENTRADA:-1.25}
+      OPENAI_TRANSCRICAO_PRECO_SAIDA: ${OPENAI_TRANSCRICAO_PRECO_SAIDA:-5.00}
       PYTHON_API_URL: http://backend-python:8000
     volumes:
       - acervo_data:/var/lib/ficdev/acervo
@@ -217,6 +220,9 @@ services:
       CHATBOT_API_TOKEN: ${CHATBOT_API_TOKEN:-}
     # A VPS tem ~1,4 GB livres: se estourar, cai só o chat e o resto da stack segue.
     mem_limit: 400m
+    # Sem swap: estourou, o kernel mata só este contêiner (F-51) e o restart o recria.
+    memswap_limit: 400m
+    pids_limit: 200
     cpus: 0.5
     ports:
       - "127.0.0.1:${CHAT_PORT:-8501}:8501"

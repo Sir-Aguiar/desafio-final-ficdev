@@ -4,6 +4,7 @@ import type { EnvService } from '../../config/env.service.js';
 import type { RedisService } from '../../infra/redis/redis.service.js';
 import { assinaturaBiano } from './biano.js';
 import type { AnexoService } from '../anexo/anexo.service.js';
+import type { AudioService } from './audio.service.js';
 import type { ConversaService } from './conversa.service.js';
 import type { WhatsappCanalService } from './whatsapp-canal.service.js';
 import { WhatsappController } from './whatsapp.controller.js';
@@ -34,6 +35,13 @@ function montar() {
   const situacao = vi.fn(async () => 'ok');
   const receberDaMeta = vi.fn(async () => ({ ok: true, duplicado: false }));
   const conciliarAnexo = vi.fn(async () => {});
+  const baixarDaMeta = vi.fn(
+    async () => ({ ok: true, temporario: '/tmp/a' }) as unknown,
+  );
+  const atender = vi.fn(async (_entrada: unknown) => ({
+    resposta: 'resposta ao áudio',
+    transcricao: 'preciso de uma consulta',
+  }));
   const controller = new WhatsappController(
     { get: (nome: string) => variaveis[nome] } as unknown as EnvService,
     redis as unknown as RedisService,
@@ -45,10 +53,20 @@ function montar() {
       situacaoParaAnexo: situacao,
       conciliarAnexo,
       retirarMinuta: async () => null,
+      avisarAudio: async (_s: string, aviso: string) => aviso,
     } as unknown as ConversaService,
-    { receberDaMeta } as unknown as AnexoService,
+    { receberDaMeta, baixarDaMeta } as unknown as AnexoService,
+    { atender } as unknown as AudioService,
   );
-  return { controller, responder, situacao, receberDaMeta, conciliarAnexo };
+  return {
+    controller,
+    responder,
+    situacao,
+    receberDaMeta,
+    conciliarAnexo,
+    baixarDaMeta,
+    atender,
+  };
 }
 
 function receber(
@@ -169,6 +187,64 @@ describe('webhook do WhatsApp', () => {
       await receber(controller, [imagem('socorro')]);
       expect(responder).toHaveBeenCalledOnce();
       expect(receberDaMeta).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('áudio', () => {
+    const audio = (tipo: 'audio' | 'voice' = 'audio') => ({
+      id: 'a1',
+      from: '5565911111111',
+      type: tipo,
+      text: undefined,
+      [tipo]: { id: 'media-a' },
+    });
+    const respostas = () =>
+      enviar.mock.calls.map(([, o]) => JSON.stringify(o)).join();
+
+    it.each(['audio', 'voice'] as const)(
+      'transcreve a mensagem %s e responde pelo fluxo do texto',
+      async (tipo) => {
+        const { controller, baixarDaMeta, atender, receberDaMeta, responder } =
+          montar();
+        await receber(controller, [audio(tipo)]);
+        expect(baixarDaMeta).toHaveBeenCalledWith(
+          'media-a',
+          expect.objectContaining({ versao: 'v1.0' }),
+        );
+        expect(receberDaMeta).not.toHaveBeenCalled();
+        expect(atender).toHaveBeenCalledWith(
+          expect.objectContaining({ canal: 'WHATSAPP', temporario: '/tmp/a' }),
+        );
+        expect(respostas()).toContain('Entendi seu áudio');
+        expect(respostas()).toContain('resposta ao áudio');
+        const { responder: seguir } = atender.mock.calls[0]![0] as {
+          responder: (texto: string) => Promise<string>;
+        };
+        await seguir('preciso de uma consulta');
+        expect(responder).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.any(String),
+          'preciso de uma consulta',
+          expect.any(Function),
+          expect.any(Function),
+          '5565911111111',
+        );
+      },
+    );
+
+    it('avisa quando o download falha, sem travar o fluxo', async () => {
+      const { controller, baixarDaMeta, atender } = montar();
+      baixarDaMeta.mockResolvedValueOnce({ ok: false, motivo: 'DOWNLOAD' });
+      await receber(controller, [audio()]);
+      expect(atender).not.toHaveBeenCalled();
+      expect(respostas()).toContain('repetir ou escrever');
+    });
+
+    it('não repete a reentrega do mesmo áudio', async () => {
+      const { controller, atender } = montar();
+      await receber(controller, [audio()]);
+      await receber(controller, [audio()]);
+      expect(atender).toHaveBeenCalledOnce();
     });
   });
 

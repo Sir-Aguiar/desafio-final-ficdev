@@ -3,6 +3,8 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 LIMITE_TEXTO = 20_000
@@ -10,6 +12,8 @@ LIMITE_TEXTO = 20_000
 INTERVALO_QUADROS_S = 5
 MAX_QUADROS = 12
 MAX_PIXELS = 50_000_000
+# Uma transcrição por vez no processo: o contêiner tem 1 GB e o Whisper é o maior consumidor.
+_TRAVA_WHISPER = threading.Lock()
 
 
 class ErroMidia(Exception):
@@ -67,13 +71,35 @@ def ocr(caminho: Path, prazo: float) -> str:
 
 def transcrever(caminho: Path, prazo: float) -> str:
     """Whisper local em subprocesso (faster-whisper, modelo `base` por padrão)."""
-    saida = _rodar([sys.executable, "-m", "midia.transcrever", str(caminho)], prazo)
+    inicio = time.monotonic()
+    if not _TRAVA_WHISPER.acquire(timeout=max(prazo, 0)):
+        raise TempoEsgotado()
+    try:
+        saida = _rodar([sys.executable, "-m", "midia.transcrever", str(caminho)], prazo - (time.monotonic() - inicio))
+    finally:
+        _TRAVA_WHISPER.release()
     if saida.returncode != 0:
         raise ErroMidia("FERRAMENTA_FALHOU")
     try:
         return limpar(str(json.loads(saida.stdout)["texto"]))
     except (ValueError, KeyError) as erro:
         raise ErroMidia("FERRAMENTA_FALHOU") from erro
+
+
+def duracao(caminho: Path, prazo: float, exigir_audio: bool = True) -> float | None:
+    """Duração em segundos. Ilegível (ou, se exigido, sem trilha de áudio) vira ARQUIVO_INVALIDO."""
+    if exigir_audio and not tem_audio(caminho, prazo):
+        raise ErroMidia("ARQUIVO_INVALIDO")
+    saida = _rodar(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(caminho)], prazo
+    )
+    if saida.returncode != 0:
+        raise ErroMidia("ARQUIVO_INVALIDO")
+    try:
+        valor = float(saida.stdout.decode("ascii", errors="ignore").strip())
+    except ValueError:
+        return None
+    return valor if valor >= 0 else None
 
 
 def tem_audio(caminho: Path, prazo: float) -> bool:

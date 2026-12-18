@@ -14,12 +14,14 @@ import { InatividadeService } from './inatividade.service.js';
 import { ItemModule } from '../item/item.module.js';
 import { AnexoModule } from '../anexo/anexo.module.js';
 import { IaModule } from '../ia/ia.module.js';
+import { OpenaiModule } from '../../infra/openai/openai.module.js';
+import { AudioService } from './audio.service.js';
 import { RagModule } from '../rag/rag.module.js';
 import { ChatbotRepository } from './repositories/chatbot.repository.js';
 import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repository.js';
 
 @Module({
-  imports: [RedisModule, ItemModule, RagModule, AnexoModule, IaModule],
+  imports: [RedisModule, ItemModule, RagModule, AnexoModule, IaModule, OpenaiModule],
   controllers: [
     ChatbotController,
     FerramentasController,
@@ -29,6 +31,7 @@ import { PrismaChatbotRepository } from './repositories/prisma-chatbot.repositor
   ],
   providers: [
     ChatbotGuard,
+    AudioService,
     ChatbotService,
     ConversaService,
     InatividadeService,

@@ -358,6 +358,13 @@ export function avancar(
   }
 }
 
+/** Aviso sobre um áudio que não pôde ser lido: não avança e repete a pergunta atual. */
+export function avisoComPergunta(aviso: string, conversa: Conversa | null) {
+  return !conversa || conversa.passo === 'livre'
+    ? `${aviso} Se preferir, envie "menu" para ver as opções.`
+    : `${aviso}\n\n${pergunta(conversa)}`;
+}
+
 /** Resposta a áudio, foto ou arquivo: avisa e não avança. */
 export function avisoSomenteTexto(conversa: Conversa | null) {
   return !conversa || conversa.passo === 'livre'

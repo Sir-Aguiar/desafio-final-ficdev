@@ -96,6 +96,14 @@ export const envSchema = z
     ),
     OPENAI_PRECO_ENTRADA: preco('0.40'),
     OPENAI_PRECO_SAIDA: preco('1.60'),
+    // Transcrição de áudio fora de denúncia (em denúncia a transcrição é local).
+    OPENAI_TRANSCRICAO_MODELO: z.preprocess(
+      (valor) =>
+        valor === undefined || valor === '' ? 'gpt-4o-mini-transcribe' : valor,
+      z.string().trim().min(1),
+    ),
+    OPENAI_TRANSCRICAO_PRECO_ENTRADA: preco('1.25'),
+    OPENAI_TRANSCRICAO_PRECO_SAIDA: preco('5.00'),
     RAG_DISTANCIA_MAXIMA: z.preprocess(
       (valor) => (valor === undefined || valor === '' ? '0.6' : valor),
       z

@@ -48,6 +48,7 @@ class MidiaTeste(unittest.TestCase):
         self.pasta.cleanup()
 
     def rodar(self, **ferramentas):
+        ferramentas.setdefault("duracao", lambda c, p, exigir_audio=True: 10.0)
         return processar(
             "id-1", abrir=lambda: Conexao(self.banco), ferramentas=SimpleNamespace(**ferramentas)
         )
@@ -98,6 +99,22 @@ class MidiaTeste(unittest.TestCase):
             raise TempoEsgotado()
 
         self.assertEqual(self.rodar(transcrever=estourar), "FALHOU")
+
+    def test_midia_com_mais_de_5_minutos_nao_e_lida(self):
+        for tipo in ("AUDIO", "VIDEO"):
+            self.banco["linha"] = (tipo, "a.png", "RECEBIDO", None)
+            lido = lambda *a: self.fail("não deve ler")
+            self.assertEqual(
+                self.rodar(duracao=lambda c, p, exigir_audio=True: 300.5, transcrever=lido, tem_audio=lido),
+                "FALHOU",
+            )
+            self.assertEqual(self.resultado()[:3], ("FALHOU", None, "MUITO_LONGO"))
+
+    def test_midia_de_exatamente_5_minutos_e_lida(self):
+        self.banco["linha"] = ("AUDIO", "a.png", "RECEBIDO", None)
+        self.assertEqual(
+            self.rodar(duracao=lambda c, p, exigir_audio=True: 300.0, transcrever=lambda c, p: "ok"), "PROCESSADO"
+        )
 
     def test_video_sem_audio_le_so_os_quadros(self):
         self.banco["linha"] = ("VIDEO", "a.png", "RECEBIDO", None)

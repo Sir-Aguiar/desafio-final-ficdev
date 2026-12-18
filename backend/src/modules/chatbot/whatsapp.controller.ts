@@ -2,6 +2,7 @@ import { ConversaService } from './conversa.service.js';
 import { temUrgencia } from './conversa.js';
 import { ANEXO_RECEBIDO, AVISOS_ANEXO } from './anexo-avisos.js';
 import { AnexoService } from '../anexo/anexo.service.js';
+import { AudioService, AVISOS_AUDIO, comEco } from './audio.service.js';
 import type { TipoAnexo } from '../anexo/tipo-real.js';
 import { fluxoN8n } from './fluxo-n8n.js';
 import { enviarTexto, type CanalDeEnvio } from './enviar-texto.js';
@@ -57,6 +58,7 @@ const mensagens = z.object({
         text: z.object({ body: z.string() }).optional(),
         image: midiaMeta,
         audio: midiaMeta,
+        voice: midiaMeta,
         video: midiaMeta,
       }),
     )
@@ -66,11 +68,18 @@ const mensagens = z.object({
 const AVISO_ESPERA_MS = 7_000;
 const AVISO_ESPERA = 'Recebi sua mensagem. Já respondo.';
 
-const midias = new Set(['audio', 'image', 'video', 'document', 'sticker']);
+const midias = new Set([
+  'audio',
+  'voice',
+  'image',
+  'video',
+  'document',
+  'sticker',
+]);
 
+// Áudio não é anexo: vira mensagem (ver `AudioService`).
 const categorias: Record<string, TipoAnexo> = {
   image: 'IMAGEM',
-  audio: 'AUDIO',
   video: 'VIDEO',
 };
 
@@ -79,9 +88,15 @@ type MensagemMeta = z.infer<typeof mensagens>['messages'] extends
   ? M
   : never;
 
+function audioDaMensagem(msg: MensagemMeta) {
+  return msg.type === 'audio' || msg.type === 'voice'
+    ? (msg.audio ?? msg.voice)
+    : undefined;
+}
+
 function midiaAnexavel(msg: MensagemMeta) {
   const categoria = categorias[msg.type];
-  const dados = msg.image ?? msg.audio ?? msg.video;
+  const dados = msg.image ?? msg.video;
   if (!categoria || !dados) return undefined;
   return { categoria, mediaId: dados.id, legenda: dados.caption };
 }
@@ -97,6 +112,7 @@ export class WhatsappController {
     @Inject(WhatsappCanalService) private readonly canal: WhatsappCanalService,
     @Inject(ConversaService) private readonly conversa: ConversaService,
     @Inject(AnexoService) private readonly anexos: AnexoService,
+    @Inject(AudioService) private readonly audio: AudioService,
   ) {}
 
   @Get()
@@ -158,6 +174,48 @@ export class WhatsappController {
     return resultado.ok ? ANEXO_RECEBIDO : AVISOS_ANEXO[resultado.motivo];
   }
 
+  /** Áudio do cidadão: baixa, transcreve e responde como se fosse texto. */
+  private async receberAudio(
+    sessaoRef: string,
+    messageId: string,
+    mediaId: string,
+    destino: string,
+    canal: { versao: string; token: string },
+    hmlKey: string,
+  ) {
+    const baixado = await this.anexos.baixarDaMeta(mediaId, canal);
+    if (!baixado.ok)
+      return this.conversa.avisarAudio(
+        sessaoRef,
+        baixado.motivo === 'DISCO' ? AVISOS_AUDIO.DISCO : AVISOS_AUDIO.FALHOU,
+      );
+    const { resposta, transcricao } = await this.audio.atender({
+      sessaoRef,
+      origemId: messageId,
+      canal: 'WHATSAPP',
+      temporario: baixado.temporario,
+      responder: (texto) => {
+        const { duvida, orquestrar } = fluxoN8n({
+          canal: 'WHATSAPP',
+          hmlKey,
+          sessionId: sessaoRef,
+          messageId,
+          texto,
+          urlDuvida: this.env.get('WA_N8N_WEBHOOK_URL'),
+        });
+        return this.conversa.responder(
+          sessaoRef,
+          messageId,
+          texto,
+          duvida,
+          orquestrar,
+          destino,
+        );
+      },
+    });
+    return transcricao && resposta ? comEco(transcricao, resposta) : resposta;
+  }
+
   @Post()
   @HttpCode(200)
   async receber(
@@ -202,6 +260,7 @@ export class WhatsappController {
         if (parsed.data.metadata.phone_number_id !== phoneId) continue;
         for (const msg of parsed.data.messages ?? []) {
           const anexavel = midiaAnexavel(msg);
+          const audio = audioDaMensagem(msg);
           // P-09: urgência na legenda vale como mensagem de texto.
           const legendaUrgente =
             anexavel?.legenda && temUrgencia(anexavel.legenda)
@@ -244,8 +303,16 @@ export class WhatsappController {
           }, AVISO_ESPERA_MS);
           let mensagem: string;
           try {
-            mensagem =
-              anexavel && !legendaUrgente
+            mensagem = audio
+              ? await this.receberAudio(
+                  sessionId,
+                  messageId,
+                  audio.id,
+                  msg.from,
+                  { versao, token: acesso },
+                  hmlKey,
+                )
+              : anexavel && !legendaUrgente
                 ? await this.receberAnexo(sessionId, messageId, anexavel, {
                     versao,
                     token: acesso,

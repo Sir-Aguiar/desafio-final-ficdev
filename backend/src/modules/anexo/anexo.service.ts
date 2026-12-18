@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { open, mkdir, rename, rm, stat, statfs } from 'node:fs/promises';
-import { createReadStream, createWriteStream } from 'node:fs';
+import {
+  open,
+  mkdir,
+  readdir,
+  rename,
+  rm,
+  stat,
+  statfs,
+} from 'node:fs/promises';
+import { createReadStream, createWriteStream, openAsBlob } from 'node:fs';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { join, resolve, sep } from 'node:path';
@@ -33,7 +41,11 @@ class FalhaDeTamanho extends Error {}
 
 export type Recebimento =
   | { ok: true; duplicado: boolean }
-  | { ok: false; motivo: 'DISCO' | 'DOWNLOAD' | 'TIPO' };
+  | { ok: false; motivo: 'DISCO' | 'DOWNLOAD' | 'TIPO' | 'LONGO' };
+
+export type Temporario =
+  | { ok: true; temporario: string }
+  | { ok: false; motivo: 'DISCO' | 'DOWNLOAD' };
 
 export type EntradaDaMeta = {
   sessaoRef: string;
@@ -83,9 +95,22 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
   }
 
   async receberDaMeta(entrada: EntradaDaMeta): Promise<Recebimento> {
-    const { origemId, mediaId, canal } = entrada;
-    if (await this.prisma.anexo.findUnique({ where: { origemId } }))
+    if (
+      await this.prisma.anexo.findUnique({
+        where: { origemId: entrada.origemId },
+      })
+    )
       return { ok: true, duplicado: true };
+    const baixado = await this.baixarDaMeta(entrada.mediaId, entrada.canal);
+    if (!baixado.ok) return baixado;
+    return this.guardar(baixado.temporario, entrada);
+  }
+
+  /** Baixa a mídia da Meta para um arquivo temporário, que quem chama guarda ou apaga. */
+  async baixarDaMeta(
+    mediaId: string,
+    canal: CanalMidia,
+  ): Promise<Temporario & { motivo?: 'DISCO' | 'DOWNLOAD' }> {
     if ((await this.usoDeDisco()) >= DISCO_BLOQUEIO)
       return { ok: false, motivo: 'DISCO' };
     const temporario = join(this.diretorio(), `.tmp-${randomUUID()}`);
@@ -98,7 +123,7 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       );
       return { ok: false, motivo: 'DOWNLOAD' };
     }
-    return this.guardar(temporario, entrada);
+    return { ok: true, temporario };
   }
 
   /** Chat web: o arquivo chega pelo corpo da requisição, com teto em bytes lido aos poucos. */
@@ -113,6 +138,16 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       })
     )
       return { ok: true, duplicado: true };
+    const baixado = await this.baixarDoWeb(corpo, tetoBytes);
+    if (!baixado.ok) return baixado;
+    return this.guardar(baixado.temporario, entrada);
+  }
+
+  /** Grava o corpo em arquivo temporário (teto em bytes lido aos poucos). */
+  async baixarDoWeb(
+    corpo: Readable,
+    tetoBytes: number,
+  ): Promise<Temporario | { ok: false; motivo: 'GRANDE' }> {
     if ((await this.usoDeDisco()) >= DISCO_BLOQUEIO)
       return { ok: false, motivo: 'DISCO' };
     const temporario = join(this.diretorio(), `.tmp-${randomUUID()}`);
@@ -139,7 +174,11 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       );
       return { ok: false, motivo: 'DOWNLOAD' };
     }
-    return this.guardar(temporario, entrada);
+    return { ok: true, temporario };
+  }
+
+  async descartarTemporario(temporario: string) {
+    await rm(temporario, { force: true });
   }
 
   /** Confere o tipo real, dá nome próprio ao arquivo e registra o anexo. */
@@ -150,6 +189,8 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       origemId,
       categoria,
     }: Pick<EntradaDaMeta, 'sessaoRef' | 'origemId' | 'categoria'>,
+    /** Áudio de denúncia já transcrito: fica como evidência, sem passar pela fila. */
+    textoJaLido?: string,
   ): Promise<Recebimento> {
     const cabecalho = Buffer.alloc(32);
     const arquivo = await open(temporario, 'r');
@@ -164,6 +205,10 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       await rm(temporario, { force: true });
       return { ok: false, motivo: 'TIPO' };
     }
+    if (categoria === 'VIDEO' && (await this.passaDeCincoMinutos(temporario))) {
+      await rm(temporario, { force: true });
+      return { ok: false, motivo: 'LONGO' };
+    }
     const id = randomUUID();
     const chaveArquivo = `${id}.${real.extensao}`;
     await rename(temporario, this.caminho(chaveArquivo));
@@ -177,6 +222,11 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
           mimeType: real.mime,
           tamanhoBytes: size,
           chaveArquivo,
+          ...(textoJaLido !== undefined && {
+            estado: textoJaLido ? 'PROCESSADO' : 'SEM_TEXTO',
+            textoExtraido: textoJaLido || null,
+            processadoEm: new Date(),
+          }),
         },
       });
     } catch (erro) {
@@ -186,8 +236,39 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
         return { ok: true, duplicado: true };
       throw erro;
     }
-    await this.enfileirar(id);
+    if (textoJaLido === undefined) await this.enfileirar(id);
     return { ok: true, duplicado: false };
+  }
+
+  /**
+   * Vídeo de mais de 5 minutos é recusado na entrada (o worker confere de novo).
+   * Se o backend-python não responder, segue: o worker recusa depois.
+   */
+  private async passaDeCincoMinutos(caminho: string) {
+    try {
+      const token = this.env.get('CHATBOT_API_TOKEN');
+      if (!token) return false;
+      const url =
+        this.env.get('PYTHON_API_URL') ?? 'http://backend-python:8000';
+      const resposta = await fetch(`${url}/midia/duracao`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/octet-stream',
+        },
+        body: await openAsBlob(caminho),
+        signal: AbortSignal.timeout(20_000),
+        redirect: 'error',
+      });
+      const corpo = (await resposta.json()) as { segundos?: unknown };
+      return (
+        resposta.ok &&
+        typeof corpo.segundos === 'number' &&
+        corpo.segundos > 300
+      );
+    } catch {
+      return false;
+    }
   }
 
   /** Sem fila o anexo fica RECEBIDO e o worker o encontra na varredura. */
@@ -357,10 +438,23 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
         },
       });
       for (const anexo of decididos) await this.apagar(anexo, 'PRAZO');
+      await this.limparTemporarios(agora);
     } catch (erro) {
       this.logger.error(
         `Falha na retenção de anexos (${erro instanceof Error ? erro.name : 'desconhecida'}).`,
       );
+    }
+  }
+
+  /** Temporário que sobrou de uma queda no meio do download: some depois de 1 hora. */
+  private async limparTemporarios(agora: number) {
+    const base = this.diretorio();
+    for (const nome of await readdir(base).catch(() => [] as string[])) {
+      if (!nome.startsWith('.tmp-')) continue;
+      const caminho = join(base, nome);
+      const info = await stat(caminho).catch(() => undefined);
+      if (info && agora - info.mtimeMs > 60 * 60 * 1000)
+        await rm(caminho, { force: true });
     }
   }
 

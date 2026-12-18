@@ -18,6 +18,9 @@ LIMITE_AUDIO_VIDEO_S = 900
 # Vídeo que estourou segue como evidência e é refeito quando a fila está vazia.
 LIMITE_SEGUNDO_PLANO_S = 1800
 
+# Mesmo limite do chat: 5 minutos por áudio ou vídeo.
+LIMITE_DURACAO_S = 300
+
 PENDENTE = ("RECEBIDO", "EM_PROCESSAMENTO")
 
 
@@ -98,7 +101,13 @@ def processar(
     ler, limite = LEITORES[tipo]
     novo_estado, texto, detalhe = "FALHOU", None, None
     try:
-        resultado = ler(caminho_do_anexo(chave), ferramentas, LIMITE_SEGUNDO_PLANO_S if segundo_plano else limite)
+        caminho = caminho_do_anexo(chave)
+        if tipo in ("AUDIO", "VIDEO"):
+            segundos = ferramentas.duracao(caminho, 30, exigir_audio=False)
+            if segundos is not None and segundos > LIMITE_DURACAO_S:
+                # O original continua com o gestor; nada é lido.
+                raise ErroMidia("MUITO_LONGO")
+        resultado = ler(caminho, ferramentas, LIMITE_SEGUNDO_PLANO_S if segundo_plano else limite)
         novo_estado, texto = ("PROCESSADO", resultado) if resultado else ("SEM_TEXTO", None)
     except TempoEsgotado:
         # Vídeo vira evidência com análise em segundo plano; o resto pode ser reprocessado pelo gestor.

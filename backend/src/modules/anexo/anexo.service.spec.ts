@@ -102,6 +102,75 @@ describe('AnexoService', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  describe('duração e áudio já transcrito', () => {
+    const webm = Buffer.concat([
+      Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
+      Buffer.alloc(64),
+    ]);
+    const ogg = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(64)]);
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([
+      [301, false],
+      [300, true],
+    ])('vídeo de %s s: aceito=%s', async (segundos, aceito) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, json: async () => ({ segundos }) })),
+      );
+      const { servico, linhas, fila } = montar(dir);
+      await writeFile(join(dir, 'baixado'), webm);
+      await expect(
+        servico.guardar(join(dir, 'baixado'), entrada('VIDEO')),
+      ).resolves.toMatchObject(aceito ? { ok: true } : { motivo: 'LONGO' });
+      expect(linhas).toHaveLength(aceito ? 1 : 0);
+      expect(fila.publish).toHaveBeenCalledTimes(aceito ? 1 : 0);
+      if (!aceito) expect(await readdir(dir)).toEqual([]);
+    });
+
+    it('sem resposta do backend-python o vídeo segue (o worker confere)', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new Error('fora');
+        }),
+      );
+      const { servico } = montar(dir);
+      await writeFile(join(dir, 'baixado'), webm);
+      await expect(
+        servico.guardar(join(dir, 'baixado'), entrada('VIDEO')),
+      ).resolves.toMatchObject({ ok: true });
+    });
+
+    it('áudio já transcrito vira evidência pronta, sem fila', async () => {
+      const { servico, linhas, fila } = montar(dir);
+      await writeFile(join(dir, 'baixado'), ogg);
+      await servico.guardar(
+        join(dir, 'baixado'),
+        { sessaoRef: 's1', origemId: 'm9', categoria: 'AUDIO' },
+        'relato falado',
+      );
+      expect(linhas[0]).toMatchObject({
+        tipo: 'AUDIO',
+        estado: 'PROCESSADO',
+        textoExtraido: 'relato falado',
+      });
+      expect(fila.publish).not.toHaveBeenCalled();
+    });
+
+    it('baixarDoWeb entrega o temporário e respeita o teto, sem criar anexo', async () => {
+      const { servico, linhas } = montar(dir);
+      const bom = await servico.baixarDoWeb(Readable.from([ogg]), 1024);
+      expect(bom.ok && existsSync(bom.temporario)).toBe(true);
+      if (bom.ok) await servico.descartarTemporario(bom.temporario);
+      await expect(
+        servico.baixarDoWeb(Readable.from([ogg, ogg]), ogg.length),
+      ).resolves.toEqual({ ok: false, motivo: 'GRANDE' });
+      expect(linhas).toHaveLength(0);
+      expect(await readdir(dir)).toEqual([]);
+    });
+  });
+
   it('mantém o anexo mesmo com a fila fora do ar', async () => {
     const { servico, linhas, fila } = montar(dir);
     fila.publish.mockRejectedValueOnce(new Error('redis'));

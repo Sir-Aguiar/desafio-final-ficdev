@@ -231,3 +231,11 @@ Variáveis novas no `.env`: nenhuma obrigatória. O serviço usa `CHATBOT_API_TO
 Se o Streamlit estiver parado, `/atendimento/conversa` mostra um aviso e o restante do portal segue normal. Se estourar a memória, só ele reinicia.
 
 Cookie do Streamlit no navegador: apenas `_streamlit_xsrf` (`Path=/`, `SameSite=Lax`, primeiro contexto, sem rastreador). O histórico fica no `localStorage` (`atendimento:conversa`).
+
+### Memória e capacidade do chat (F-51)
+
+- **Limites no Compose:** `mem_limit: 400m` com `memswap_limit: 400m` (sem swap), `pids_limit: 200` e `cpus: 0.5`. Estourou a memória, o kernel encerra só o contêiner `chat-streamlit` e o `restart: unless-stopped` o recria; backend, n8n e o resto da stack seguem. Quem estiver no chat perde a sessão do servidor, mas o histórico fica no navegador e a coleta no Redis.
+- **Recursos desligados** (`chat-streamlit/.streamlit/config.toml` e `Dockerfile`): estatísticas de uso, observador de arquivos, `runOnSave`, erro detalhado e log abaixo de `warning`. A imagem só instala `streamlit` e `requests` (o pacote já traz `pyarrow`, `pandas` e `numpy` como dependências; não dá para tirá-los).
+- **Teste de carga leve:** com o serviço no ar, rode `python chat-streamlit/tests/carga.py --pid <PID do processo do Streamlit> --url http://127.0.0.1:8501 --sessoes 10 --upload-mb 49`. O script abre N websockets (como N abas), dispara o script de cada uma, envia um arquivo pelo endpoint de upload e imprime a memória residente (RSS) do processo. Dentro do contêiner, o PID é o do `python servidor.py` (`docker top`). Acompanhe também `docker stats chat-streamlit`.
+- **Medição de referência** (processo local, Python 3.14, Streamlit 1.52.2, sem Docker): ver a seção "Parte 7" em [implementacao.md](implementacao.md). Resumo: cerca de 95 MB em repouso, sem crescimento visível com 10 sessões abertas, e cerca de +45 MB por upload de 49 MB que fica retido até a sessão do servidor ser descartada. Repita a medição no contêiner da VPS antes da homologação; se passar de ~300 MB com 10 conversas, reduza `maxUploadSize` ou suba o limite com cuidado (a VPS tem ~1,4 GB livres).
+- **Proxy:** `client_max_body_size` de 55 MB (nginx) deixa passar o teto de 50 MB; um corpo maior é recusado pelo proxy e, depois dele, pelo `maxUploadSize` do Streamlit e pelo backend.

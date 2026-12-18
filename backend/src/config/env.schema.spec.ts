@@ -72,6 +72,9 @@ describe('validateEnv', () => {
       OPENAI_MODELO: 'gpt-4.1-mini',
       OPENAI_PRECO_ENTRADA: 0.40,
       OPENAI_PRECO_SAIDA: 1.60,
+      OPENAI_TRANSCRICAO_MODELO: 'gpt-4o-mini-transcribe',
+      OPENAI_TRANSCRICAO_PRECO_ENTRADA: 1.25,
+      OPENAI_TRANSCRICAO_PRECO_SAIDA: 5.0,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
@@ -100,6 +103,9 @@ describe('validateEnv', () => {
       OPENAI_MODELO: 'gpt-4.1-mini',
       OPENAI_PRECO_ENTRADA: 0.40,
       OPENAI_PRECO_SAIDA: 1.60,
+      OPENAI_TRANSCRICAO_MODELO: 'gpt-4o-mini-transcribe',
+      OPENAI_TRANSCRICAO_PRECO_ENTRADA: 1.25,
+      OPENAI_TRANSCRICAO_PRECO_SAIDA: 5.0,
       RAG_DISTANCIA_MAXIMA: 0.6,
     });
   });
