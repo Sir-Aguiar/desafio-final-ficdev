@@ -1,3 +1,4 @@
+import { conferir, type montar } from './snapshot.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { ApplicationError } from '../../common/errors/application-error.js';
 import { RelatorioRepository } from './repositories/relatorio.repository.js';
@@ -16,12 +17,16 @@ type Versao = {
   criadaEm: string;
   autor: string;
   origem: string;
+  assinatura?: string;
 };
 @Injectable()
 export class RelatorioService {
   constructor(
     @Inject(RelatorioRepository) private readonly repo: RelatorioRepository,
   ) {}
+  async gerar(d: import('./dto/gerar.dto.js').GerarDto, autor: string) {
+    return this.apresentar(await this.repo.gerar(d, autor));
+  }
   private apresentar(r: RelatorioGerencial) {
     return {
       id: r.id,
@@ -79,6 +84,15 @@ export class RelatorioService {
       );
     if (versoes.at(-1)!.versao !== dados.versao)
       throw new ApplicationError(409, 'Versao desatualizada.');
+    if (
+      versoes.at(-1)?.assinatura &&
+      !conferir(dados.texto, r.pacote as ReturnType<typeof montar>['pacote'])
+    ) {
+      throw new ApplicationError(
+        422,
+        'O texto contém números ausentes dos indicadores.',
+      );
+    }
     await this.repo.atualizar(
       id,
       r.revisao,
@@ -91,6 +105,10 @@ export class RelatorioService {
             autor,
             criadaEm: new Date().toISOString(),
             origem: 'EDITADA',
+            pacote: r.pacote as Prisma.JsonObject,
+            ...(versoes.at(-1)?.assinatura
+              ? { assinatura: versoes.at(-1)!.assinatura }
+              : {}),
           },
         ],
         publicadaVersao: null,

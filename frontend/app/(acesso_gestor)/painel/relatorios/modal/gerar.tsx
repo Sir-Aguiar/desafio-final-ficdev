@@ -6,13 +6,14 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import MenuItem from "@mui/material/MenuItem";
+import type { Relatorio } from "../acesso";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { RHFSelect, RHFTextField } from "@/components/rhf";
+import { RHFTextField } from "@/components/rhf";
 import { gerarMinuta, mensagemDaFalha } from "../acesso";
 import {
   categorias,
+  situacoes,
   gerarSchema,
   valoresIniciais,
   type GerarForm,
@@ -20,35 +21,57 @@ import {
 
 type GerarMinutaModalProps = {
   open: boolean;
+  anterior?: Relatorio;
   onClose: () => void;
   onGerada: (id: string) => void;
 };
 
-export function GerarMinutaModal({ open, onClose, onGerada }: GerarMinutaModalProps) {
+export function GerarMinutaModal({
+  open,
+  onClose,
+  onGerada,
+  anterior,
+}: GerarMinutaModalProps) {
   if (!open) return null;
-  return <GerarMinutaForm onClose={onClose} onGerada={onGerada} />;
+  return (
+    <GerarMinutaForm
+      anterior={anterior}
+      onClose={onClose}
+      onGerada={onGerada}
+    />
+  );
 }
 
 function GerarMinutaForm({
   onClose,
   onGerada,
+  anterior,
 }: Omit<GerarMinutaModalProps, "open">) {
   const {
     control,
+    register,
     clearErrors,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<GerarForm>({
     resolver: zodResolver(gerarSchema),
-    defaultValues: valoresIniciais,
+    defaultValues: anterior
+      ? {
+          ...anterior.periodo,
+          categorias:
+            anterior.filtros.categorias ??
+            (anterior.filtros.categoria ? [anterior.filtros.categoria] : []),
+          situacoes: anterior.filtros.situacoes ?? [],
+        }
+      : valoresIniciais(),
     reValidateMode: "onChange",
   });
 
   async function confirmar(dados: GerarForm) {
     clearErrors("root");
     try {
-      const id = await gerarMinuta(dados);
+      const id = await gerarMinuta(dados, anterior);
       onGerada(id);
     } catch (error) {
       setError("root", { message: mensagemDaFalha(error).message });
@@ -115,19 +138,32 @@ function GerarMinutaForm({
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </div>
-          <RHFSelect
-            control={control}
-            name="categoria"
-            label="Categoria"
-            errors={errors}
-            disabled={isSubmitting}
-          >
-            {categorias.map((categoria) => (
-              <MenuItem key={categoria.value} value={categoria.value}>
-                {categoria.label}
-              </MenuItem>
+          <p className="text-sm">
+            Inclui as semanas cuja segunda-feira está entre as datas. Deixe os
+            filtros em branco para incluir todas as opções.
+          </p>
+          <fieldset disabled={isSubmitting}>
+            <legend>Categorias</legend>
+            {categorias.slice(1).map((c) => (
+              <label key={c.value} className="block text-sm py-1">
+                <input
+                  type="checkbox"
+                  {...register("categorias")}
+                  value={c.value}
+                />{" "}
+                {c.label}
+              </label>
             ))}
-          </RHFSelect>
+          </fieldset>
+          <fieldset disabled={isSubmitting}>
+            <legend>Situações da fila e da distribuição atual</legend>
+            {situacoes.map((c) => (
+              <label key={c} className="block text-sm py-1">
+                <input type="checkbox" {...register("situacoes")} value={c} />{" "}
+                {c.replaceAll("_", " ").toLowerCase()}
+              </label>
+            ))}
+          </fieldset>
         </DialogContent>
         <DialogActions
           sx={{

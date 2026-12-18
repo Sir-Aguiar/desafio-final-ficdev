@@ -9,12 +9,20 @@ export const categorias = [
 
 const dataIso = /^\d{4}-\d{2}-\d{2}$/;
 
+export const situacoes = [
+  "RECEBIDO",
+  "EM_TRIAGEM",
+  "EM_ANALISE",
+  "AGUARDANDO_COMPLEMENTO",
+  "ERRO_PROCESSAMENTO",
+  "EM_REVISAO",
+  "EM_CORRECAO",
+  "APROVADO",
+  "RESPONDIDO",
+  "ENCERRADO",
+];
 function hoje() {
-  // Data local do navegador no formato do campo de data (aaaa-mm-dd).
-  const agora = new Date();
-  const mes = String(agora.getMonth() + 1).padStart(2, "0");
-  const dia = String(agora.getDate()).padStart(2, "0");
-  return `${agora.getFullYear()}-${mes}-${dia}`;
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
 }
 
 export const gerarSchema = z
@@ -27,7 +35,8 @@ export const gerarSchema = z
       .string()
       .min(1, "Informe a data de fim.")
       .regex(dataIso, "Informe uma data válida."),
-    categoria: z.enum(["TODAS", "ORIENTACOES", "SOLICITACOES", "MANIFESTACOES"]),
+    categorias: z.array(z.string()),
+    situacoes: z.array(z.string()),
   })
   .superRefine((dados, ctx) => {
     if (!dataIso.test(dados.inicio) || !dataIso.test(dados.fim)) return;
@@ -49,8 +58,14 @@ export const gerarSchema = z
 
 export type GerarForm = z.infer<typeof gerarSchema>;
 
-export const valoresIniciais: GerarForm = {
-  inicio: "",
-  fim: "",
-  categoria: "TODAS",
-};
+export function valoresIniciais(): GerarForm {
+  const [ano, mes] = hoje().split("-").map(Number);
+  const dia = (n: number) =>
+    new Date(Date.UTC(ano, mes - 2, n)).toISOString().slice(0, 10);
+  return {
+    inicio: dia(1),
+    fim: new Date(Date.UTC(ano, mes - 1, 0)).toISOString().slice(0, 10),
+    categorias: [],
+    situacoes: [],
+  };
+}
