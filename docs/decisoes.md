@@ -137,4 +137,19 @@ A consulta por número de protocolo devolve a situação MAIS o texto da respost
 ### Reversão da decisão "sem CPF" (Parte 11, 18/12/2026)
 As decisões antigas "sem CPF" (Parte 2, seção 6 e P-21 do backlog) ficam revertidas apenas para o identificador do titular, que passa a ser o CPF (cifrado, com hash HMAC para busca). Atendimento anônimo continua sem CPF. docs/ficha-contexto.md deve ser atualizada quando a fatia 1 da Parte 11 for implementada.
 
-> **Adiada (decisão do usuário, 18/12/2026):** a Parte 11 (CPF nos fluxos e aba LGPD) fica de lado por enquanto. Nenhuma implementação foi iniciada; os requisitos (Parte 11) e o backlog (F-100 a F-117) ficam registrados para retomada futura. Vale o que existia antes.
+
+## Parte 11 retomada (decisões do usuário, 18/12/2026)
+
+
+- A Parte 11 voltou ao escopo. Vale o que está em "CPF nos fluxos e aba LGPD (Parte 11)" mais as decisões abaixo.
+- CPF em todas as solicitações (SES01, SES04, SES05, SES06, SES08) e nas manifestações identificadas, além de consulta e complemento. Denúncia nunca pede CPF, nem a identificada.
+- O CPF nunca vai à IA. A coleta e a validação são por regra fixa (n8n e backend). O texto do cidadão é mascarado (`[CPF]`, formatado ou só dígitos) antes de qualquer chamada à OpenAI, por extensão do filtro que já mascara e-mails e números longos. O CPF fica fora de log, da trilha do Replay e de prompts.
+- Um teste automatizado prova que nenhuma chamada à OpenAI leva o CPF.
+- CPF cifrado em repouso, com hash HMAC para busca.
+- SES04 (consulta especializada): nome, CPF, encaminhamento ANEXADO (de generalista ou de outro médico), depois a verificação de viabilidade. O encaminhamento passa a ser exigido antes do pré-veredito; a pergunta sim/não/não sei sai da SES04 e permanece em SES05, SES06 e SES08.
+- Decisão do PO sobre conflito: na SES04, sem anexo o pré-veredito fica RETIDO ("aguardando documento de encaminhamento") e o item não é aprovável como Viável. Isto especializa a regra "pré-veredito sempre gerado" (Parte 9, F-59), que continua valendo nos demais cenários.
+- Decisão do PO sobre conflito: consulta e complemento de processos novos passam a exigir protocolo + CPF; resposta idêntica para protocolo inexistente e CPF diferente. Isto ALTERA a decisão M1 ("só por protocolo") apenas para processos identificados novos. Processos antigos sem CPF continuam só por protocolo.
+- Decisão do PO sobre conflito: recusa do CPF mantém o fluxo anônimo e só informativo (D2); na SES04 isto significa orientação sem solicitação registrada.
+- Decisão do PO sobre conflito: o `api_outbox.payload` do WF-05 não guarda CPF em claro.
+- Aba LGPD: valem os padrões já registrados (qualquer gestor logado, confirmação digitada, auditoria sem CPF, o titular pede ao gestor, antigos sem CPF não são achados).
+- Ordem: fatia 1A (CPF, mascaramento, teste da OpenAI), 1B (SES04 com anexo, consulta com CPF), depois a aba LGPD. Tudo em `develop`; `master` fora.

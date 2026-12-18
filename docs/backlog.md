@@ -2382,4 +2382,130 @@ Vale a Definição de Pronto geral (código revisado, testes passando, critério
 - Perfumarias de interface (D10): foco em funcionar primeiro.
 - Dúvida pendente única: nenhuma bloqueante. Ponto a confirmar quando o dev abrir F-117: se a limpeza do `chatbot_hml` é feita por rota do backend com conexão ao schema do n8n ou por workflow n8n; decisão técnica do dev, não de escopo.
 
-> **Adiada (18/12/2026):** Parte 11 (F-100 a F-117) fora do escopo atual, por decisão do usuário.
+
+# Backlog Parte 11 RETOMADA (18/12/2026)
+
+
+## Revisão das decisões (prevalece)
+
+- D1 revisada: CPF em todas as solicitações, manifestações identificadas, consulta e complemento. Denúncia (anônima ou identificada) NUNCA pede CPF.
+- D2 mantida: recusa do CPF segue como anônimo, só informativo (dúvida 1 do requisito).
+- Novo D11: CPF por regra fixa, sem IA; mascarado como `[CPF]` antes de qualquer OpenAI; teste automatizado prova a ausência.
+- Novo D12: SES04 exige encaminhamento ANEXADO antes do pré-veredito. Ordem: nome, CPF, anexo, viabilidade.
+- D4, D5 a D10 valem como estão.
+
+## Revisão das histórias existentes
+
+| Hist. | Mudança | Prioridade |
+| --- | --- | --- |
+| F-100, F-101 | Sem mudança. | Must |
+| F-102 | Acrescenta: `cpf` rejeitado também em denúncia identificada. Backend nunca ecoa CPF. | Must |
+| F-103 | Estado determinístico (F-120). Denúncia nunca entra. Comportamento igual em WhatsApp e Streamlit. Pede CPF em SES01, SES04, SES05, SES06, SES08 e manifestação identificada. | Must |
+| F-104 | Mantida; altera a decisão M1 (registrar em `decisoes.md`). | Must |
+| F-105 | Dividida: mascaramento passa para F-118; teste da OpenAI para F-119. F-105 fica com "fora de log, replay, auditoria, URL, exportação e máscara na UI". | Must |
+| F-106 a F-110 | Sem mudança (fatia 3 do desenho, aba LGPD). F-107 inclui o anexo de encaminhamento na prévia. | Must |
+| F-111 a F-113 | Sem mudança. | Must |
+| F-114, F-115 | Sem mudança. | Should |
+| F-116 | Sobe para Must e passa para a fatia 1B: salvar dados de execução do n8n desligado nos nós com CPF. Poda e revisão completa de logs seguem Could. | Must (parte) |
+| F-117 | Contrato inclui: nome do campo, código de erro, estado "aguardando CPF", e a regra de que `api_outbox.payload` carrega só `titularRef`/máscara. | Must |
+
+## Histórias novas
+
+### F-118 Mascaramento de CPF antes de qualquer OpenAI (Must)
+Como encarregado de segurança, quero que todo texto seja mascarado antes de ir à OpenAI, para que o CPF nunca chegue ao provedor.
+- Dado texto com CPF formatado, só dígitos ou com espaços/hífen, então vira `[CPF]` (CA-CR-01).
+- Vale no backend (`modules/ia/mascarar.ts`) e no nó equivalente do n8n (WF-01, WF-02, WF-06). Mesma tabela de casos nos dois.
+- E-mails e números de 7 dígitos ou mais continuam mascarados como hoje (sem regressão).
+- Falso positivo: número de protocolo e telefone de 11 dígitos com DDD não podem virar `[CPF]` se não passarem na validação dos dígitos; o telefone já é mascarado pela regra de números longos.
+- O texto gravado (relato) também sai mascarado.
+Dependências: F-101.
+
+### F-119 Teste automatizado: nenhuma chamada à OpenAI leva o CPF (Must)
+Como time, quero prova automática, para que ninguém reintroduza o vazamento.
+- Dado CPF fictício válido digitado na etapa e em texto livre, em todos os fluxos, então o teste intercepta cada chamada de saída à OpenAI (backend e workflows com a OpenAI simulada) e falha se achar os 11 dígitos em qualquer formato (CA-CR-02).
+- O teste falha se existir ponto de chamada à OpenAI fora da lista interceptada (detecção por varredura do código e dos JSON de workflow).
+- Roda no `package.json` de teste padrão, sem OpenAI real.
+Dependências: F-118, F-120, F-103.
+
+### F-120 Etapa "pedir CPF" por regra fixa, sem IA (Must)
+Como sistema, quero ler o CPF só por regra, para que nenhum modelo veja o número.
+- Dado o estado "aguardando CPF", então a mensagem é validada por código e não passa por OpenAI, agente nem RAG (CA-CR-03).
+- Dado CPF inválido, 3 tentativas e saída (seguir anônimo ou voltar) conforme F-103.
+- O CPF é descartado do estado da sessão depois de enviado ao backend; fica só `titularRef`/máscara.
+- Sessão aberta antes da mudança cai em estado válido (RG-CR-05).
+Dependências: F-101, F-102, F-117.
+
+### F-121 SES04: encaminhamento anexado antes do pré-veredito (Must)
+Como cidadão, quero enviar meu encaminhamento médico em arquivo, para que a viabilidade seja verificada com o documento.
+- Dado SES04, então a ordem é nome, CPF, dados, anexo, viabilidade (CA-CR-07).
+- Dada a ausência de anexo, então pré-veredito RETIDO com motivo "aguardando documento de encaminhamento" e item não aprovável como Viável (CA-CR-05).
+- Dado PDF ou imagem enviado (de generalista ou de outro médico), então o pré-veredito é gerado e a ficha mostra "Encaminhamento anexado: sim" (CA-CR-06).
+- A pergunta sim/não/não sei sai da SES04; SES05, SES06 e SES08 intactas (CA-CR-08).
+- Cidadão sem o documento recebe a explicação e o caminho do complemento por protocolo + CPF.
+- Gestor vê aviso "sem encaminhamento" no detalhe.
+Dependências: F-100, F-102, F-103, F-09, F-49 (anexos). Conflita com F-59 (resolvido: retido na SES04).
+
+### F-122 Denúncia sem CPF em qualquer caminho (Must)
+Como cidadão denunciante, quero nunca ser perguntado pelo CPF, para preservar meu sigilo.
+- Dada denúncia anônima ou identificada, então nenhum passo pede CPF (CA-CR-04).
+- Dada manifestação identificada que vira denúncia, então o CPF informado antes não é ligado ao processo da denúncia (RF-CR-07).
+Dependências: F-103.
+
+### F-123 CPF fora de execuções do n8n e do histórico do Streamlit (Must)
+Como encarregado, quero fechar os dois lugares fáceis de esquecer, para o CPF não ficar em execução salva nem no navegador.
+- Dado fluxo completo, então a varredura de execuções salvas do n8n, `api_outbox`, `chat_sessions`, `processed_messages` e `localStorage` do Streamlit não acha os 11 dígitos (CA-CR-09).
+Dependências: F-103, F-116 (parte Must).
+
+## Fatias (revisadas)
+
+| Fatia | Conteúdo | Histórias | Entrega |
+| --- | --- | --- | --- |
+| 1A | CPF, validação, coleta sem IA, mascaramento e teste da OpenAI | F-117, F-100, F-101, F-102, F-118, F-120, F-103, F-122, F-119, F-105 | Cidadão informa CPF, nada vai à IA, teste prova |
+| 1B | SES04 com anexo exigido, consulta com CPF, execução do n8n e Streamlit limpos | F-121, F-104, F-123, F-116 (parte) | Consulta especializada completa e consulta protegida |
+| 2 | Aba LGPD e apagamento do Postgres | F-106 a F-110 | Apagar CPF no Postgres com prévia e auditoria |
+| 3 | Redis, `chatbot_hml`, arquivos, lápide, relatório | F-111 a F-115 | Apagamento total e comprovado |
+
+MVP desta retomada = fatias 1A e 1B. A aba LGPD (2 e 3) só começa com 1A e 1B mescladas na `develop` e a regressão dos fluxos verde.
+
+## Priorização MoSCoW
+
+- Must: F-100 a F-110, F-111 a F-113, F-117 a F-123. Justificativa: CPF sem mascaramento nem prova é risco maior que o ganho.
+- Should: F-114, F-115. Justificativa: conforto de restauração e relatório; saem primeiro se faltar tempo.
+- Could: F-116 (poda completa, revisão total de logs), supressão de célula pequena no Superset.
+- Won't: ver "Fora".
+
+## Trilhas paralelas (um dev-sênior por worktree, arquivos disjuntos, dono único por arquivo)
+
+| Trilha | Dono de | Histórias | Depende de |
+| --- | --- | --- | --- |
+| T0 Dados | `backend/prisma/schema.prisma`, `backend/prisma/migrations/*`, fixtures novos | modelos de F-100, `cpfStatus`, `titularRef`, `PedidoApagamento`, `LapideApagamento` | nada, mergeia primeiro |
+| T1 Núcleo CPF | `backend/src/modules/titular/*`, `backend/src/modules/ia/mascarar.ts`, `env.*`, DTO e `ferramentas.controller` do recebimento, `docs/contrato-cpf.md` | F-100, F-101, F-102, F-118, F-105 (backend) | T0 |
+| T2 n8n | `n8n/workflows/WF-01..06.json`, `n8n/schema.sql` | F-103 (WhatsApp), F-120 (n8n), F-121 (n8n), F-104, F-123, F-116, F-112 | contrato F-117 |
+| T3 Streamlit | pasta do app Streamlit e seus testes | F-103 (web), F-120 (web), F-121 (web), F-104 (web), F-123 (localStorage) | contrato F-117 |
+| T4 Apagamento | `backend/src/modules/lgpd/*` | F-106 a F-111, F-113 a F-115 | T0, T1, fatia 1 |
+| T5 Painel | `frontend/src/**/lgpd/*` e menu; detalhe do item para o aviso de F-121 só com pedido a T7 | F-106 a F-110 (UI), F-115 | contrato de T4 |
+| T6 QA | testes transversais de varredura e de OpenAI (F-119), regressão, `docs/` | F-119, F-105 (varredura), F-123 | T1 a T3 |
+| T7 SES04 e conversa | `backend/src/modules/item/*` (inclui `item.ts`), `backend/src/modules/conversa/*`, regra de retenção do pré-veredito, aviso no detalhe | F-121 (backend), F-120 (máquina de estados no backend), F-122 | T1 (serviço Titular), T0 |
+
+Pontos de contato a fixar em F-117 antes de codar: webhook (T1 com T2/T3/T7), estado "aguardando CPF" e "aguardando encaminhamento" (T7 com T2/T3), API da aba (T4 com T5). T1 e T7 não editam o mesmo arquivo: T7 só consome `TitularService`; T1 só expõe o DTO.
+
+Ordem: F-117 e T0 em paralelo; depois T1; depois T2, T3, T7 em paralelo; T6 fecha; fatia 2 só então.
+
+## Riscos e regressão
+
+- Os do requisito, 11.24 (RG-CR-01 a 08).
+- Paralelismo: `item.ts` e `ferramentas.controller` são vizinhos de T1 e T7; contrato F-117 evita colisão.
+- n8n guarda dados de execução: F-123 é bloqueio para encerrar a fatia 1B.
+
+## Definição de Pronto desta retomada
+
+Definição de Pronto geral mais: teste F-119 verde; varredura CA-CR-09 verde; regressão WhatsApp e Streamlit verde; SES05, SES06 e SES08 sem mudança de comportamento; CPFs de teste fictícios; migração sobre dados antigos sem CPF; tudo em `develop`.
+
+## Fora e por quê
+
+- Denúncia com CPF: decisão do usuário.
+- Validação do conteúdo do encaminhamento (especialidade, assinatura, CRM): sem requisito e fora do escopo de triagem.
+- Pedido "tenho o encaminhamento" digitado como prova: não aceito.
+- Apagamento por protocolo para pedidos sem CPF: continua fora (D8).
+- Verificação de identidade do titular, autoatendimento, papel de encarregado: continuam fora (D4, D7).
+- Controle do histórico do WhatsApp e da Meta: fora do alcance do sistema.

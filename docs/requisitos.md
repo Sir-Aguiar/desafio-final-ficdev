@@ -2459,4 +2459,78 @@ Esforço em dias de dev, sem contar validação do DPO. Ordem sugerida: A, B, C,
 
 > **Decisão do usuário (18/12/2026), prevalece sobre os padrões da Parte 11:** qualquer gestor logado acessa a aba LGPD (sem papel novo "encarregado"); todos os fluxos não anônimos pedem o CPF e quem recusa segue como anônimo (só informativo); o titular pede ao gestor, sem autoatendimento no chat. Demais padrões (perguntas 1, 4 a 10) valem.
 
-> **Adiada (decisão do usuário, 18/12/2026):** a Parte 11 (CPF nos fluxos e aba LGPD) fica de lado por enquanto. Nenhuma implementação foi iniciada; os requisitos (Parte 11) e o backlog (F-100 a F-117) ficam registrados para retomada futura. Vale o que existia antes.
+
+# Parte 11 RETOMADA: CPF sem IA, mascaramento e anexo exigido na SES04 (18/12/2026)
+
+
+## 11.19 Decisões do usuário na retomada (prevalecem)
+
+1. CPF em TODAS as solicitações (SES01, SES04, SES05, SES06, SES08) e nas manifestações identificadas (reclamação, sugestão, elogio, solicitação de providências), além de consulta e complemento. Denúncia NUNCA pede CPF, nem a denúncia que o cidadão decide identificar.
+2. CPF nunca vai para a IA. Coleta e validação por regra fixa, sem IA.
+3. CPF fora de log, da trilha do Replay e de prompts. Cifrado em repouso, com hash HMAC para busca.
+4. Consulta especializada (SES04): nome, CPF, documento de encaminhamento ANEXADO (de generalista ou de outro médico), depois a verificação de viabilidade.
+5. Aba LGPD: apagar tudo de um CPF; o que não puder ser apagado fica anônimo. Valem os padrões de `docs/decisoes.md`: qualquer gestor logado; confirmação digitada; auditoria sem CPF; titular pede ao gestor; antigos sem CPF não são achados.
+6. Tudo em `develop`; `master` fora.
+
+## 11.20 Requisitos: CPF sem IA
+
+- RF-CR-01 A etapa "pedir CPF" é um estado determinístico da conversa. Enquanto a conversa estiver nesse estado, a mensagem do cidadão é lida só por regra fixa (validação de dígitos). Essa mensagem NÃO passa pelo WF-06 com OpenAI, pelo agente, pelo RAG nem por classificação de intenção por IA.
+- RF-CR-02 Validação (RF-CP-04) feita por código no backend e espelhada em nó de código do n8n e no Streamlit, com a mesma tabela de casos.
+- RF-CR-03 CPF digitado FORA da etapa (no relato, na dúvida, no medicamento, em qualquer texto livre) é mascarado como `[CPF]` antes de qualquer chamada à OpenAI e antes de gravar o texto. Cobre CPF formatado (`123.456.789-09`), só dígitos (`12345678909`) e variações com espaço ou hífen (`123 456 789 09`). Estende o filtro que hoje mascara e-mails e números de 7 dígitos ou mais (`backend/src/modules/ia/mascarar.ts` e o nó equivalente do WF-01/WF-06).
+- RF-CR-04 O mascaramento vale em TODO ponto que chama a OpenAI: backend (RAG, agente, sugestão) e n8n (WF-01, WF-02, WF-06). Ponto novo de chamada à OpenAI sem o filtro deve falhar no teste do item CA-CR-02.
+- RF-CR-05 CPF fora de: log do backend, n8n, proxy e Streamlit; trilha do Replay (só o evento "CPF informado: sim/recusado", sem valor); prompts; `EventoAuditoria`; `UsoOpenAi`; URL; execuções salvas do n8n; `localStorage` do Streamlit (a mensagem do cidadão com o CPF é exibida mascarada no histórico guardado).
+- RF-CR-06 Fluxo de gravação do CPF: o CPF viaja só do canal ao backend, em campo próprio do corpo da chamada, é cifrado e gravado como `Titular` (F-100). O restante do fluxo (n8n, `api_outbox`, `chat_sessions`, `processed_messages`) carrega só `titularRef` ou a máscara `***.456.789-**`, nunca o CPF completo.
+- RF-CR-07 Denúncia: a conversa nunca entra na etapa de CPF. Se o cidadão mudar de manifestação identificada para denúncia no meio, o CPF já informado NÃO é gravado no processo da denúncia (sem `titularRef`).
+
+## 11.21 Requisitos: SES04 com encaminhamento anexado
+
+Fluxo da consulta especializada, nesta ordem fixa:
+
+1. nome (contato), 2. CPF (RF-CR-01), 3. especialidade e demais dados já existentes, 4. documento de encaminhamento ANEXADO, 5. verificação de viabilidade (pré-veredito).
+
+- RF-CR-10 O encaminhamento é um anexo (imagem ou PDF, mesmos tipos e limites da Parte 4). Pode ser de médico generalista ou de qualquer outro médico. O sistema NÃO valida o conteúdo nem a especialidade do emissor; o OCR existente só alimenta a análise.
+- RF-CR-11 A pergunta "Você tem encaminhamento médico? (sim, não ou não sei)" deixa de existir na SES04 (`cenarios.consulta` em `backend/src/modules/item/item.ts`). SES05, SES06 e SES08 mantêm o sim/não/não sei.
+- RF-CR-12 O pré-veredito da SES04 só é gerado depois de existir ao menos 1 anexo de encaminhamento válido no processo. Isto especializa a regra "pré-veredito sempre gerado" (Parte 9, F-59): na SES04 sem encaminhamento o pré-veredito fica RETIDO com o motivo "aguardando documento de encaminhamento", e não gerado com bandeira.
+- RF-CR-13 Cidadão sem o documento na hora: o bot explica que o encaminhamento é necessário, que ele pode enviar depois pelo complemento com protocolo e CPF (RF-CP-08), e não inventa veredito. Não aceita "sim" digitado como prova.
+- RF-CR-14 A minuta e a ficha deixam de dizer "Tem encaminhamento médico: Sim/Não" na SES04; passam a mostrar "Encaminhamento anexado: sim" (ou "pendente"), derivado da existência do anexo, não de resposta do cidadão.
+- RF-CR-15 O gestor vê no detalhe do item o aviso "sem encaminhamento" enquanto o pré-veredito estiver retido, e o item não pode ser aprovado como "Viável" nesse estado.
+- RF-CR-16 Anexo do encaminhamento segue Parte 4 (guarda, auditoria de acesso, retenção) e entra no apagamento da aba LGPD (F-113).
+
+## 11.22 Conflitos com o existente e regras de convivência
+
+- RN-CR-01 Manifestação anônima x identificada: anônima e denúncia não pedem CPF. Recusa do CPF (decisão D2 anterior) faz o fluxo seguir ANÔNIMO e só informativo. Na SES04 isso significa que sem CPF não há solicitação registrada (só orientação). Mantém o padrão anterior; ver dúvida 1.
+- RN-CR-02 Consulta por protocolo (decisão M1: situação mais texto aprovado, só por protocolo) muda para protocolo + CPF nos processos identificados novos. Processos antigos sem CPF continuam só por protocolo. É uma ALTERAÇÃO da M1 e fica registrada em `docs/decisoes.md`.
+- RN-CR-03 WF-05 reenvia ao backend com `Idempotency-Key` e guarda `api_outbox.payload`. Hoje o payload carregaria o CPF. O payload NÃO pode guardar o CPF em claro.
+- RN-CR-04 A mensagem com o CPF fica no histórico do WhatsApp do cidadão e no provedor da Meta; o sistema não controla isso. O bot orienta a não enviar CPF em texto livre fora da etapa e nunca repete o número completo.
+- RN-CR-05 Streamlit guarda o histórico no `localStorage` (F-45). O histórico guardado usa a mensagem mascarada.
+- RN-CR-06 RN-CP-10 e CB-CP-08 (denúncia sigilosa com titular) ficam obsoletas: denúncia não tem titular. Dados do denunciante identificado (nome, telefone) seguem a Parte 4 e NÃO são achados pela aba LGPD por CPF.
+
+## 11.23 Critérios de aceite (dados fictícios, CPF fictício válido, `OpenAI` simulada)
+
+- CA-CR-01 Mascaramento: dado texto com `123.456.789-09`, `12345678909` e `123 456 789 09` em relato, medicamento e dúvida, quando segue à OpenAI simulada, então o corpo recebido contém `[CPF]` e nenhum dos 11 dígitos; o texto gravado também.
+- CA-CR-02 Teste automatizado que prova a ausência: um teste intercepta TODA chamada de saída à OpenAI (cliente do backend e as chamadas HTTP dos workflows n8n executadas com a OpenAI simulada) em todos os fluxos (solicitação, manifestação, consulta, complemento, dúvida) com CPF fictício digitado na etapa e em texto livre. O teste falha se qualquer corpo contiver os 11 dígitos, formatado ou não. Também falha se existir ponto de chamada à OpenAI fora da lista interceptada.
+- CA-CR-03 Dada a etapa "pedir CPF", quando o cidadão envia o CPF, então nenhuma chamada à OpenAI ocorre nesse turno.
+- CA-CR-04 Dada denúncia (anônima ou identificada), então nenhum passo pede CPF e nenhuma coluna de CPF é preenchida.
+- CA-CR-05 Dada SES04 sem anexo, quando o cidadão responde "tenho encaminhamento" em texto, então o pré-veredito não é gerado e o motivo é "aguardando documento de encaminhamento".
+- CA-CR-06 Dada SES04 com PDF ou imagem anexado, então o pré-veredito é gerado e a ficha mostra "Encaminhamento anexado: sim".
+- CA-CR-07 Dado SES04, então a ordem observada é nome, CPF, anexo, viabilidade; o anexo nunca é pedido antes do CPF.
+- CA-CR-08 Dado SES05, SES06 e SES08, então a pergunta sim/não/não sei permanece e nada muda no pré-veredito.
+- CA-CR-09 Dado varredura de logs do backend, n8n e proxy, trilha do Replay, `EventoAuditoria`, `UsoOpenAi`, `api_outbox`, `chat_sessions`, `processed_messages`, execuções salvas do n8n e `localStorage` do Streamlit depois de um fluxo completo, então nenhum contém os 11 dígitos.
+- CA-CR-10 Dada consulta com protocolo de processo novo e CPF diferente, então a resposta é idêntica à de protocolo inexistente; processo antigo sem CPF continua consultável só por protocolo.
+- CA-CR-11 Dado CPF em claro no banco, então só a coluna cifrada de `Titular` o guarda; o hash HMAC permite achá-lo e nenhuma outra tabela contém o número.
+
+## 11.24 Riscos de regressão
+
+- RG-CR-01 (alto) `item.ts`/`cenarios.consulta`, `montarMinuta` e a ficha PDF dependem de `indicacao`; testes e snapshots da SES04 quebram. A Parte 9 (pré-veredito sempre gerado) conflita no caso SES04; resolvido por RF-CR-12.
+- RG-CR-02 (alto) n8n guarda dados de execução por padrão: a mensagem com o CPF fica em execução salva. Exige desligar o salvamento nos workflows ou nós afetados (F-116 sobe de prioridade).
+- RG-CR-03 (alto) WF-06 usa OpenAI sobre o texto do turno: sem o desvio determinístico (RF-CR-01) o CPF chegaria ao modelo se mascarado só depois.
+- RG-CR-04 (médio) Paridade WhatsApp x Streamlit x `conversa.ts`: a máquina de estados existe em mais de um lugar; a nova etapa entra nos dois canais ao mesmo tempo.
+- RG-CR-05 (médio) Fluxo de complemento (F-68) passa a exigir CPF; sessões abertas de antes da mudança precisam cair em estado válido.
+- RG-CR-06 (médio) Consulta por protocolo + CPF altera M1 e os testes de F-24/F-35 (consulta web "sem limite").
+- RG-CR-07 (médio) Anexo antes do registro: se hoje o anexo só é aceito com protocolo existente (F-09, F-49), o encaminhamento exige ordem registrar -> anexar -> liberar pré-veredito; o dev define o COMO, o escopo exige o resultado de RF-CR-12.
+- RG-CR-08 (baixo) Replay (Parte 10): o novo passo "CPF informado" precisa entrar no catálogo de nós (F-94) sem valor.
+
+## 11.25 Dúvidas realmente abertas (só as que mudam o desenho)
+
+1. Cidadão da SES04 que recusa o CPF: segue só informativo (padrão D2, adotado) ou o gestor deve receber o pedido sem CPF? Padrão: só informativo.
+2. Pré-veredito da SES04 sem anexo: retido (adotado em RF-CR-12) ou gerado com bandeira como nas demais (Parte 9)? Padrão: retido.
