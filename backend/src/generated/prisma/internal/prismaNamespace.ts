@@ -2110,7 +2110,16 @@ export const ConteudoProcessoScalarFieldEnum = {
   contatoNome: 'contatoNome',
   contatoTelefone: 'contatoTelefone',
   veredito: 'veredito',
-  vereditoJustificativa: 'vereditoJustificativa'
+  vereditoJustificativa: 'vereditoJustificativa',
+  preVereditoTentativas: 'preVereditoTentativas',
+  preVereditoProximaEm: 'preVereditoProximaEm',
+  preVereditoErro: 'preVereditoErro',
+  vereditoAnalise: 'vereditoAnalise',
+  vereditoConfirmado: 'vereditoConfirmado',
+  vereditoConfirmadoPor: 'vereditoConfirmadoPor',
+  vereditoConfirmadoEm: 'vereditoConfirmadoEm',
+  vereditoConfirmadoFrase: 'vereditoConfirmadoFrase',
+  vereditoConfirmadoSobre: 'vereditoConfirmadoSobre'
 } as const
 
 export type ConteudoProcessoScalarFieldEnum = (typeof ConteudoProcessoScalarFieldEnum)[keyof typeof ConteudoProcessoScalarFieldEnum]
@@ -2303,7 +2312,8 @@ export const EventoAuditoriaScalarFieldEnum = {
   fontes: 'fontes',
   modelo: 'modelo',
   codigoErro: 'codigoErro',
-  decisao: 'decisao'
+  decisao: 'decisao',
+  detalhe: 'detalhe'
 } as const
 
 export type EventoAuditoriaScalarFieldEnum = (typeof EventoAuditoriaScalarFieldEnum)[keyof typeof EventoAuditoriaScalarFieldEnum]

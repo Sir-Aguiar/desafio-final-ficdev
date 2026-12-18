@@ -585,4 +585,50 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
     expect(versoes[0]?.dicionario?.pre_veredito?.sugestao).toBeDefined();
     expect(versoes.length).toBeGreaterThanOrEqual(3);
   });
+  it('grava o rascunho da IA como versão 1 e não o publica antes da aprovação', async () => {
+    rag.buscar.mockReset();
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    const sol = await novoItem({ solicitacao: true });
+    const den = await novoItem({ tipo: 'Denúncia' });
+    const outra = await novoItem({ tipo: 'Reclamação' });
+    for (const x of [sol, den, outra]) {
+      expect((await itens.versoesMinuta(x.id))[0]?.origem).toBeNull();
+    }
+    await pre.reprocessar(50);
+    for (const x of [sol, den, outra]) {
+      const versoes = await itens.versoesMinuta(x.id);
+      expect(versoes).toHaveLength(1);
+      expect(versoes[0]?.origem).toBe('IA');
+      const d = await itens.detalhar(x.id);
+      expect(d.textoResposta).toContain('<p>');
+      expect(d.versoes[0]?.dicionario?.minuta_resposta).toBe(d.textoResposta);
+      // Só a versão aprovada chega ao cidadão.
+      expect(
+        (await itens.consultar(x.protocolo, x.dados.sessaoRef))
+          ?.minuta_resposta ?? null,
+      ).toBeNull();
+    }
+    // Denúncia e manifestação: modelo fixo, sem relato nem sugestão.
+    expect((await itens.detalhar(den.id)).textoResposta).toBe(
+      (await itens.detalhar(outra.id)).textoResposta,
+    );
+    expect((await itens.detalhar(den.id)).textoResposta).not.toContain(
+      'Relato sintético',
+    );
+    // "Voltar ao original" passa a existir; a edição do gestor não é sobrescrita.
+    const editada = await itens.salvarMinuta(
+      sol.id,
+      (await itens.detalhar(sol.id)).versao,
+      '<p>Texto do gestor.</p>',
+      sol.autor,
+    );
+    const volta = await itens.restaurarOriginal(
+      sol.id,
+      editada.itemVersao,
+      sol.autor,
+    );
+    expect(volta.conteudo).toContain('Recebemos a sua solicitação');
+    await pre.reprocessar(50);
+    expect((await itens.detalhar(sol.id)).textoResposta).toBe(volta.conteudo);
+  });
 });
