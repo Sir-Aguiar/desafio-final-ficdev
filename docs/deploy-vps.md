@@ -221,7 +221,7 @@ O chat de `/atendimento/conversa` é um serviço Streamlit (`chat-streamlit` no 
    ```
 
    Em Caddy, `reverse_proxy 127.0.0.1:3000` já repassa websocket; falta só `header_up X-Real-IP {remote_host}` e o limite de corpo (`request_body { max_size 55MB }`).
-2. **IP real.** `X-Real-IP` com o IP da conexão, **sobrescrevendo** o que o cliente mandar (o exemplo acima faz isso). Sem ele, o backend vê o IP do contêiner e o limite por IP vale para todos juntos.
+2. **IP real.** `X-Real-IP` com o IP da conexão, **sobrescrevendo** o que o cliente mandar (o exemplo acima faz isso). Sem ele, o backend vê o IP do contêiner e o limite por IP vale para todos juntos. O proxy não pode apenas acrescentar a `X-Forwarded-For`: o cliente poderia forjar o primeiro valor. O backend registra um aviso nos logs na primeira mensagem do chat web que chega sem `X-Cidadao-IP` (`IpCidadao`); procure por ele ao subir a stack.
 3. **Upload de anexo.** O teto do chat é 50 MB: `client_max_body_size` (nginx) ou equivalente precisa deixar passar pelo menos 55 MB.
 
 O proxy não deve acrescentar `X-Frame-Options: DENY` nem `Content-Security-Policy` próprios às rotas `/chat/` (o Streamlit já envia `frame-ancestors 'self'`).

@@ -285,16 +285,17 @@ export class ConversaService {
   }
 
   /**
-   * Motor da transcrição de um áudio. A OpenAI só entra quando o contexto é
-   * inequivocamente de outro assunto: menu, dúvida, consulta de protocolo ou
-   * coleta de solicitação. Denúncia, primeira mensagem, "algo mais" e passos do
-   * n8n que podem levar a denúncia usam o Whisper local, que não sai da infraestrutura.
+   * Motor da transcrição de um áudio. A OpenAI só entra no passo de dúvida (assunto
+   * já escolhido, texto sem dados pessoais). Em todos os outros passos (menu,
+   * protocolo, coleta de nome e telefone, denúncia, primeira mensagem) o áudio
+   * ainda não passou por filtro nenhum e fica no Whisper local.
    */
   async motorDeAudio(sessaoRef: string): Promise<'LOCAL' | 'OPENAI'> {
     const conversa = await this.conversaVigente(sessaoRef);
-    if (!conversa || conversa.tipo === TIPO_DENUNCIA) return 'LOCAL';
-    if (conversa.fluxo === 'solicitacao') return 'OPENAI';
-    return ['menu', 'duvida', 'protocolo'].includes(conversa.passo)
+    return conversa &&
+      conversa.tipo !== TIPO_DENUNCIA &&
+      conversa.fluxo !== 'solicitacao' &&
+      conversa.passo === 'duvida'
       ? 'OPENAI'
       : 'LOCAL';
   }

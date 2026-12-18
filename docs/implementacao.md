@@ -676,6 +676,9 @@ Leitura: 10 conversas de texto cabem folgadas na meta de ~300 MB. Um upload de 5
 
 ## Parte 8: áudio no chatbot (17/12/2026)
 
+**Correções do QA, ciclo 1:** QA-P8-01 (`motorDeAudio`: OpenAI só no passo de dúvida; testes por passo); QA-P8-02 (duração desconhecida recusada no áudio, `audio.py`, e no vídeo, `anexo.service`, que agora também recusa se o Python não responde; xfail removido); QA-P7-01 (aviso no log do backend na primeira mensagem sem `X-Cidadao-IP`, exigência em `docs/deploy-vps.md`); gravação que falhou não é reenviada (`file_id`); `max_completion_tokens` do modo JSON 500 para 900; `__pycache__` fora do índice e no `.gitignore`. QA-P7-02 e P7-04 seguem como estão.
+
+
 - **Backend:** `audio.service`, `transcricao.service` (OpenAI), `backend-python/audio.py` (`/audio/duracao`, `/audio/transcrever`, `/midia/duracao`) e as specs já estavam no wip e passam; `POST /chatbot/web/audio`, áudio do WhatsApp, `motorDeAudio`, `env.schema`, `compose.yaml` e `.env.example` conferidos. 5 minutos checados na entrada: áudio (Python) e vídeo (`anexo.service`, F-49) nos dois canais.
 - **Textos:** `TEXTO_ANEXOS`, `CIENCIA_DENUNCIA`, `AVISOS_ANEXO.denuncia` (`conversa.ts`, `anexo-avisos.ts`), WF-06 e `docs/backlog.md` dizem quando o áudio vai à OpenAI e que em denúncia nunca vai. Spec `conversa.n8n.spec.ts` garante paridade WF-06 x serviço.
 - **n8n:** WF-06 (aviso) e WF-01 (tipos de áudio aceitos na normalização de teste: mp4, webm, wav). WF-02 não muda. Reimportar WF-01 e WF-06 no n8n.

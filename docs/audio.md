@@ -4,6 +4,7 @@ O áudio vira mensagem de texto e segue o mesmo fluxo do texto digitado. A respo
 
 ## Limites e formatos
 - Até 5 minutos e 50 MB. Formatos: ogg/opus, mp3, m4a, webm, wav. O tipo é conferido pelo conteúdo (cabeçalho), não pelo nome.
+- Duração desconhecida (ffprobe sem valor) é recusada no áudio e no vídeo, e vídeo sem resposta do backend-python também (falha fechada, QA-P8-02).
 - Duração conferida na entrada pelo backend-python (`POST /audio/duracao` e `/audio/transcrever`, `ffprobe`). Vídeo anexado também é recusado acima de 5 minutos (`POST /midia/duracao`, F-49).
 - Teto de 25 MB no caminho da OpenAI (limite do provedor): acima disso o aviso pede um áudio menor.
 - No máximo 4 transcrições simultâneas no backend e 4 no Python; acima disso: "Estou com muitos áudios agora".
@@ -12,8 +13,10 @@ O áudio vira mensagem de texto e segue o mesmo fluxo do texto digitado. A respo
 | Contexto da conversa | Motor | O áudio sai da infraestrutura? |
 | --- | --- | --- |
 | Denúncia em andamento | Whisper local (backend-python) | Não. Fica guardado como evidência. |
-| Primeira mensagem, "algo mais", passos que podem levar a denúncia, contexto incerto | Whisper local | Não. Apagado depois de lido, salvo denúncia. |
-| Menu, dúvida, consulta de protocolo, coleta de solicitação | OpenAI (`OPENAI_TRANSCRICAO_MODELO`) | Sim, só o áudio, para transcrever. Apagado depois. |
+| Qualquer passo que não seja o de dúvida (menu, protocolo, coleta, primeira mensagem, "algo mais") | Whisper local | Não. Apagado depois de lido, salvo denúncia. |
+| Passo de dúvida (assunto já escolhido, fora de denúncia e de solicitação) | OpenAI (`OPENAI_TRANSCRICAO_MODELO`) | Sim, só o áudio, para transcrever. Apagado depois. |
+
+Menu, protocolo, coleta de nome e telefone e qualquer outro passo usam o Whisper local, porque o áudio ainda não passou por filtro de denúncia ou de dado pessoal (QA-P8-01). Resíduo aceito: quem fala uma denúncia já no passo de dúvida tem o áudio enviado à OpenAI; o texto transcrito segue o fluxo normal, que detecta a denúncia.
 
 Decisão em `motorDeAudio` (`conversa.service.ts`). Nunca nome, telefone ou protocolo vão junto.
 

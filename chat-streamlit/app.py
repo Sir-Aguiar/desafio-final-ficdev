@@ -168,10 +168,15 @@ for posicao, mensagem in enumerate(estado.mensagens):
 with st.expander("Gravar um áudio"):
     st.caption(AVISO_AUDIO)
     gravacao = st.audio_input("Fale sua mensagem", key=f"gravacao_{estado.get('gravacoes', 0)}")
-    if gravacao is not None and enviar_voz(gravacao):
-        # Troca a chave do widget: a gravação enviada não é reenviada no próximo ciclo.
-        estado.gravacoes = estado.get("gravacoes", 0) + 1
-        st.rerun()
+    if gravacao is not None and gravacao.file_id != estado.get("gravacao_tentada"):
+        # Uma tentativa por gravação, mesmo se falhar: a falha não se repete a cada interação.
+        estado.gravacao_tentada = gravacao.file_id
+        if enviar_voz(gravacao):
+            # Troca a chave do widget: a gravação enviada não aparece mais.
+            estado.gravacoes = estado.get("gravacoes", 0) + 1
+            st.rerun()
+        else:
+            st.caption("Não foi enviado. Grave de novo ou escreva em texto.")
 
 entrada = st.chat_input("Escreva sua mensagem", accept_file=True, file_type=logica.EXTENSOES)
 if entrada:

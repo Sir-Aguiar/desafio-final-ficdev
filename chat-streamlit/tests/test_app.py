@@ -28,6 +28,7 @@ class Entrada:
 class Arquivo:
     def __init__(self, tipo="image/png", conteudo=b"\x89PNG", tamanho=None):
         self.type = tipo
+        self.file_id = "arquivo-1"
         self._conteudo = conteudo
         self.size = tamanho if tamanho is not None else len(conteudo)
 
@@ -74,6 +75,16 @@ class App(unittest.TestCase):
             at.run()
         audio.assert_called_once()
         anexo.assert_not_called()
+
+    def test_gravacao_que_falhou_nao_e_reenviada_a_cada_interacao(self):
+        gravacao = Arquivo("audio/wav", b"RIFF")
+        falha = cliente.Falha(cliente.FALHA_AUDIO)
+        with tela(), digitar(None, None), gravar(gravacao, gravacao), mock.patch(
+            "cliente.enviar_audio", side_effect=falha
+        ) as enviar:
+            at = abrir()
+            at.run()
+        self.assertEqual(enviar.call_count, 1)
 
     def test_audio_nao_entendido_nao_vira_mensagem_do_cidadao(self):
         with tela(), digitar(None), gravar(None, Arquivo("audio/wav", b"RIFF")), mock.patch(

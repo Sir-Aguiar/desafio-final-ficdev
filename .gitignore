@@ -3,4 +3,5 @@
 !/.env.example
 /backups/
 .env
-*.env
+*.env__pycache__/
+*.pyc

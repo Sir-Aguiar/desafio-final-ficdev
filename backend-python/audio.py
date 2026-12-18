@@ -68,6 +68,9 @@ async def _tratar(request: Request, transcrever: bool, exigir_audio: bool = True
             try:
                 await _gravar(request, arquivo)
                 segundos = await asyncio.to_thread(ferramentas.duracao, arquivo, PRAZO_SONDA_S, exigir_audio)
+                if segundos is None and exigir_audio:
+                    # Duração desconhecida (ffprobe N/A): não dá para garantir os 5 minutos.
+                    raise ErroMidia("ARQUIVO_INVALIDO")
                 if segundos is not None and segundos > LIMITE_DURACAO_S:
                     return _erro("LONGO", 422)
                 if not transcrever:

@@ -205,9 +205,13 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
       await rm(temporario, { force: true });
       return { ok: false, motivo: 'TIPO' };
     }
-    if (categoria === 'VIDEO' && (await this.passaDeCincoMinutos(temporario))) {
-      await rm(temporario, { force: true });
-      return { ok: false, motivo: 'LONGO' };
+    if (categoria === 'VIDEO') {
+      const segundos = await this.duracaoEmSegundos(temporario);
+      // Duração desconhecida ou Python fora do ar: não verificado, recusa.
+      if (segundos === undefined || segundos > 300) {
+        await rm(temporario, { force: true });
+        return { ok: false, motivo: segundos === undefined ? 'TIPO' : 'LONGO' };
+      }
     }
     const id = randomUUID();
     const chaveArquivo = `${id}.${real.extensao}`;
@@ -240,14 +244,11 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
     return { ok: true, duplicado: false };
   }
 
-  /**
-   * Vídeo de mais de 5 minutos é recusado na entrada (o worker confere de novo).
-   * Se o backend-python não responder, segue: o worker recusa depois.
-   */
-  private async passaDeCincoMinutos(caminho: string) {
+  /** Duração pelo backend-python; `undefined` quando não foi possível medir. */
+  private async duracaoEmSegundos(caminho: string) {
     try {
       const token = this.env.get('CHATBOT_API_TOKEN');
-      if (!token) return false;
+      if (!token) return undefined;
       const url =
         this.env.get('PYTHON_API_URL') ?? 'http://backend-python:8000';
       const resposta = await fetch(`${url}/midia/duracao`, {
@@ -261,13 +262,11 @@ export class AnexoService implements OnModuleInit, OnModuleDestroy {
         redirect: 'error',
       });
       const corpo = (await resposta.json()) as { segundos?: unknown };
-      return (
-        resposta.ok &&
-        typeof corpo.segundos === 'number' &&
-        corpo.segundos > 300
-      );
+      return resposta.ok && typeof corpo.segundos === 'number'
+        ? corpo.segundos
+        : undefined;
     } catch {
-      return false;
+      return undefined;
     }
   }
 

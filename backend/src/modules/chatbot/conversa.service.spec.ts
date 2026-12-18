@@ -46,6 +46,30 @@ function montar() {
   };
 }
 
+describe('motor do áudio', () => {
+  const guardar = (servico: string, conversa: object | null) => {
+    const { redis, servico: svc } = montar();
+    if (conversa)
+      void redis.client.set(
+        `chatbot:wa:conversa:${servico}`,
+        JSON.stringify({ conversa: { atualizadoEm: Date.now(), ...conversa } }),
+      );
+    return svc;
+  };
+  it.each([
+    ['sem conversa', null, 'LOCAL'],
+    ['menu', { passo: 'menu' }, 'LOCAL'],
+    ['protocolo', { passo: 'protocolo' }, 'LOCAL'],
+    ['coleta de solicitação', { passo: 'nome', fluxo: 'solicitacao' }, 'LOCAL'],
+    ['coleta de manifestação', { passo: 'telefone' }, 'LOCAL'],
+    ['denúncia', { passo: 'texto', tipo: 'Denúncia' }, 'LOCAL'],
+    ['dúvida', { passo: 'duvida' }, 'OPENAI'],
+  ])('%s: %s', async (_nome, conversa, motor) => {
+    const svc = guardar('s', conversa);
+    await expect(svc.motorDeAudio('s')).resolves.toBe(motor);
+  });
+});
+
 describe('ConversaService', () => {
   it('encaminha a dúvida quando o n8n pede e pergunta se há algo mais', async () => {
     const { enviar, duvida, orquestrar } = montar();

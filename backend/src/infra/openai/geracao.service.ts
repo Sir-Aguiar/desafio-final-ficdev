@@ -63,7 +63,7 @@ export class GeracaoService {
         body: JSON.stringify({
           model: modelo,
           temperature: 0,
-          max_completion_tokens: contexto.json ? 500 : 40,
+          max_completion_tokens: contexto.json ? 900 : 40,
           ...(contexto.json
             ? { response_format: { type: 'json_object' } }
             : {}),

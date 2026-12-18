@@ -879,3 +879,125 @@ Risco residual (Médio, aceito e documentado pelo dev): denúncia curta (até 12
 - **RF05 · Encaminhamento humano pendente.** A orientação sem evidência aparece no agregado quando há vínculo com o serviço. Ainda falta um item que o servidor possa abrir para revisar a dúvida e a confirmação desse encaminhamento ao cidadão. Essa entrega está registrada na etapa 4 do plano do Daniel. [Plano](plano-daniel.md#7-etapa-4-sem-evidência-encaminhar-a-um-servidor-rf05)
 - **Baixo · Teste de recuperação de senha intermitente.** O dev observou uma falha no limite de expiração do token em uma rodada. Os 46 testes passaram na repetição integral do QA e também na repetição do dev. O teste e o código de recuperação são anteriores à unificação. [Teste de integração](../backend/test/recuperacao-senha.integration.ts)
 - **Homologação externa pendente.** A sessão estava sem `OPENAI_API_KEY`. As chamadas ao provedor real e o transporte pela Meta ficaram sem verificação. Os testes com o provedor simulado comprovam o contrato e os casos exercitados. O desligamento previsto do modelo padrão em 14/01/2027 está documentado junto dos parâmetros de modelo e preço. [Configuração de uso da OpenAI](uso-openai.md)
+
+
+---
+
+# Parte 7 e 8: chat Streamlit, áudio e RAG unificado (QA de 17/12/2026, branch feat/chat-streamlit, df048f0)
+
+## Parecer: REPROVADO
+
+Motivo: 1 achado Alto aberto (QA-P8-01: áudio falado vai à OpenAI antes de qualquer filtro de denúncia ou dado pessoal). Não há Crítico. Todos os comandos automáticos passam. A validação em navegador real (F-52) e a homologação com OpenAI real não foram feitas por este QA.
+
+## Comandos executados (resultado real)
+
+| Comando | Resultado |
+|---|---|
+| `backend`: `npx tsc --noEmit` | exit 0 |
+| `backend`: `npm run lint` (oxlint type-aware) | exit 0, sem achados |
+| `backend`: `npm test` | 39 arquivos, 456 passaram, 2 expected fail |
+| `backend`: `npm run test:e2e` | 3 arquivos, 61 passaram |
+| `backend`: integração `operacao`, `rag`, `seed` (PostgreSQL 17 + pgvector 0.8.2 e Redis 7 descartáveis, init do Compose) | 3 arquivos, 50 passaram. Primeira tentativa com pgvector 0.8.x antigo (imagem pg16 local) falhou na migration (versão da extensão), repetida com a imagem certa. Contêineres e a imagem baixada removidos. `recuperacao-senha` não rodou (exige SMTP). |
+| `frontend`: `npx tsc --noEmit` | exit 0 |
+| `frontend`: `npx eslint` | exit 0 |
+| `frontend`: `npm run build` | passou |
+| `frontend`: `npm test` | NÃO VERIFICADO: o Node 22.22.1 do ambiente falha com `ERR_NO_TYPESCRIPT` |
+| `backend-python`: `pytest` | 58 passaram (+1 xfail novo deste QA) |
+| `chat-streamlit`: `pytest tests` | 30 passaram |
+
+Não tocados: contêineres `chat-medicao` e `ficdev-rf05-qa-redis-1`.
+
+## Matriz de critérios
+
+Legenda de evidência: AUTO = suíte automática que passou; LEI = li o código; NV = não verificado por este QA.
+
+### 1. Parte 7 (Streamlit)
+
+| Critério | Verificação | Resultado |
+|---|---|---|
+| Iframe em `/atendimento/conversa`, mesmo host, só o chat em Streamlit (CA-ST-01) | LEI `frontend/app/(acesso_cidadao)/atendimento/conversa/page.tsx` (iframe `/chat/?embed=true`, `title`, aviso `role=alert` se o health falha); build passou | Passou (código) |
+| CSP: `frame-ancestors 'self'` no Streamlit, `frame-src 'self'` na página (CA-ST-18) | LEI `chat-streamlit/servidor.py` e `next.config.ts`. Teste com página de outra origem em navegador: NV | Passou no código; NV em navegador |
+| Websocket por `/chat/`, 10 min parado (CA-ST-02) e `skipTrailingSlashRedirect` | LEI `next.config.ts`. Teste pelo proxy real: NV (dev registra teste local) | NV |
+| IP real, cabeçalho forjado (F-46) | AUTO `ip-cidadao.spec.ts` (aceita só de faixa privada, ignora forjado, ignora não-IP); LEI `ipDoCidadao` | Passou. Ressalva QA-P7-01 |
+| Histórico no localStorage, 30 msgs só texto, 15 min, apagar, navegador bloqueado | AUTO `chat-streamlit` (`logica.historico_valido`, AppTest); LEI `componente/index.html`. Reabrir a aba com relógio real: NV | Passou (código e AppTest) |
+| Anexos no chat web (imagem, vídeo, áudio), 50 MB, denúncia sem mídia, fora de coleta recusado | AUTO `web.controller.spec.ts`, e2e; LEI `web.controller.ts:receberAnexo`. 5 min de vídeo: ver QA-P8-02 | Passou, com ressalva QA-P8-02 |
+| Remoção do código React (F-50) | `grep` de `api/conversa`, `conversa-web`, `guardado` em `frontend/` sem ocorrência; só resta `/api/atendimento` (atendimento guiado) | Passou |
+| Limites de memória (F-51) | LEI `compose.yaml` (`mem_limit`/`memswap_limit` 400m, `pids_limit`, `cpus`); medição de processo no `docs/implementacao.md`. Medição em contêiner: NV (o dev também não mediu) | Passou na configuração; medição NV |
+| Paridade WhatsApp x web (D-ST-1) | AUTO `conversa.n8n.spec.ts` (WF-06 x serviço) | Passou |
+| Inferência de serviço e desempate (CA-ST-06/07/08) | AUTO `conversa.n8n.spec.ts`, `conversa.spec.ts` | Passou |
+| Texto acima de 120 caracteres: resumo curto, depois menu, sem OpenAI (F-48) | AUTO nos mesmos specs | Passou |
+| Token nunca no navegador; Streamlit só chama `/chatbot/web/*`; sem log de conversa | LEI `cliente.py`, `app.py`, `.streamlit/config.toml` (`showErrorDetails=false`, log `warning`, stats off) | Passou |
+| Acessibilidade, celular 375 px, teclado (F-52) | NV (exige navegador real) | NV |
+
+### 2. Áudio
+
+| Critério | Verificação | Resultado |
+|---|---|---|
+| Local só em denúncia | LEI `conversa.service.ts:293-300` `motorDeAudio`: denúncia, sem conversa, passos fora de menu/dúvida/protocolo e fora da solicitação vão ao Whisper local; AUTO `audio.service.spec.ts` | Passou para denúncia declarada. Falha no contorno: QA-P8-01 |
+| OpenAI nos demais, `UsoOpenAi` sem conteúdo | LEI `transcricao.service.ts` (só modelo, tokens, custo, duração, erro curto; `workflow CHAT_AUDIO`); AUTO `transcricao.service.spec.ts`. Chamada real: NV | Passou (código e AUTO) |
+| Denúncia: áudio guardado como evidência e nada na OpenAI | LEI `audio.service.ts:atender`: só guarda com `motor === 'LOCAL'` e denúncia; AUTO spec | Passou |
+| 5 min e 50 MB | LEI `audio.py` (50 MB em `Content-Length` e em fluxo, 300 s), `web.controller.ts` (50 MB), `anexo.service.ts` (vídeo 300 s); AUTO `test_audio.py` | Passou, com ressalva QA-P8-02 (duração desconhecida) |
+| Tipo real pelo cabeçalho, formatos ogg/mp3/m4a/webm/wav | LEI `audio.service.ts` (`tipoReal`, `EXTENSOES`); AUTO | Passou |
+| Aviso de privacidade | LEI `app.py:AVISO_AUDIO`, `conversa.ts` (`TEXTO_ANEXOS`, `CIENCIA_DENUNCIA`), `docs/audio.md`. O texto é verdadeiro para o que o código faz, mas não cobre o que é dito no menu (QA-P8-01) | Passou com ressalva |
+| Logs sem conteúdo | LEI: `audio.service.ts` loga só `erro.name`; `audio.py` sem log | Passou |
+| Gravação `st.audio_input` com microfone | NV (navegador real) | NV |
+
+### 3. RAG unificado
+
+| Critério | Verificação | Resultado |
+|---|---|---|
+| Uma só geração: `buscar-trechos` + `responder`, sem `responder-duvida` | `grep` em `backend/src`, `n8n/` e `frontend/`: nenhuma ocorrência (restam menções em docs e uma asserção de rota ausente em `ferramentas.e2e-spec.ts`); WF-02 tem um nó `Buscar no acervo` chamando `/chatbot/ferramentas/responder`, timeout 12 s, `limite: 5`, `canal` | Passou |
+| Fonte com página | LEI `resposta.service.ts` (`textoDaOrigem`) e WF-02 (`titulo (local)`, `Fonte:`); AUTO `resposta.service.spec.ts`, `wf02.n8n.spec.ts`. Reimportação no n8n real: NV por este QA (o QA anterior registrou o teste local com provedor simulado) | Passou (AUTO) |
+| Trava apto/inapto, promessa, diagnóstico | LEI `PROIBIDO` normalizado sem acento; AUTO | Passou |
+| `jsonAscii` e acentos ("terapêutica") | LEI `ferramentas.controller.ts:37`; AUTO e2e | Passou |
+| `UsoOpenAi` por chamada da geração, sem conteúdo | LEI `geracao.service.ts` (`finally`) | Passou |
+| Pergunta de denúncia/dado interno não chega à geração | LEI `consultaAdministrativa`, `PEDIDO_INTERNO_OU_CLINICO` em `resposta.service.ts`; AUTO | Passou |
+| Prompt injection: trecho malicioso e pedido do prompt | LEI: instruções tratam trechos como dados, saída validada por schema estrito, URLs só dos trechos, `PROIBIDO`; AUTO existente. Teste com modelo real: NV | Passou (AUTO), NV com OpenAI real |
+
+## Problemas
+
+### Alto
+
+**QA-P8-01. Áudio falado vai à OpenAI antes de qualquer filtro de denúncia, nome, telefone ou protocolo.**
+- Onde: `backend/src/modules/chatbot/conversa.service.ts:293-300` (`motorDeAudio`) e `docs/audio.md` (tabela de motores).
+- Passos: (1) abrir sessão web nova e mandar "oi" (conversa no passo `menu`/`duvida`) ou escolher "tirar uma dúvida"; (2) enviar áudio (`POST /chatbot/web/audio` ou WhatsApp) dizendo "quero denunciar o servidor fulano que cobra propina no posto de saúde"; (3) alternativamente, na coleta de solicitação, dizer o nome e o telefone no áudio; ou, no passo `protocolo`, dizer o protocolo.
+- Esperado: `docs/decisoes.md` (17/12) diz "Relato de denúncia nunca vai à OpenAI. Nome e telefone nunca vão", e `docs/audio.md` diz "Nunca nome, telefone ou protocolo vão junto". Um áudio ainda sem classificação não deveria sair da infraestrutura.
+- Obtido: nesses passos `motorDeAudio` devolve `OPENAI` e o áudio inteiro é enviado a `/audio/transcriptions` antes de o texto passar pelo `PARECE_DENUNCIA`, pelo mascaramento ou pela regra de urgência. Os filtros de texto não alcançam o áudio. O menu é justamente onde o cidadão escolhe "denúncia", então não é "claramente outro assunto". Verificado por leitura do código; chamada real à OpenAI NV.
+- Sugestão (para o dev decidir): transcrever sempre localmente e usar a OpenAI só para o texto já filtrado e mascarado; ou, no mínimo, restringir a OpenAI ao passo `duvida` e tirar `menu`, `protocolo` e a coleta de nome e telefone. Se o PO aceitar o risco, registrar em `docs/decisoes.md` e rebaixar para Médio com o aviso ao cidadão dizendo que o que for falado nesses passos vai à OpenAI.
+
+### Médio
+
+**QA-P8-02. A checagem de 5 minutos falha aberta.**
+- Onde: `backend-python/midia/ferramentas.py:98-102` e `backend/src/modules/anexo/anexo.service.ts:244-272` (`passaDeCincoMinutos`); `backend-python/audio.py:73`.
+- Passos: enviar áudio ou vídeo cuja duração `ffprobe` devolve como `N/A` (por exemplo webm gravado no navegador por MediaRecorder, sem duração no contêiner); ou deixar o backend-python fora do ar ao enviar vídeo.
+- Esperado: recusa por limite de 5 minutos, ou recusa por duração desconhecida.
+- Obtido: `duracao()` devolve `None`, `_tratar` só compara se `segundos is not None`, e o anexo de vídeo segue se o Python não responde (comentário do próprio código). No áudio, o limite então só é contido pelo prazo de 240 s do Whisper e pelos 50 MB. Teste de confirmação em `backend-python/tests/test_qa_parte78.py` (xfail enquanto aberto). `ffprobe` não existe neste ambiente: o comportamento do `N/A` real é NV, deduzido do código.
+
+**QA-P7-01. Limite por IP depende de configuração externa que não é verificada.**
+- Onde: `chat-streamlit/logica.py:ip_do_cidadao`, `backend/src/modules/chatbot/ip-cidadao.ts`, `conversa.service.ts:538`.
+- Passos: subir a stack sem o proxy mandando `X-Real-IP` (ou com proxy que apenas acrescenta a `X-Forwarded-For`), e mandar mais de 150 mensagens em 10 min de um cliente.
+- Esperado: um cidadão não bloqueia os outros (CA-ST-17).
+- Obtido: sem o cabeçalho, `ip_atual()` devolve `None`, vale o IP do contêiner do Streamlit e todos dividem o mesmo balde de 150 mensagens em 10 min (um usuário trava o chat de todos, exceto urgência). Com proxy que acrescenta, o primeiro elemento de `X-Forwarded-For` é o que o cliente mandou e pode ser forjado para fugir do limite. O `docs/deploy-vps.md:213-224` descreve a configuração correta (sobrescrever), mas nada no código ou no health alerta quando ela falta. Proxy real: NV.
+
+### Baixo
+
+- **QA-P8-03. Gravação que falhou é reenviada a cada interação.** `chat-streamlit/app.py:170-174`: se `enviar_voz` falha (`Falha`), a gravação continua no widget e o próximo rerun (qualquer clique ou texto) chama `enviar_voz` de novo com novo `mensagem`, podendo duplicar o envio quando o backend tinha processado. Por leitura; AppTest não executado para este caso.
+- **QA-P8-04. `max_completion_tokens: 500` no modo JSON** (`geracao.service.ts`): resposta de até 1200 caracteres mais JSON pode truncar, cair em `lerResposta` inválido e virar orientação ao canal oficial sem aviso de causa. Degrada com segurança, mas silencioso (visível só em `UsoOpenAi` como `RESPOSTA_INVALIDA`).
+- **QA-P7-02. Duas abas compartilham a mesma chave do localStorage** (`atendimento:conversa`): a última a gravar vence e o histórico da outra some ao recarregar. Comportamento de projeto, sem aviso na tela.
+- **QA-P7-03. `__pycache__/*.pyc` versionados** (10 arquivos em `backend-python/`): qualquer `pytest` suja a árvore de trabalho. Remover do índice e pôr no `.gitignore`.
+- **QA-P7-04. Streamlit cai depois de a página abrir:** o iframe mostra a resposta de erro do proxy; o aviso amigável só aparece se o health falha na hora de renderizar (`page.tsx`). Por leitura.
+
+## Não verificado (precisa de ambiente que este QA não tem)
+
+- F-52: navegador real (desktop e 375 px), websocket de 10 min pelo proxy real, `frame-ancestors` contra página de outra origem, foco e leitor de tela, `st.audio_input` com microfone.
+- Homologação com OpenAI real e WhatsApp de teste: transcrição, `UsoOpenAi` com linha nova, "terapêutica" e fonte com página no n8n reimportado.
+- Medição de RAM no contêiner (imagem do Streamlit não construída).
+- `npm test` do frontend (Node sem suporte a TypeScript); integração `recuperacao-senha` (SMTP); `ffprobe` e Whisper reais.
+
+## Testes escritos por este QA
+
+- `backend-python/tests/test_qa_parte78.py`: `test_audio_sem_duracao_conhecida_nao_passa_pelo_limite_de_5_min` (xfail esperado, QA-P8-02). Quando o achado for corrigido, o teste passará de "xfail esperado" para falha: trocar `expectedFailure` por teste normal.
+
+## Para aprovar
+
+Corrigir ou aceitar formalmente (com decisão em `docs/decisoes.md`) o QA-P8-01. Recomendado também QA-P8-02 e a nota de proxy do QA-P7-01. Depois disso, repetir apenas os specs de áudio e rodar a F-52 em navegador real.

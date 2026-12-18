@@ -83,6 +83,7 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 ## Áudio no chatbot (17/12/2026, decisão do usuário)
 
 - Denúncia e contexto incerto: transcrição local (Whisper do backend-python); o áudio fica na infraestrutura e, em denúncia, é evidência. Nada vai à OpenAI.
-- Contextos claramente de outro assunto (menu, dúvida, protocolo, solicitação): transcrição pela OpenAI (`OPENAI_TRANSCRICAO_*`), registrada em `UsoOpenAi` sem conteúdo; o áudio é apagado depois.
+- Só o passo de dúvida (QA-P8-01; menu, protocolo e coleta ficam locais): transcrição pela OpenAI (`OPENAI_TRANSCRICAO_*`), registrada em `UsoOpenAi` sem conteúdo; o áudio é apagado depois.
+- Duração desconhecida é recusada (falha fechada).
 - Limites: 5 minutos, 50 MB (25 MB no caminho da OpenAI); ogg/opus, mp3, m4a, webm, wav. Duração conferida na entrada nos dois canais.
 - Aviso de privacidade atualizado (ciência, denúncia, tela do chat). Detalhes em `docs/audio.md`.

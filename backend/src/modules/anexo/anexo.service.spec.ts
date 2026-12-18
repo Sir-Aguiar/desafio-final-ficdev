@@ -128,7 +128,7 @@ describe('AnexoService', () => {
       if (!aceito) expect(await readdir(dir)).toEqual([]);
     });
 
-    it('sem resposta do backend-python o vídeo segue (o worker confere)', async () => {
+    it('sem resposta do backend-python ou sem duração o vídeo é recusado', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => {
@@ -139,7 +139,15 @@ describe('AnexoService', () => {
       await writeFile(join(dir, 'baixado'), webm);
       await expect(
         servico.guardar(join(dir, 'baixado'), entrada('VIDEO')),
-      ).resolves.toMatchObject({ ok: true });
+      ).resolves.toMatchObject({ ok: false, motivo: 'TIPO' });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, json: async () => ({ segundos: null }) })),
+      );
+      await writeFile(join(dir, 'baixado'), webm);
+      await expect(
+        servico.guardar(join(dir, 'baixado'), entrada('VIDEO')),
+      ).resolves.toMatchObject({ ok: false, motivo: 'TIPO' });
     });
 
     it('áudio já transcrito vira evidência pronta, sem fila', async () => {
