@@ -18,7 +18,7 @@ ENV WHISPER_MODELO=$WHISPER_MODELO
 RUN python -c "import os; from faster_whisper import WhisperModel; WhisperModel(os.environ['WHISPER_MODELO'], device='cpu', compute_type='int8', download_root='/opt/whisper')" \
     && chmod -R a+rX /opt/whisper
 
-COPY app.py minuta.py gerencial.py ./
+COPY app.py audio.py minuta.py gerencial.py ./
 COPY assets ./assets
 COPY ingestao ./ingestao
 COPY midia ./midia
