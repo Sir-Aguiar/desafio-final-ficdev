@@ -11,7 +11,8 @@ AVISO_INICIAL = (
     "fictícios. Para entender mensagens curtas que não reconheço, uso um serviço externo de IA (OpenAI): ele "
     "recebe só esse texto, sem e-mails nem números longos. Perguntas sobre serviços também vão a ele, com trechos "
     "de documentos públicos. Para fazer uma denúncia, diga \"denúncia\": aí o relato não vai à IA. Em emergência, "
-    "ligue 192 (saúde) ou 190 (polícia). Envie \"menu\" para ver as opções."
+    "ligue 192 (saúde) ou 190 (polícia). O CPF só é pedido em solicitações e manifestações identificadas, nunca "
+    "em denúncia; ele não vai à IA, fica cifrado e aparece aqui só mascarado. Envie \"menu\" para ver as opções."
 )
 AVISO_AUDIO = (
     "Áudio (até 5 minutos): um programa local o lê primeiro. Relato de denúncia, em qualquer momento da conversa, "
@@ -83,8 +84,9 @@ def enviar_texto(texto: str) -> bool:
         mensagem = pendente["id"]
     else:
         mensagem = logica.nova_sessao()
-        acrescentar("c", texto)
-        mostrar("c", texto)
+        # O CPF digitado nunca entra no histórico, no eco nem no localStorage: só a versão mascarada.
+        acrescentar("c", logica.mascarar_cpf(texto))
+        mostrar("c", logica.mascarar_cpf(texto))
     estado.pendente = {"id": mensagem, "texto": texto}
     with st.chat_message("assistant"):
         with st.spinner("Digitando..."):
@@ -96,7 +98,7 @@ def enviar_texto(texto: str) -> bool:
                 st.error(falha.mensagem)
                 return False
     estado.pendente = None
-    acrescentar("r", resposta.texto, resposta.minuta and logica.tem_protocolo(resposta.texto))
+    acrescentar("r", logica.mascarar_cpf(resposta.texto), resposta.minuta and logica.tem_protocolo(resposta.texto))
     return True
 
 
@@ -112,8 +114,8 @@ def enviar_voz(arquivo) -> bool:
                 st.error(falha.mensagem)
                 return False
     if entendido:
-        acrescentar("c", f"Áudio: “{entendido}”")
-    acrescentar("r", texto, minuta and logica.tem_protocolo(texto))
+        acrescentar("c", f"Áudio: “{logica.mascarar_cpf(entendido)}”")
+    acrescentar("r", logica.mascarar_cpf(texto), minuta and logica.tem_protocolo(texto))
     return True
 
 
@@ -139,7 +141,7 @@ def enviar_arquivo(arquivo) -> bool:
     if aceito:
         # No histórico guardado fica só a frase, nunca o arquivo.
         acrescentar("c", logica.ANEXO_ENVIADO)
-    acrescentar("r", texto)
+    acrescentar("r", logica.mascarar_cpf(texto))
     return True
 
 

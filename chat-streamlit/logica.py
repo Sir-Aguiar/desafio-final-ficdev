@@ -13,6 +13,34 @@ CATEGORIAS = {"image": "IMAGEM", "audio": "AUDIO", "video": "VIDEO"}
 EXTENSOES = ["jpg", "jpeg", "png", "webp", "mp3", "wav", "ogg", "m4a", "mp4", "webm", "3gp"]
 
 
+# Candidato a CPF (mesmo regex do backend `mascarar.ts`): 11 dígitos, com ponto, hífen ou espaço opcionais.
+_CANDIDATO_CPF = re.compile(r"(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?!\d)")
+_FORMATO_CPF = re.compile(r"\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}")
+CPF_OCULTO = "[CPF]"
+
+
+def cpf_valido(texto: str) -> bool:
+    """Mesma regra do backend (docs/contrato-cpf.md): 11 dígitos, não repetidos, verificadores certos."""
+    if not _FORMATO_CPF.fullmatch(texto.strip()):
+        return False
+    d = [int(c) for c in re.sub(r"\D", "", texto)]
+    if len(d) != 11 or len(set(d)) == 1:
+        return False
+    d9 = (sum(d[i] * (10 - i) for i in range(9)) * 10 % 11) % 10
+    d10 = (sum(d[i] * (11 - i) for i in range(10)) * 10 % 11) % 10
+    return d[9] == d9 and d[10] == d10
+
+
+def mascarar_cpf(texto: str) -> str:
+    """CPF válido vira ***.***.***-NN; candidato que não fecha (dúvida) vira [CPF]. Nunca devolve o número."""
+
+    def trocar(m: re.Match) -> str:
+        digitos = re.sub(r"\D", "", m.group(0))
+        return f"***.***.***-{digitos[9:]}" if cpf_valido(digitos) else CPF_OCULTO
+
+    return _CANDIDATO_CPF.sub(trocar, texto)
+
+
 def nova_sessao() -> str:
     return str(uuid.uuid4())
 
@@ -50,7 +78,7 @@ def historico_valido(dado) -> tuple[str, list[dict]] | None:
     if sid.version != 4:
         return None
     mensagens = [
-        {"a": m["a"], "t": m["t"][:4096], "m": m.get("m") is True}
+        {"a": m["a"], "t": mascarar_cpf(m["t"][:4096]), "m": m.get("m") is True}
         for m in dado["mensagens"]
         if isinstance(m, dict) and m.get("a") in ("c", "r") and isinstance(m.get("t"), str)
     ]
