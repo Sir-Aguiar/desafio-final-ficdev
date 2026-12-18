@@ -9,6 +9,7 @@ import {
 import { buscarFontes, validarFontes } from './fontes.js';
 import { ItemRepository } from './item.repository.js';
 import { lerDicionario, montarDicionario } from '../dicionario.js';
+import { rascunhoIa } from '../rascunho-ia.js';
 import {
   dicionarioSchema,
   preVereditoSchema,
@@ -25,7 +26,7 @@ import type {
   ConfirmarVeredito,
 } from '../item.types.js';
 import { proximaMovimentacao } from '../../processo/movimentacao.js';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ApplicationError } from '../../../common/errors/application-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { persistir } from '../../../infra/prisma/db.js';
@@ -205,6 +206,7 @@ export class PrismaItemRepository implements ItemRepository {
     private readonly processos: ProcessoRepository,
   ) {}
 
+  private readonly logger = new Logger(PrismaItemRepository.name);
   private schemaPronto = false;
 
   /** O deploy não aplica migrations: sem a tabela, não há registro. */
@@ -860,19 +862,51 @@ export class PrismaItemRepository implements ItemRepository {
           item.preVereditoTentativas >= MAX_TENTATIVAS + 1
         )
           return;
+        // Rascunho da IA só em versão 1 ainda vazia, sem origem nem decisão.
+        const texto =
+          !falha &&
+          ultima.numero === 1 &&
+          !ultima.conteudo.trim() &&
+          !ultima.origem &&
+          !ultima.decisao &&
+          !item.textoResposta.trim()
+            ? rascunhoIa(pre, {
+                solicitacao:
+                  item.processo.servicoCategoria.categoriaCodigo ===
+                  'SOLICITACOES',
+                denuncia: item.tipo === TIPO_DENUNCIA,
+              })
+            : null;
+        const atual = texto ? { ...ultima, conteudo: texto } : ultima;
         const base =
           ultima.dicionario != null ? lerDicionario(item, ultima) : null;
         const completo = dicionarioSchema.safeParse(
           base
-            ? { ...base, pre_veredito: pre }
-            : montarDicionario(item, ultima, ultima.criadaEm, [], pre).data,
+            ? {
+                ...base,
+                pre_veredito: pre,
+                ...(texto && { minuta_resposta: texto }),
+              }
+            : montarDicionario(item, atual, ultima.criadaEm, [], pre).data,
         );
-        if (!completo.success) return;
+        if (!completo.success) {
+          // Sem conteúdo do item: só o aviso de que o esquema recusou a saída.
+          this.logger.error('Dicionário recusado pelo esquema (pré-veredito).');
+          return;
+        }
         const tentativas = item.preVereditoTentativas + (falha ? 1 : 0);
         await tx.versaoRespostaProcesso.update({
           where: { id: ultima.id },
-          data: { dicionario: completo.data },
+          data: {
+            dicionario: completo.data,
+            ...(texto && { conteudo: texto, origem: 'IA' as const }),
+          },
         });
+        if (texto)
+          await tx.conteudoProcesso.update({
+            where: { processoId: id },
+            data: { textoResposta: texto },
+          });
         await tx.conteudoProcesso.update({
           where: { processoId: id },
           data: falha

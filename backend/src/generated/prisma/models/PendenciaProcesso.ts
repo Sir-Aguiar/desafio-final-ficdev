@@ -589,14 +589,6 @@ export type EnumTipoPendenciaFieldUpdateOperationsInput = {
   set?: $Enums.TipoPendencia
 }
 
-export type NullableIntFieldUpdateOperationsInput = {
-  set?: number | null
-  increment?: number
-  decrement?: number
-  multiply?: number
-  divide?: number
-}
-
 export type PendenciaProcessoCreateWithoutProcessoInput = {
   orientacao?: string | null
   complemento?: string | null
