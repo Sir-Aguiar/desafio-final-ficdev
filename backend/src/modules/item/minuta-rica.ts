@@ -71,7 +71,16 @@ const ENTIDADES: Record<string, string> = {
   '&nbsp;': ' ',
 };
 const desescapar = (s: string) =>
-  s.replace(/&(?:lt|gt|amp|quot|#39|nbsp);/g, (e) => ENTIDADES[e] ?? e);
+  s.replace(
+    /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|[a-zA-Z]+);/g,
+    (e, d, h) => {
+      // Numéricas (&#64;, &#x40;) também valem: não podem burlar o RF10.
+      const cod = d ? Number(d) : h ? parseInt(h, 16) : null;
+      if (cod !== null)
+        return cod > 0 && cod <= 0x10ffff ? String.fromCodePoint(cod) : e;
+      return ENTIDADES[e] ?? e;
+    },
+  );
 
 /** Texto puro para validar (RF10) e medir. Mesmo texto, sem marcadores. */
 export function minutaParaTexto(html: string): string {

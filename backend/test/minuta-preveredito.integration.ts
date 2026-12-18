@@ -631,4 +631,56 @@ describe('Minuta com versões (F-55, F-57) e pré-veredito (F-59 a F-62)', () =>
     await pre.reprocessar(50);
     expect((await itens.detalhar(sol.id)).textoResposta).toBe(volta.conteudo);
   });
+
+  it('entidade HTML não burla o RF10 (minuta e aprovação)', async () => {
+    const { id, autor } = await novoItem();
+    const v = (await itens.detalhar(id)).versao;
+    for (const ruim of [
+      'Escreva para maria&#64;example.com',
+      'Fale com Pessoa&#32;Fictícia',
+      'Ligue &#54;&#53; 99999-0000',
+    ])
+      await expect(
+        itens.salvarMinuta(id, v, ruim, autor),
+      ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      itens.decidir(
+        id,
+        { versao: v, decisao: 'APROVADA', texto: 'a&#64;b.com' },
+        autor,
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('confirmar antes do pré-veredito dá mensagem clara; justificativa vale uma vez', async () => {
+    rag.buscar.mockResolvedValue({ trechos: [] });
+    const { id, autor } = await novoItem({ solicitacao: true });
+    const v = (await itens.detalhar(id)).versao;
+    const pedido = {
+      versao: v,
+      veredito: 'NAO_VIAVEL' as const,
+      justificativa: 'Falta documento.',
+      frase: 'confirmo inaptidão',
+    };
+    await expect(
+      itens.confirmarVeredito(id, pedido, autor),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('pré-veredito ainda está sendo gerado'),
+    });
+    await pre.gerar(id);
+    const ok = await itens.confirmarVeredito(id, pedido, autor);
+    // A aprovação reaproveita a justificativa da confirmação.
+    const aprovado = await itens.decidir(
+      id,
+      {
+        versao: ok.versao,
+        decisao: 'APROVADA',
+        texto: 'Resposta pública.',
+        resultadoTriagem: 'NAO_VIAVEL',
+      },
+      autor,
+    );
+    expect(aprovado.justificativaTriagem).toBe('Falta documento.');
+  });
 });

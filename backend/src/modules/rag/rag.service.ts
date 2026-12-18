@@ -21,12 +21,20 @@ export class RagService {
     @Inject(AuditoriaService) private readonly auditoria: AuditoriaService,
   ) {}
 
-  async buscar(dados: BuscarTrechosDto) {
+  /**
+   * `estruturado`: a consulta vem de dados do pedido (cenário e dado que
+   * decide), não de texto livre do cidadão. Dispensa o vocabulário fixo, mas
+   * segue mascarada.
+   */
+  async buscar(
+    dados: BuscarTrechosDto,
+    opcoes: { estruturado?: boolean } = {},
+  ) {
     const inicio = Date.now();
     const referenciaId = randomUUID();
     let encontrados: TrechoEncontrado[];
     try {
-      encontrados = await this.recuperar(dados);
+      encontrados = await this.recuperar(dados, undefined, opcoes.estruturado);
     } catch (erro) {
       await this.auditoria.receber({
         chave: randomUUID(),
@@ -84,8 +92,9 @@ export class RagService {
       'pergunta' | 'servicoCodigo' | 'limite' | 'canal'
     >,
     sinal?: AbortSignal,
+    estruturado = false,
   ) {
-    if (!buscaAdministrativa(dados.pergunta)) return [];
+    if (!estruturado && !buscaAdministrativa(dados.pergunta)) return [];
     const pergunta = mascarar(dados.pergunta);
     if (!pergunta) return [];
 

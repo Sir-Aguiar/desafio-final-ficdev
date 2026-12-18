@@ -977,6 +977,15 @@ export class PrismaItemRepository implements ItemRepository {
           ultima?.dicionario != null
             ? (lerDicionario(item, ultima)?.pre_veredito ?? null)
             : null;
+        if (
+          !pre &&
+          ultima?.dicionario != null &&
+          item.preVereditoTentativas < MAX_TENTATIVAS
+        )
+          throw new ApplicationError(
+            422,
+            'O pré-veredito ainda está sendo gerado. Aguarde alguns instantes e tente de novo.',
+          );
         const analise = dados.analise?.trim() || null;
         const agora = new Date();
         await tx.conteudoProcesso.update({
@@ -1176,11 +1185,19 @@ export class PrismaItemRepository implements ItemRepository {
           (dados.decisao !== 'APROVADA' || !dados.resultadoTriagem)
         )
           throw new ApplicationError(422, 'Informe viabilidade.');
+        // A justificativa dada na confirmação vale na aprovação: pedida uma vez só.
+        const justificativa =
+          dados?.justificativa?.trim() ||
+          (dados?.resultadoTriagem === 'NAO_VIAVEL' &&
+          item.vereditoConfirmado === 'NAO_VIAVEL'
+            ? item.vereditoJustificativa?.trim()
+            : '') ||
+          '';
         if (
           dados &&
           (dados.resultadoTriagem === 'NAO_VIAVEL' ||
             (!solicitacao && dados.decisao !== 'APROVADA')) &&
-          !dados.justificativa?.trim()
+          !justificativa
         )
           throw new ApplicationError(422, 'Informe justificativa.');
         if (
@@ -1191,7 +1208,10 @@ export class PrismaItemRepository implements ItemRepository {
           throw new ApplicationError(422, 'Informe a resposta.');
         const agora = new Date();
         const aprovar = dados?.decisao === 'APROVADA';
-        if (aprovar && !textoPublicavel(item, texto, dados?.justificativa))
+        if (
+          aprovar &&
+          !textoPublicavel(item, minutaParaTexto(texto), justificativa)
+        )
           throw new ApplicationError(
             422,
             'Revise a resposta pública. Remova dados pessoais, relato, justificativa, veredito oficial ou promessa de atendimento.',
@@ -1222,7 +1242,7 @@ export class PrismaItemRepository implements ItemRepository {
           conteudo: texto.trim(),
           decisao: dados?.decisao ?? null,
           revisorRef: dados ? autor : null,
-          justificativa: dados?.justificativa?.trim() || null,
+          justificativa: justificativa || null,
           decididaEm: dados ? agora : null,
         };
         const resultadoTriagem = dados?.resultadoTriagem ?? null;

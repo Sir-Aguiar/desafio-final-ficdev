@@ -61,6 +61,11 @@ async function publicar(comJanela: { de: string; em: number } | null) {
     email: randomUUID() + '@example.test',
     senhaHash: 'hash-ficticio',
   });
+  // Sem pré-veredito (IA indisponível, tentativas esgotadas): o gestor decide.
+  await prisma.conteudoProcesso.update({
+    where: { processoId: conteudo.processoId },
+    data: { preVereditoTentativas: 3 },
+  });
   const confirmado = await itens.confirmarVeredito(
     conteudo.processoId,
     { versao: 1, veredito: 'VIAVEL', frase: 'confirmo aptidao' },
@@ -200,6 +205,40 @@ describe('entrega do aviso pelo WhatsApp (PostgreSQL e Redis reais)', () => {
       versao: numero,
     });
     expect(linha!.enviadaEm).toBeInstanceOf(Date);
+  });
+
+  it('versão substituída não recebe aviso: só a vigente, uma por processo', async () => {
+    vi.stubGlobal('fetch', fetchFalso);
+    fetchFalso.mockResolvedValue({ ok: true, status: 200 });
+    const { processoId, numero } = await publicar({
+      de: '5565977776666',
+      em: Date.now() - 1000,
+    });
+    const autor = await prisma.versaoRespostaProcesso.findFirstOrThrow({
+      where: { processoId, numero },
+      select: { revisorRef: true },
+    });
+    const atual = await itens.detalhar(processoId);
+    const editado = await itens.salvarTexto(
+      processoId,
+      atual.versao,
+      'Orientação revisada com segurança',
+      autor.revisorRef!,
+    );
+    await itens.decidir(
+      processoId,
+      {
+        versao: editado.versao,
+        decisao: 'APROVADA',
+        texto: 'Orientação revisada com segurança',
+        resultadoTriagem: 'VIAVEL',
+      },
+      autor.revisorRef!,
+    );
+    await servico.entregarRespostas();
+    const linhas = await entregas(processoId);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]!.versao).toBeGreaterThan(numero);
   });
 
   it('não permite duas linhas para a mesma versão', async () => {

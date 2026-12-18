@@ -81,6 +81,7 @@ export class PrismaChatbotRepository implements ChatbotRepository {
             { entregaWhatsapp: { estado: 'PENDENTE' } },
           ],
           processo: {
+            situacao: 'RESPONDIDO',
             protocolo: { not: null },
             OR: [{ modalidade: null }, { modalidade: { not: 'ANONIMA' } }],
             conteudo: { isNot: null },
@@ -98,13 +99,24 @@ export class PrismaChatbotRepository implements ChatbotRepository {
             select: {
               protocolo: true,
               conteudo: { select: { sessaoRef: true } },
+              versoesResposta: {
+                orderBy: { numero: 'desc' },
+                take: 1,
+                select: { numero: true },
+              },
             },
           },
         },
       }),
     );
+    // Só a versão vigente recebe aviso: uma versão substituída por edição
+    // posterior nunca é enviada, e cada processo tem no máximo um aviso.
+    const vistos = new Set<string>();
     return versoes.flatMap((v) => {
       const { protocolo, conteudo } = v.processo;
+      if (v.processo.versoesResposta[0]?.numero !== v.numero) return [];
+      if (vistos.has(v.processoId)) return [];
+      vistos.add(v.processoId);
       return protocolo && conteudo
         ? [
             {

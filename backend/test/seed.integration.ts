@@ -121,10 +121,12 @@ describe('Seed de demonstração do KEV-02', () => {
   }, 60_000);
 
   it('cria um gestor de demonstração ativo com hash bcrypt de custo 10', async () => {
-    const { rows } = await primeiro.db.query<{ ativo: boolean; senhaHash: string }>(
-      'SELECT ativo, "senhaHash" FROM operacao."User" WHERE email = $1',
-      ['ana@ses.mt.gov.br'],
-    );
+    const { rows } = await primeiro.db.query<{
+      ativo: boolean;
+      senhaHash: string;
+    }>('SELECT ativo, "senhaHash" FROM operacao."User" WHERE email = $1', [
+      'ana@ses.mt.gov.br',
+    ]);
     expect(rows).toHaveLength(1);
     expect(rows[0].ativo).toBe(true);
     expect(getRounds(rows[0].senhaHash)).toBe(10);
@@ -132,7 +134,9 @@ describe('Seed de demonstração do KEV-02', () => {
   });
 
   it('com SEED_EXIGIR_GESTOR_SENHA=1 falha sem senha e sem gestor, sem criar a conta de demonstração', async () => {
-    const banco = await bancoLimpo(new URL(process.env.TEST_POSTGRES_ADMIN_URL!));
+    const banco = await bancoLimpo(
+      new URL(process.env.TEST_POSTGRES_ADMIN_URL!),
+    );
     const modoMaster = { SEED_EXIGIR_GESTOR_SENHA: '1' };
     await expect(seed(banco.url, modoMaster)).rejects.toThrow(/GESTOR_SENHA/);
     const contar = () =>
@@ -152,7 +156,13 @@ describe('Seed de demonstração do KEV-02', () => {
 
     // Banco reaproveitado: gestor existente, sem senha, é no-op seguro.
     await seed(banco.url, modoMaster);
-    expect((await banco.db.query('SELECT 1 FROM operacao."User" WHERE email = $1', ['ana@ses.mt.gov.br'])).rowCount).toBe(0);
+    expect(
+      (
+        await banco.db.query('SELECT 1 FROM operacao."User" WHERE email = $1', [
+          'ana@ses.mt.gov.br',
+        ])
+      ).rowCount,
+    ).toBe(0);
   }, 60_000);
 
   it('cobre as oito semanas, os recursos do catálogo e todas as situações', async () => {

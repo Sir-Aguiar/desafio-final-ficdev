@@ -206,7 +206,7 @@ describe('KEV-04 com PostgreSQL, Redis e SMTP reais', () => {
       .post('/auth/redefinir-senha')
       .send({ token, ...novaSenha })
       .expect(400);
-  // A espera pelo SMTP pode levar até 15 s, além do hash e das requisições HTTP.
+    // A espera pelo SMTP pode levar até 15 s, além do hash e das requisições HTTP.
   }, 30_000);
 
   it('substitui imediatamente o token e impede retentativa de pedido antigo ou consumido', async () => {

@@ -70,11 +70,16 @@ export class PreVereditoService implements OnModuleInit, OnModuleDestroy {
     // Denúncia: sem busca e sem IA. Só o motor local (motivo f).
     if (!item.denuncia) {
       try {
-        const { trechos: achados } = await this.rag.buscar({
-          pergunta: mascarar(`${item.rotulo} ${item.detalhe ?? ''}`).trim(),
-          servicoCodigo: item.servicoCodigo,
-          limite: 4,
-        });
+        // Consulta montada de dados estruturados (nunca do relato), sem o
+        // vocabulário fixo do chat: "Cardiologia" e nomes de remédio buscam.
+        const { trechos: achados } = await this.rag.buscar(
+          {
+            pergunta: mascarar(`${item.rotulo} ${item.detalhe ?? ''}`).trim(),
+            servicoCodigo: item.servicoCodigo,
+            limite: 4,
+          },
+          { estruturado: true },
+        );
         const docs = await this.itens.documentosDoAcervo([
           ...new Set(achados.map((t) => t.documentoId)),
         ]);

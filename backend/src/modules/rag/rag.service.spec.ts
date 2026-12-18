@@ -123,4 +123,27 @@ describe('RagService', () => {
       'dado privado',
     );
   });
+
+  it.each(['Cardiologia', 'Losartana potássica'])(
+    'consulta estruturada busca "%s" sem o vocabulário fixo, já mascarada',
+    async (detalhe) => {
+      const { service, trechos, embeddings } = montar();
+      trechos.servicoAtivoPorCodigo.mockResolvedValue({ id: 'servico-1' });
+      embeddings.vetorizar.mockResolvedValue([0.1]);
+      trechos.buscar.mockResolvedValue([]);
+      const dados = {
+        pergunta: `Consulta especializada ${detalhe} 65 99999-0000`,
+        servicoCodigo: 'SES04',
+        limite: 4,
+      } as BuscarTrechosDto;
+
+      await service.buscar(dados);
+      expect(embeddings.vetorizar).not.toHaveBeenCalled();
+
+      await service.buscar(dados, { estruturado: true });
+      const enviada = embeddings.vetorizar.mock.calls[0]?.[0] as string;
+      expect(enviada).toContain(detalhe);
+      expect(enviada).not.toContain('99999');
+    },
+  );
 });

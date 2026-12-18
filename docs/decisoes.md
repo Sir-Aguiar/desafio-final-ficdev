@@ -95,3 +95,15 @@ Escolhas técnicas (dev-senior, sempre pelo menor custo):
 - A flag de informações incompletas e os motivos (a a f) ficam no JSONB do dicionário (`pre_veredito`), sem coluna própria. A migration `20261223010000_preveredito_confirmacao` guarda só o controle de tentativas e a confirmação humana.
 - Para o veredito, "sem evidência vai para um servidor" deixa de valer (RN-GP-08): sem conclusão, o pré-veredito é `NAO_VIAVEL` com "informações insuficientes" e a flag. A regra continua para a dúvida do cidadão.
 - Versão original da IA: a de menor número com `origem = IA` e texto. "Voltar ao original" cria versão nova com origem `GESTOR` (a ação é do gestor) e não altera as anteriores.
+
+## Correções do QA da integração gestor-v1, ciclo 1 (18/12/2026)
+
+- A1: a consulta ao acervo do pré-veredito de solicitação é montada de dados estruturados (cenário e dado que decide), mascarada, sem o vocabulário fixo do chat (`RagService.buscar(..., { estruturado: true })`). Denúncia continua sem busca e sem IA. A pergunta em texto livre do cidadão segue com o filtro.
+- B3: o texto da minuta tem as entidades HTML decodificadas (`&#64;`, `&#x40;`, `&#32;`) antes da validação do RF10, na edição e na aprovação.
+- B4: só a versão vigente de um processo `RESPONDIDO` recebe aviso do WhatsApp, e no máximo uma por processo.
+- B5: confirmar o veredito enquanto o pré-veredito ainda está sendo gerado (com tentativas restantes) dá 422 com mensagem clara. Com a IA esgotada ou item sem dicionário, o gestor decide manualmente.
+- B6: a justificativa de `NAO_VIAVEL` dada na confirmação vale na aprovação; o servidor não pede de novo. Nota para a trilha C (frontend): não pedir a justificativa duas vezes; na aprovação pode enviar vazia se já confirmou.
+- B8, P-GP-01 (aceita, provisória): aprovar manifestação sem veredito confirmado continua permitido; a confirmação por frase é obrigatória só para solicitação (RF-GP-33).
+- M3, por design: editar item já publicado o reabre (volta a "Em análise") e a consulta deixa de mostrar o texto até nova aprovação (`docs/dicionario-resposta.md`, RF10 do Kevin, e F-57). Nada mudou. Sugestão para a tela do gestor: avisar antes de salvar.
+- M1 pendente de decisão do usuário: a consulta por protocolo devolve só a situação (RF-ST-13, CA-ST-15, D-4) ou situação e texto aprovado (CA-04, C01-03, F-24). O código hoje mostra o texto aprovado. Não alterado.
+- M2: já documentado (`X-Cidadao-IP`); nada a fazer aqui.
